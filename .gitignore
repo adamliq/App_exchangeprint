@@ -1,0 +1,14 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+node_modules/
+.venv/
+sample_data/
+state/
+xp_demo/
+reports/*.json
+*.report.json
+splunk/ui/test/browser/dist/
+splunk/ui/test/browser/out/

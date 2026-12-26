@@ -1,0 +1,87 @@
+// Plain-English labels for everything the views name: signal kinds, stages, statuses, directions,
+// verdicts, entity kinds. Patterns are named by the report itself (report.patterns.library), so an
+// old report keeps its own names. An unknown key is shown as readable text, never dropped.
+
+/** "some_key" as "Some key": the fallback for a key without a label. */
+export const readable = (k) => { const s = String(k ?? "").replace(/_/g, " ").trim(); return s ? s[0].toUpperCase() + s.slice(1) : ""; };
+const labelOf = (table) => (k) => (Object.hasOwn(table, k) ? table[k] : readable(k));
+
+export const SIGNAL_LABEL = {
+  threat_list: "On the threat list", lookalike_domain: "Look-alike domain", brand_lookalike: "Brand look-alike domain",
+  own_domain_spoof: "Own domain from an unknown network", vip_lookalike: "VIP name at an external domain",
+  recipient_harvest: "Recipient harvest", delivered_after_block: "Delivered after a block",
+  distributed_template: "Same subject from many domains", inbound_flood: "Inbound flood", external_forwarding: "Forwarding to an external address",
+  reply_to_suspect: "Reply to a suspect sender", internal_spread: "Internal spread", recipient_fanout: "Recipient fan-out",
+  blocked_mail: "Blocked mail", delivery_failures: "Delivery failures", bounce_flood: "Bounce flood",
+  large_external_send: "Large external send", credential_lure: "Credential wording in the subject", payment_lure: "Payment wording in the subject",
+  thread_claim: "Claims an existing thread", message_burst: "Message burst", volume_spike: "Volume spike",
+  novel_source_net: "New source network", novel_recipients: "New recipient domains", novel_template: "New subject template",
+  unusual_hour: "Unusual hour", new_domain: "New sender domain", new_sender: "New sender", periodic_send: "Periodic sending",
+};
+export const sigLabel = labelOf(SIGNAL_LABEL);
+
+export const STAGES = ["recon", "attempt", "delivery", "engagement", "account_misuse", "internal_spread", "exfil_or_fraud"];
+export const STAGE_LABEL = {
+  recon: "Address probing", attempt: "Blocked attempt", delivery: "Delivery", engagement: "Engagement",
+  account_misuse: "Mailbox misuse", internal_spread: "Internal spread", exfil_or_fraud: "Data or money at risk",
+};
+export const stageLabel = labelOf(STAGE_LABEL);
+export const BASIS_NOTE = {
+  attempt: "Attempt: Exchange blocked it or could not deliver it.",
+  inferred: "Inferred from mail flow alone. Message trace cannot confirm it.",
+};
+
+export const STATUS_LABEL = {
+  delivered: "Delivered", spam: "Filtered as spam", quarantined: "Quarantined", failed: "Failed", expanded: "Expanded (group)", resolved: "Resolved",
+  pending: "Pending", getting_status: "Getting status", none: "None", recalled: "Recalled", other: "Other",
+};
+export const statusLabel = labelOf(STATUS_LABEL);
+export const DIRECTION_LABEL = { inbound: "Inbound", outbound: "Outbound", internal: "Internal", relay: "Relayed" };
+export const directionLabel = labelOf(DIRECTION_LABEL);
+
+export const TYPE_LABEL = {
+  OUTLIER: "Outlier: unlike any session in the baseline", CLUSTER: "Cluster: near-identical sessions from several senders",
+  PATTERN: "Pattern: a strong match with a known attack pattern", CAMPAIGN: "Campaign: linked to a campaign with an attack pattern",
+};
+export const VERDICT_LABEL = { likely_malicious: "Likely malicious", suspicious: "Suspicious", benign: "Benign" };
+export const KIND_LABEL = { snd: "Sender", dom: "Sender domain", net: "Source network", rcp: "Mailbox", address: "Address", domain: "Domain", network: "Network", ip: "IP address or range" };
+export const kindLabel = labelOf(KIND_LABEL);
+export const OUTCOME_LABEL = { none: "None", blocked: "Blocked", partly_delivered: "Partly delivered", delivered: "Delivered (may be in Junk)", sent: "Sent by an own address" };
+export const outcomeLabel = labelOf(OUTCOME_LABEL);
+export const SENDING_LABEL = { person: "Person", automated: "Automated", bulk: "Bulk", mixed: "Mixed", unknown: "Unknown" };
+export const sendingLabel = labelOf(SENDING_LABEL);
+export const LURE_LABEL = { credential: "Credential", payment: "Payment", urgency: "Urgency", payroll: "Payroll", delivery: "Parcel delivery", document: "Document", giftcard: "Gift card" };
+export const lureLabel = labelOf(LURE_LABEL);
+export const TIMING_LABEL = { single: "Single message", periodic: "Periodic", burst: "Burst", machine: "Machine pace", interactive: "Personal pace", steady: "Steady" };
+export const timingLabel = labelOf(TIMING_LABEL);
+export const SIGNATURE_LABEL = { P: "Pattern", T: "Subject template", D: "Sender domain", N: "Network", Z: "Size bucket", R: "Reply link" };
+export const CONFLICT_LABEL = { threat_list: "on the threat list", full_chain: "full chain", lookalike_domain: "look-alike domain", novel_source_net: "new source network", own_domain_spoof: "own domain from an unknown network" };
+export const conflictLabel = labelOf(CONFLICT_LABEL);
+export const DRIFT_LABEL = { stable: "Stable", drift_up: "More than usual", drift_down: "Less than usual", vanished: "Vanished" };
+export const driftLabel = labelOf(DRIFT_LABEL);
+
+/** A fingerprint token in words: "sig:blocked_mail" → "signal: Blocked mail". */
+export function tokenText(token) {
+  const [, kind, value] = /^([a-z]+):(.*)$/s.exec(token) || [null, "", token];
+  switch (kind) {
+    case "sig": { const [k, ...tag] = value.split(":"); return `signal: ${sigLabel(k)}${tag.length ? ` (${tag.join(" ").replace(/_/g, " ")})` : ""}`; }
+    case "tpl": return `subject: ${value}`;
+    case "dir": return `direction: ${directionLabel(value)}`;
+    case "lure": return `wording: ${lureLabel(value)}`;
+    case "tz": return `pace: ${timingLabel(value)}`;
+    case "kind": return `kind: ${kindLabel(value)}`;
+    case "status": return `status: ${statusLabel(value)}`;
+    default: return token;
+  }
+}
+export const FIELD_LABEL = { mid: "Message id", sender: "Sender address", subject: "Subject", ip: "Source IP address", to_ip: "Destination IP address", size: "Size" };
+export const fieldLabel = labelOf(FIELD_LABEL);
+
+export const NOTE = {
+  delivered: "Delivered means Exchange delivered the message, possibly to Junk. It does not show that anyone read it.",
+  sender: "The sender address is as claimed. Message trace has no sender authentication result, so spoofing is suspected, never confirmed.",
+  blocked: "Blocked means filtered as spam or quarantined: Microsoft's decision, not proof of malice.",
+  subject: "Subjects are written by the sender and are shown redacted.",
+  verdict: "The verdict is a heuristic first triage from the session's signals and patterns, not proof.",
+  chain: "Inferred from mail flow alone. Sign-in and mailbox audit logs would confirm or refute it.",
+};

@@ -1,0 +1,24 @@
+# Everyone with access to the app can read its views and macros; only admins change them.
+[]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = none
+
+[macros/exchangeprint_index]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = none
+
+[macros/exchangeprint_sourcetype]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = none
+
+[macros/exchangeprint_base]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = none
+
+[macros/exchangeprint_census]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = none
+
+[macros/exchangeprint_rows]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = none

@@ -1,0 +1,65 @@
+// Overview: tiles, similarity histogram, sessions over time, top entities, signals by entity,
+// delivery outcomes and directions, field coverage.
+import { useContext, useMemo, useState } from "preact/hooks";
+import { Ctx } from "../app.jsx";
+import { Card, MixBar, Seg, Tile } from "../components/basic.jsx";
+import { AllowNote } from "../components/Allowlist.jsx";
+import { Chart, DIRECTION_ORDER, heatmapOption, histogramOption, partsOf, rankedBarsOption, seriesOption, STATUS_ORDER, timelineOption } from "../charts.jsx";
+import { DASH, fmtNum, fmtPct } from "../format.js";
+import { directionLabel, fieldLabel, NOTE, readable, statusLabel } from "../labels.js";
+
+const FIELD_NOTE = { ip: "Blank or private for much internal and outbound mail.", to_ip: "Often blank." };
+const PARSE_LABEL = { records: "records read", rows: "recipient rows kept", duplicates: "duplicate rows dropped", status_upgraded: "pending rows replaced by a final status", bad_json: "unreadable records",
+  bad_record: "records without the expected fields", no_time: "records without a time", no_recipient: "records without a recipient", unknown_status: "rows with an unknown status" };
+
+export function OverviewView() {
+  const { model, summary: s, theme, go, setTab, openSession } = useContext(Ctx);
+  const o = useMemo(() => model.overview(), [model]);
+  const [by, setBy] = useState("status");
+  const opts = useMemo(() => ({ hist: histogramOption(o), time: timelineOption(o), top: rankedBarsOption({ items: o.top.map((e) => ({ label: e.entity, value: e.risk })), valueName: "highest risk" }),
+    heat: o.heat.cells.length ? heatmapOption(o.heat) : null }), [o, theme]);
+  const series = useMemo(() => (o.series ? seriesOption({ series: o.series, by }) : null), [o, by, theme]);
+  const filter = (f) => go("anomalies", { filter: f, session: null });
+  const parse = Object.entries(o.parse).filter(([, n]) => n > 0);
+  return (
+    <div>
+      <div class="ep-tiles" data-testid="tiles">
+        <Tile label="Messages" value={fmtNum(s.messages)} note={`${fmtNum(s.rows)} recipient rows \u00b7 ${fmtNum(s.sessions)} sessions`} />
+        <Tile label="Anomalies" value={fmtNum(s.anomalies)} note={`outlier ${s.types.OUTLIER} \u00b7 cluster ${s.types.CLUSTER} \u00b7 pattern ${s.types.PATTERN} \u00b7 campaign ${s.types.CAMPAIGN}`} onClick={() => filter({})} />
+        <Tile label="Likely malicious" value={fmtNum(s.verdicts.likely_malicious)} note={`${fmtNum(s.verdicts.suspicious)} suspicious${s.hidden ? ` \u00b7 ${fmtNum(s.hidden)} allow-listed hidden` : ""}`} onClick={() => filter({ verdict: "likely_malicious" })} />
+        <Tile label="Clusters" value={fmtNum(s.clusters)} note="near-identical sessions from different senders" onClick={() => filter({ type: "CLUSTER" })} />
+        <Tile label="Campaigns" value={fmtNum(s.campaigns.total)} note={`${fmtNum(s.campaigns.new)} new \u00b7 ${fmtNum(s.campaigns.full)} with a full chain (inferred)`} onClick={() => setTab("campaigns")} />
+        <Tile label="Emerging archetypes" value={fmtNum(s.emerging)} note={`${fmtNum(s.vanished)} vanished`} onClick={() => setTab("patterns")} />
+      </div>
+      <AllowNote />
+      <div class="ep-grid cols-2" style={{ marginTop: "14px" }}>
+        <Card title="Similarity to the baseline" sub="Each session's similarity to its nearest baseline session, on a log scale. Sessions left of the OUTLIER line are unlike anything seen before.">
+          <Chart option={opts.hist} label="Histogram of nearest-neighbour similarity to the baseline" />
+        </Card>
+        <Card title="Sessions over time" sub={`Session start against similarity, by triage verdict. Click a point to open it.${o.points.length < o.pointsTotal ? ` ${fmtNum(o.points.length)} of ${fmtNum(o.pointsTotal)} sessions drawn: every anomaly and an even sample of the rest.` : ""}`}>
+          <Chart option={opts.time} label="Sessions over time by verdict" onClick={(p) => { const x = o.points[p.value?.[2]]; if (x) openSession(x.sid); }} />
+        </Card>
+        <Card title="Top entities by risk" sub="The highest heuristic risk among each entity's anomalies. Click a bar to list them.">
+          {o.top.length ? <Chart option={opts.top} height={26 * o.top.length + 40} label="Top entities by risk" onClick={(p) => filter({ text: p.name })} /> : <p class="ep-muted">No anomalies.</p>}
+        </Card>
+        <Card title="Signals by entity" sub="How many of each entity's anomalous sessions raised each signal.">
+          {opts.heat ? <Chart option={opts.heat} height={26 * o.heat.entities.length + 150} label="Signals by entity" /> : <p class="ep-muted">No anomalies.</p>}
+        </Card>
+      </div>
+      <Card title="What Exchange did with the mail" sub={`Recipient rows. ${NOTE.delivered} ${NOTE.blocked}`} style={{ marginTop: "14px" }}
+        actions={series && <Seg value={by} label="Show over time" onChange={setBy} options={[["status", "Status"], ["direction", "Direction"], ["flagged", "Flagged sessions"]]} />}>
+        <div class="ep-grid cols-2">
+          <MixBar parts={partsOf(o.status, STATUS_ORDER, statusLabel)} label="Rows by delivery status" />
+          <MixBar parts={partsOf(o.directions, DIRECTION_ORDER, directionLabel)} label="By direction" />
+        </div>
+        {series ? <Chart option={series} height={240} label={`Per ${o.series.unit}: ${by === "flagged" ? "flagged sessions" : `recipient rows by ${by}`}`} /> : null}
+        <p class="ep-small ep-muted">Direction depends on your own mail domains ({o.own.source || "unknown"}): {o.own.domains.join(", ") || "none"}.</p>
+      </Card>
+      <Card title="Field coverage" sub="The share of rows that carried each field. A signal that needs a missing field cannot fire." style={{ marginTop: "14px" }}>
+        <div class="ep-cover" data-testid="coverage">{Object.entries(o.completeness).map(([k, v]) => (
+          <div key={k} title={FIELD_NOTE[k]}><span class="ep-small">{fieldLabel(k)}</span><span class="ep-meter" role="img" aria-label={`${fieldLabel(k)} ${fmtPct(v, 1)}`}><i style={{ width: `${100 * v}%` }} /></span><b class="ep-small">{fmtPct(v, v > 0.99 && v < 1 ? 1 : 0)}</b></div>))}</div>
+        <p class="ep-small ep-muted">{parse.length ? parse.map(([k, n]) => `${fmtNum(n)} ${PARSE_LABEL[k] || readable(k).toLowerCase()}`).join(" \u00b7 ") : DASH}</p>
+      </Card>
+    </div>
+  );
+}

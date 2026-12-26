@@ -1,0 +1,7 @@
+item,reason,expires
+brightleads-webinars.example,Webinar provider approved by marketing CHG-1234,2027-01-31
+erp-batch@contoso.com,Known batch job; fix is scheduled,
+northvvind-traders.example,Mistaken for the real supplier (a look-alike conflict),
+accounts@adatum.example,Supplier accounts desk (a new-network conflict),
+198.51.100.0/24,Test range (a full kill chain conflict),
+parcel-hub-notice.example,Expired before the window end,2026-12-13
