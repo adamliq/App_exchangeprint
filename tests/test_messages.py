@@ -3,6 +3,7 @@ import pytest
 from conftest import mail
 from exchangeprint import config, messages
 from exchangeprint.config import Config, Context
+from exchangeprint.fingerprint import known_sender
 
 
 def test_counts_groups_and_first_time(lab):
@@ -43,10 +44,34 @@ def test_own_senders_keep_their_address_and_srs_names_the_forwarder(lab):
     (m,) = lab().messages(mail(0, "u100234@contoso.com", "b@x.test"))
     assert m.sender_key == "u100234@contoso.com"
     (m,) = lab().messages(mail(0, "sam+SRS=ab=cd=x.test=ann@contoso.com", "sam@home.test"))
-    assert (m.sender, m.direction, m.srs, m.via) == ("sam@contoso.com", "outbound", True, "contoso.com")
+    assert (m.sender, m.direction, m.srs) == ("sam@contoso.com", "outbound", True)
     (m,) = lab().messages(mail(0, "sam+SRS=ab=cd=x.test=ann@partner.test", "b@contoso.com"))
-    assert (m.sender, m.direction, m.via) == ("ann@x.test", "inbound", "partner.test")
+    assert (m.sender, m.direction, m.sreg) == ("srs=x.test=ann@partner.test", "inbound", "partner.test")
 
+
+def test_a_forged_srs_sender_is_nobody_it_names(lab):
+    """The original sender in an SRS address is a claim: here of an own address and of a partner."""
+    for claim in ("contoso.com=ceo", "partner.test=bill"):
+        (m,) = lab().messages(mail(0, f"x+SRS=ab=cd={claim}@evil.test", "b@contoso.com"))
+        assert not m.own and m.direction == "inbound" and m.sdom == "evil.test"
+        x = lab(known_senders=["partner.test"]).detect(mail(0, f"x+SRS=ab=cd={claim}@evil.test", "b@contoso.com"))
+        assert [a.entity for a in x.aggs if a.kind == "snd"] == [f"snd:srs={claim}@evil.test"]
+        assert not known_sender(x.aggs[0], x.fps[0].signals, x.ctx)
+
+
+def test_a_bounce_sender_elsewhere_keeps_its_name(lab):
+    (m,) = lab().messages(mail(0, "postmaster@evil.test", "b@contoso.com", "Your password expires"))
+    assert (m.sender, m.sreg, m.bounce, m.direction) == ("postmaster@evil.test", "evil.test", True, "inbound")
+    x = lab(threat_senders=["evil.test"]).detect(mail(0, "postmaster@evil.test", "b@contoso.com"))
+    assert x.signals("snd:postmaster@evil.test")["threat_list"] == 3
+    for own in ("postmaster@contoso.com", "MicrosoftExchange329e71ec88ae4615bbc36ab6ce41109e@contoso.com", "<>"):
+        (m,) = lab().messages(mail(0, own, "b@contoso.com"))
+        assert (m.sender, m.own, m.bounce) == ("", False, True)
+
+
+def test_the_second_half_of_a_split_message_is_marked(lab):
+    a, b = lab().messages(mail(0, "ann@contoso.com", ["bob@contoso.com", "joe@x.test"]))
+    assert (a.direction, a.again, b.direction, b.again) == ("internal", False, "outbound", True)
 
 def _traffic(extra=()):
     out = []
@@ -64,6 +89,14 @@ def test_own_domains_inferred(lab):
     second = [r for i in range(20) for r in mail(i, f"a{i}@z{i}.test", "s@contoso.de")]
     rows = lab().rows(_traffic(second))
     assert "contoso.de" in messages.own_domains(rows, Config())["domains"]
+
+
+def test_a_small_own_domain_is_found_and_no_partner(lab):
+    big = [r for i in range(2000) for r in mail(i, f"p{i % 50}@contoso.com", f"q@x{i % 300}.test")]
+    small = [r for i in range(20) for r in mail(i, f"a@z{i % 9}.test", "s@contoso-shop.test")]      # 1 % of the messages
+    partner = [r for i in range(300) for r in mail(i, "bill@partner.test", f"p{i % 50}@contoso.com")]
+    got = messages.own_domains(lab().rows(big + small + partner), Config())["domains"]
+    assert got == ["contoso-shop.test", "contoso.com", "contoso.onmicrosoft.com"]
 
 
 def test_own_domains_configured(lab):

@@ -22,6 +22,7 @@ class VectorStore:
         self.entities: list[str] = []
         self.starts: list[float] = []
         self.vectors: list[SparseRow] = []
+        self.real: list[bool] = []                  # it had a signal beyond everyday change
         self.index: dict[str, int] = {}             # session id -> row number
         self._post: list[tuple] | None = None       # column -> (row numbers, values)
         self._of: dict[str, list[int]] = {}         # entity -> row numbers
@@ -29,7 +30,7 @@ class VectorStore:
     def __len__(self) -> int:
         return len(self.sids)
 
-    def add(self, sid: str, entity: str, start: float, row: SparseRow) -> None:
+    def add(self, sid: str, entity: str, start: float, row: SparseRow, real: bool = True) -> None:
         """Append, or replace the row of a known session id in place."""
         i = self.index.get(sid)
         if i is None:
@@ -38,13 +39,14 @@ class VectorStore:
             self.entities.append(entity)
             self.starts.append(start)
             self.vectors.append(row)
+            self.real.append(real)
         else:
-            self.entities[i], self.starts[i], self.vectors[i] = entity, start, row
+            self.entities[i], self.starts[i], self.vectors[i], self.real[i] = entity, start, row, real
         self._post = None
 
-    def rows(self) -> Iterator[tuple[str, str, float, SparseRow]]:
-        """(session id, entity, start, vector), oldest first."""
-        return zip(self.sids, self.entities, self.starts, self.vectors)
+    def rows(self) -> Iterator[tuple[str, str, float, SparseRow, bool]]:
+        """(session id, entity, start, vector, real), oldest first."""
+        return zip(self.sids, self.entities, self.starts, self.vectors, self.real)
 
     # --------------------------------------------------------------------------- searching
     def _build(self) -> None:
@@ -96,14 +98,14 @@ class VectorStore:
 
     # ------------------------------------------------------------------------------- state
     def to_list(self) -> list[list]:
-        """[[session id, entity, start, [columns], [values]]]; nine significant digits are
+        """[[session id, entity, start, [columns], [values], real]]; nine significant digits are
         enough to restore a float32."""
-        return [[sid, e, start, list(r), [float(f"{x:.9g}") for x in r.values()]]
-                for sid, e, start, r in self.rows()]
+        return [[sid, e, start, list(r), [float(f"{x:.9g}") for x in r.values()], real]
+                for sid, e, start, r, real in self.rows()]
 
     @classmethod
     def from_list(cls, rows: Sequence[Sequence], dim: int = DIM) -> "VectorStore":
         self = cls(dim)
-        for sid, entity, start, cols, vals in rows:
-            self.add(sid, entity, start, {j: f32(x) for j, x in zip(cols, vals)})
+        for sid, entity, start, cols, vals, real in rows:
+            self.add(sid, entity, start, {int(j): f32(x) for j, x in zip(cols, vals, strict=True)}, bool(real))
         return self

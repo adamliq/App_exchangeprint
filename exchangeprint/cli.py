@@ -19,11 +19,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__, jsonio
+from .lexicons import INVISIBLE
 from .progress import Progress, stderr
 
 EXIT_OK, EXIT_ERROR, EXIT_FOUND, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 64, 130
 TOP_ANOMALIES = 20
-_UNPRINTABLE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+_UNPRINTABLE = re.compile(f"[\\x00-\\x09\\x0b-\\x1f\\x7f-\\x9f\u2028\u2029{INVISIBLE}]")
 
 
 class UsageError(Exception):
@@ -41,11 +42,11 @@ class _Parser(argparse.ArgumentParser):
 # --------------------------------------------------------------------------------- output
 
 def terminal_safe(s: str) -> str:
-    """`s` with control characters (ESC, C1, bidi overrides) shown as \\xNN or \\uNNNN: subjects
+    """`s` with control and invisible characters (ESC, C1, bidi overrides) shown by number: subjects
     and addresses are written by the sender, and a raw ESC would drive the analyst's terminal."""
     def shown(m) -> str:
         c = ord(m.group())
-        return f"\\x{c:02x}" if c < 0x100 else f"\\u{c:04x}"
+        return f"\\x{c:02x}" if c < 0x100 else f"\\u{c:04x}" if c < 0x10000 else f"\\U{c:08x}"
     return _UNPRINTABLE.sub(shown, s)
 
 
@@ -97,6 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("baseline", "Learn a baseline from message trace files (JSON, JSON lines or CSV; .gz too)")
     p.add_argument("files", nargs="+", metavar="FILE")
     with_state(p)
+    p.add_argument("--partial", action="store_true", help="accept a JSON file that ends too early")
     p.add_argument("--append", action="store_true", help="extend the baseline that is there")
     p.add_argument("--config", metavar="FILE", help="JSON object of settings (not with --append)")
 
@@ -107,6 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("detect", "Compare a live window with the baseline")
     p.add_argument("files", nargs="+", metavar="FILE")
     with_state(p)
+    p.add_argument("--partial", action="store_true", help="accept a JSON file that ends too early")
     p.add_argument("--report", metavar="FILE", help="write the full report as JSON")
     p.add_argument("--learn", action="store_true", help="add the unflagged sessions to the baseline")
     p.add_argument("--min-risk", type=_count, default=0, metavar="N", help="list and count only this risk or more")
@@ -155,12 +158,18 @@ def _read_config(path: str | None):
     return Config.from_dict(jsonio.loads(Path(path).read_bytes()))
 
 
-def _read_rows(files, cfg, prog: Progress):
+SKIPPED = ("bad_json", "bad_record", "truncated", "no_time", "bad_time", "no_recipient")
+
+
+def _read_rows(files, cfg, prog: Progress, partial: bool = False):
     from .parser import read_rows
     stats: Counter = Counter()
     prog.step("read")
     rows = read_rows(files, cfg, stats)
-    skipped = {k: stats[k] for k in ("bad_json", "bad_record", "no_time", "no_recipient") if stats[k]}
+    if stats["truncated"] and not partial:
+        raise ValueError(f"{stats['truncated']} JSON file(s) end in the middle: the export is incomplete. "
+                         "Export again, or give --partial to use the records before the break")
+    skipped = {k: stats[k] for k in SKIPPED if stats[k]}
     if skipped:
         _say("skipped records: " + ", ".join(f"{k} {n}" for k, n in skipped.items()), err=True)
     if not rows:
@@ -175,7 +184,7 @@ def cmd_baseline(args) -> int:
     prog = _progress("baseline")
     state = engine.State.load(args.state) if args.append else None
     cfg = state.cfg if state else _read_config(args.config)
-    rows, _ = _read_rows(args.files, cfg, prog)
+    rows, _ = _read_rows(args.files, cfg, prog, args.partial)
     before = len(state.store) if state else 0
     state = engine.build_baseline(rows, cfg, state, prog)
     path = state.save(args.state)
@@ -197,6 +206,8 @@ def cmd_tune(args) -> int:
          + ", ".join(f"{k} {v:.4f}" for k, v in t["percentiles"].items()))
     _say(f"outlier threshold: {t['current']} now, {t['suggested']} suggested"
          + (" and applied" if args.apply else ""))
+    if t["limited"]:
+        _say(f"the scores alone would give a value outside {engine.TUNE_FLOOR} to {engine.TUNE_CEILING}")
     return EXIT_OK
 
 
@@ -219,7 +230,7 @@ def cmd_detect(args) -> int:
     stored = state.cfg.outlier_threshold
     if args.outlier_threshold is not None:
         state.cfg.outlier_threshold = args.outlier_threshold
-    rows, stats = _read_rows(args.files, state.cfg, prog)
+    rows, stats = _read_rows(args.files, state.cfg, prog, args.partial)
     report = engine.detect(rows, state, args.learn, allow, stats=stats, progress=prog)
     if args.report:
         jsonio.write_pretty(args.report, report)
@@ -265,7 +276,7 @@ def print_report(r: dict, min_risk: int = 0) -> None:
         _say(f"{c['id']}: mail kill chain, inferred: " + " > ".join(s["stage"] for s in k["stages"]))
         _say(f"     {k['caveat']}")
     for v in r["vanished"]:
-        _say(f"gone quiet: {', '.join(v['sample_entities'])} (about {v['expected']:.0f} sessions expected)")
+        _say(f"gone quiet: {', '.join(v['sample_entities'])} (about {jsonio.whole(v['expected'])} sessions expected)")
 
 
 def cmd_show(args) -> int:
@@ -287,7 +298,7 @@ def cmd_show(args) -> int:
 
 def _show_entity(state, entity: str) -> int:
     p = state.profiles.get(entity)
-    mine = [(start, sid) for sid, e, start, _ in state.store.rows() if e == entity]
+    mine = [(start, sid) for sid, e, start, *_ in state.store.rows() if e == entity]
     if p is None and not mine:
         _say(f"{entity}: not in the baseline", err=True)
         return EXIT_ERROR
@@ -433,6 +444,9 @@ COMMANDS = {"synth": cmd_synth, "baseline": cmd_baseline, "tune": cmd_tune, "det
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):         # a console that cannot show a character is no error
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     try:
         args = build_parser().parse_args(argv)
         return COMMANDS[args.cmd](args)

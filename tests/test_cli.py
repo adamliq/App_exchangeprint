@@ -168,3 +168,43 @@ def test_demo_data(tmp_path):
     assert hashlib.sha256(report.encode("utf-8")).hexdigest() == man["report"]["canonical_sha256"]
     assert main(["baseline", str(out / "baseline.csv.gz"), "--state", str(tmp_path / "s"),
                  "--config", str(out / man["config"])]) == 0
+
+
+# --------------------------------------------------------- what the reviews found (each a bug once)
+
+def test_a_cut_file_is_an_error_unless_accepted(world, tmp_path, capsys):
+    text = json.dumps(ordinary(6), indent=1)
+    (tmp_path / "cut.json").write_text(text[:-200])
+    args = ["detect", str(tmp_path / "cut.json"), "--state", str(world / "state")]
+    assert main(args) == cli.EXIT_ERROR
+    assert "the export is incomplete" in capsys.readouterr().err
+    assert main(args + ["--partial"]) == cli.EXIT_OK
+    assert "truncated 1" in capsys.readouterr().err
+
+
+def test_a_console_without_the_characters_changes_nothing(world, tmp_path):
+    import os
+    import subprocess
+    import sys
+    live = write(tmp_path / "l.jsonl", ordinary(6) + flat(*(mail(
+        6 * DAY + 11 * HOUR + i, "it@c0ntoso.com", r, "Your password \u4f8b \u2713 expires", ip="203.0.113.9") for i, r in enumerate(STAFF))))
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    p = subprocess.run([sys.executable, "-m", "exchangeprint", "detect", live, "--state", str(world / "state")], cwd=root,
+                       env={**os.environ, "PYTHONIOENCODING": "cp1252"}, capture_output=True)
+    assert p.returncode == cli.EXIT_FOUND, p.stderr
+
+
+def test_damaged_files_give_one_line(world, tmp_path, capsys):
+    good = (world / "state" / "state.json.gz").read_bytes()
+    for name, data in (("cut", good[:-50]), ("junk", b"junk"), ("list", gzip.compress(b"[]")), ("deep", gzip.compress(b"[" * 200_000))):
+        (tmp_path / f"{name}.gz").write_bytes(data)
+        assert main(["show", "--state", str(tmp_path / f"{name}.gz")]) == cli.EXIT_ERROR
+        assert capsys.readouterr().err.startswith("exchangeprint: error: ")
+    (tmp_path / "in.jsonl.gz").write_bytes(gzip.compress((world / "live.jsonl").read_bytes())[:-20])
+    assert main(["detect", str(tmp_path / "in.jsonl.gz"), "--state", str(world / "state")]) == cli.EXIT_ERROR
+    (tmp_path / "deep.json").write_text('{"value":' + "[" * 100_000)
+    assert main(["detect", str(tmp_path / "deep.json"), "--state", str(world / "state")]) == cli.EXIT_ERROR
+
+
+def test_hidden_characters_are_shown_by_number():
+    assert terminal_safe("a\u3164b\U000e0041c") == "a\\u3164b\\U000e0041c"

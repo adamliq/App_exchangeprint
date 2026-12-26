@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Iterable, Sequence
+from typing import Iterable, Mapping, Sequence
 
 from .config import Config, is_freemail
 from .parser import OK, tpl_words
@@ -34,10 +34,20 @@ CAVEAT = ("Inferred from mail flow alone: a message trace shows no sign-in, no c
           "rule. Check the mailbox before you act on it.")
 
 LURED = frozenset({"credential_lure", "payment_lure", "lookalike_domain", "brand_lookalike",
-                   "own_domain_spoof", "vip_lookalike", "threat_list"})
+                   "document_lure", "own_domain_spoof", "vip_lookalike", "threat_list"})
 MISUSE = frozenset({"novel_source_net", "recipient_fanout", "volume_spike", "message_burst"})
-SPREADING = frozenset({"internal_spread", "external_forwarding", "large_external_send",
-                       "recipient_fanout", "volume_spike", "novel_source_net"})
+SPREADING = frozenset({"internal_spread", "external_forwarding", "large_external_send"})
+
+
+def misuse_of(signals: Mapping[str, int]) -> list[str]:
+    """The signals (kind -> severity) of an own mailbox that suggest somebody else uses it. A rush
+    of mail alone does not: a monthly invoice run looks like that. It counts beside a new network,
+    recipients unknown to everybody here, an account lure, blocked or failed mail, or spreading."""
+    beside = {"novel_source_net", "credential_lure", "delivery_failures", "internal_spread",
+              "external_forwarding"} & signals.keys()
+    if beside or any(signals.get(k, 0) >= 2 for k in ("novel_recipients", "blocked_mail")):
+        return [k for k in signals if k in MISUSE]
+    return []
 
 
 def day_of(ts: float) -> str:
@@ -118,10 +128,11 @@ def link(cands: Sequence[Candidate], usual, cfg: Config) -> None:
         if reply:
             c.links.append("S|" + reply["suspect_session"])
     lured = [c for c in cands if not c.agg.own and c.agg.kind == "snd" and LURED & c.signals.keys()]
-    for c in cands:                          # a misused mailbox and the last lure it received
+    # a misused mailbox and the last lure it received; a new network alone may be a journey
+    for c in cands:
         a = c.agg
         if (a.kind != "snd" or not a.own or "reply_to_suspect" in a.marks
-                or not SPREADING & c.signals.keys()):
+                or not (set(misuse_of(c.signals)) - {"novel_source_net"} or SPREADING & c.signals.keys())):
             continue
         box, best = a.entity[4:], None
         for x in lured:
@@ -207,7 +218,7 @@ def _misuse_ts(c: Candidate, after: float, cfg: Config) -> float:
     ts = []
     if c.new_nets:
         ts.append(_first(c.agg, after, lambda m: m.net in c.new_nets))
-    if MISUSE & c.signals.keys() - {"novel_source_net"}:
+    if set(misuse_of(c.signals)) - {"novel_source_net"}:
         ts.append(_peak(c.agg, after, cfg.burst_window))
     return min(ts, default=c.agg.start)
 
@@ -269,7 +280,7 @@ def stage_events(members: Sequence[Candidate], cfg: Config) -> list[dict]:
                     f"{a.display} delivered (may be in Junk)")
             continue
         after = engaged.get(a.entity, 0.0)
-        misuse = [k for k in c.signals if k in MISUSE]
+        misuse = misuse_of(c.signals)
         if misuse:
             add("account_misuse", c, _misuse_ts(c, after, cfg),
                 f"{a.display}: {', '.join(misuse).replace('_', ' ')}")
@@ -277,7 +288,7 @@ def stage_events(members: Sequence[Candidate], cfg: Config) -> list[dict]:
             add("internal_spread", c, _spread_ts(a, after),
                 f"{a.display} sent one subject to many colleagues")
         out = [k for k in ("external_forwarding", "large_external_send") if k in c.signals]
-        if "recipient_fanout" in c.signals and a.entity in engaged:
+        if "recipient_fanout" in misuse and a.entity in engaged:
             out.append("recipient_fanout")
         if out:
             add("exfil_or_fraud", c, _exfil_ts(c, out, after, cfg),
@@ -325,12 +336,34 @@ def _union(a: Iterable[str], b: Iterable[str], cap: int | None = None) -> list[s
     return sorted(set(a) | set(b))[:cap]
 
 
+def _entity_of(sid: str) -> str:
+    return sid[:sid.rindex("@")]
+
+
 def _absorb(old: Sequence[dict], members: Sequence[Candidate], cid: str, cfg: Config) -> dict:
-    """The campaign of these live members and the stored campaigns they join (sessions a stored
-    campaign already has are not counted twice)."""
-    known = {s for c in old for s in c["session_ids"]}
-    new = [c for c in members if c.agg.session_id not in known]
-    prim = [c.agg for c in new if c.agg.kind == "snd"] or [c.agg for c in new]
+    """The campaign of these live members and the stored campaigns they join. Windows can overlap,
+    and a window that begins in the middle of a session gives it another id: a live session that
+    overlaps a stored one of the same entity is not new, and only its other messages count."""
+    spans = {sid: tuple(x) for c in old for sid, x in c["spans"].items()}
+    by_entity: dict[str, list[tuple[float, float]]] = {}
+    for sid, x in spans.items():
+        by_entity.setdefault(_entity_of(sid), []).append(x)
+
+    def seen(entity: str, start: float, end: float) -> bool:
+        return any(start <= hi and end >= lo for lo, hi in by_entity.get(entity, ()))
+
+    new = [c for c in members if not seen(c.agg.entity, c.agg.start, c.agg.end)]
+    prim = [c.agg for c in members if c.agg.kind == "snd"] or [c.agg for c in members]
+    fresh = [m for a in prim for m in (v.message for v in a.msgs) if not seen(a.entity, m.ts, m.ts)]
+    told = {(_entity_of(e["session_id"]), e["stage"]) for c in old for e in c["events"]}
+    events = [e for c in old for e in c["events"]]
+    for e in stage_events(members, cfg):
+        entity = _entity_of(e["session_id"])
+        if (entity, e["stage"]) not in told or not seen(entity, e["ts"], e["ts"]):
+            events.append(e)
+    for c in members:
+        lo, hi = spans.get(c.agg.session_id, (c.agg.start, c.agg.end))
+        spans[c.agg.session_id] = (min(lo, c.agg.start), max(hi, c.agg.end))
     patterns: dict[str, int] = {}
     for c in old:
         for p, n in c["patterns"].items():
@@ -347,26 +380,25 @@ def _absorb(old: Sequence[dict], members: Sequence[Candidate], cid: str, cfg: Co
         "id": cid, "patterns": patterns, "signature": old[0]["signature"] if old else founder,
         "keys": merged("keys", (k for c in members for k in c.links)),
         "attack": any(c["attack"] for c in old) or any(
-            c.family == "attack" and c.flagged and c.agg.kind != "net" for c in new),
+            c.family == "attack" and c.flagged and c.agg.kind != "net" for c in members),
         "first_seen": min([c["first_seen"] for c in old] + [c.agg.start for c in members]),
         "last_seen": max([c["last_seen"] for c in old] + [c.agg.end for c in members]),
         "days": merged("days", (day_of(c.agg.start) for c in new)),
         "sessions": sum(c["sessions"] for c in old) + len(new),
-        "entities": merged("entities", (c.agg.entity for c in new)),
-        "cluster_keys": merged("cluster_keys", (c.key for c in new if c.agg.kind != "net")),
+        "entities": merged("entities", (c.agg.entity for c in members)),
+        "cluster_keys": merged("cluster_keys", (c.key for c in members if c.agg.kind != "net")),
         "sender_domains": merged("sender_domains", (d for a in prim if not a.own for d in a.sdoms
                                                     if d and d != OTHER)),
-        "networks": merged("networks", (n for c in new if not c.agg.own or "N" in c.signature
+        "networks": merged("networks", (n for c in members if not c.agg.own or "N" in c.signature
                                         for n in c.agg.nets if n != OTHER)),
         "recipients": merged("recipients", (r[0] for a in prim for v in a.msgs
                                             if v.message.direction in ("inbound", "internal")
                                             for r in v.rcpts if r[1] in OK), RECIPIENTS_MAX),
-        "delivered": sum(c["delivered"] for c in old) + sum(a.status.get("delivered", 0) for a in prim),
-        "blocked": sum(c["blocked"] for c in old)
-        + sum(a.status.get("spam", 0) + a.status.get("quarantined", 0) for a in prim),
-        "events": sorted([e for c in old for e in c["events"]] + stage_events(new, cfg),
-                         key=lambda e: (e["ts"], STAGES.index(e["stage"]), e["session_id"]))[:EVENTS_MAX],
-        "session_ids": merged("session_ids", (c.agg.session_id for c in new)),
+        "delivered": sum(c["delivered"] for c in old) + sum(m.n_ok for m in fresh),
+        "blocked": sum(c["blocked"] for c in old) + sum(m.n_blocked for m in fresh),
+        "events": sorted(events, key=lambda e: (e["ts"], STAGES.index(e["stage"]),
+                                                e["session_id"]))[:EVENTS_MAX],
+        "spans": {sid: list(spans[sid]) for sid in sorted(spans)},
         "max_risk": max((c["max_risk"] for c in old), default=0)}
 
 
@@ -408,8 +440,8 @@ def is_wide(c: dict) -> bool:
 
 def report_dict(c: dict, live_ids: set, stored_ids: set, chain: dict | None) -> dict:
     """The report form: capped lists, this window's sessions first."""
-    ids = [s for s in c["session_ids"] if s in live_ids]
-    rest = [s for s in c["session_ids"] if s not in live_ids]
+    ids = [s for s in c["spans"] if s in live_ids]
+    rest = [s for s in c["spans"] if s not in live_ids]
     return {"id": c["id"], "status": "active", "new": c["id"] not in stored_ids, "patterns": dict(c["patterns"]),
             "signature": dict(c["signature"]), "first_seen": c["first_seen"], "last_seen": c["last_seen"],
             "days": list(c["days"]), "sessions": c["sessions"], "entities": c["entities"][:ENTITIES_MAX],

@@ -8,26 +8,27 @@ from typing import Iterable, Sequence
 from .config import (Config, domain_of, in_domains, ip_class, is_freemail, registrable, subnet_of)
 from .parser import BLOCKED, FAILED, OK, STRUCTURAL, Row
 
-# Inference of the own domains: a domain must cover this share of all rows, until this share is
-# covered, at most this many domains.
-OWN_MIN_SHARE, OWN_COVER, OWN_MAX = 0.05, 0.99, 20
+# Inference of the own domains: the first one must be a party to this share of all messages; every
+# other one to this many (and this share) that no own domain is a party to yet, opposite this many
+# other domains; at most this many domains.
+OWN_FIRST_SHARE, OWN_MESSAGES, OWN_SHARE, OWN_OPPOSITE, OWN_MAX = 0.05, 5, 0.0002, 3, 50
 TENANT_SUFFIXES = (".onmicrosoft.com", ".onmicrosoft.us")
 
 
 @dataclass(slots=True)
 class Message:
     key: str                # trace id (or its fallback); "/i" or "/x" when split
+    again: bool             # the "/x" half: the same message, already counted as its "/i" half
     mid: str                # Message-ID header
     org: str
     ts: float               # first received, epoch seconds
-    sender: str             # "" for bounces; the forwarding mailbox for our own SRS mail
+    sender: str             # "" for the null sender; the forwarding mailbox for our own SRS mail
     sender_key: str         # VERP-collapsed (own and freemail senders: the address itself)
     sdom: str
     sreg: str               # registrable sender domain
     own: bool               # the sender's domain is one of ours
-    bounce: bool
+    bounce: bool            # a null sender, or a mail system's address (postmaster@...)
     srs: bool
-    via: str                # forwarding domain of an SRS sender
     subject: str            # redacted
     tpl: str
     lures: tuple[str, ...]
@@ -55,33 +56,39 @@ def own_domains(rows: Sequence[Row], cfg: Config) -> dict:
     tenant = {o for o in orgs if o.endswith(TENANT_SUFFIXES)}
     if cfg.own_domains:
         return {"domains": sorted(tenant.union(cfg.own_domains)), "source": "configured"}
-    pairs = Counter((domain_of(r.sender), domain_of(r.recipient)) for r in rows)
-    candidates = orgs.union(rd for _, rd in pairs)
+    parties: dict[str, set[str]] = {}           # message -> the domains it names
+    for r in rows:
+        parties.setdefault(r.key, {domain_of(r.sender)}).add(domain_of(r.recipient))
+    kinds = Counter(frozenset(d for d in p if d) for p in parties.values())
+    return {"domains": sorted(tenant.union(_cover(kinds, orgs))), "source": "inferred"}
+
+
+def _cover(kinds: Counter, orgs: set[str]) -> list[str]:
+    """Every message of a tenant has an own domain among its parties. So the domain that is a
+    party to most messages is own; then the one in most of the messages that are still
+    unexplained, and so on. A correspondent's domain only ever stands opposite an own one, so it
+    is never left over. Ties: more domains opposite it, then the name."""
+    total = sum(kinds.values())
+    candidates = orgs.union(d for k in kinds for d in k)
     candidates = {d for d in candidates if d and not is_freemail(d)}
-    return {"domains": sorted(tenant.union(_cover(pairs, candidates, len(rows)))),
-            "source": "inferred"}
-
-
-def _cover(pairs: Counter, candidates: set[str], total: int) -> list[str]:
-    """Greedy cover: the candidate that is the sender or recipient domain (or its parent) of
-    most rows not yet covered; ties by name."""
+    left = [(n, sorted({registrable(d) for d in k}),
+             sorted({c for d in k for c in _parents(d, candidates)})) for k, n in kinds.items()]
     found: list[str] = []
-    left = {p: (n, _parents(p[0], candidates) | _parents(p[1], candidates))
-            for p, n in pairs.items()}
-    remaining = total
-    while remaining > (1 - OWN_COVER) * total and len(found) < OWN_MAX:
+    while len(found) < OWN_MAX:
         count: Counter = Counter()
-        for n, doms in left.values():
+        opposite: dict[str, set[str]] = {}
+        for n, regs, doms in left:
             for d in doms:
                 count[d] += n
-        if not count:
+                opposite.setdefault(d, set()).update(x for x in regs if x != registrable(d))
+        least = max(OWN_MESSAGES, OWN_SHARE * total) if found else OWN_FIRST_SHARE * total
+        good = [(-n, -len(opposite[d]), d) for d, n in count.items()
+                if n >= least and (not found or len(opposite[d]) >= OWN_OPPOSITE)]
+        if not good:
             break
-        best, n = min(count.items(), key=lambda kv: (-kv[1], kv[0]))
-        if n < OWN_MIN_SHARE * total:
-            break
+        best = min(good)[2]
         found.append(best)
-        remaining -= n
-        left = {p: v for p, v in left.items() if best not in v[1]}
+        left = [x for x in left if best not in x[2]]
     return found
 
 
@@ -98,9 +105,9 @@ def _parents(domain: str, candidates: set[str]) -> set[str]:
 
 # -------------------------------------------------------------------------------- messages
 
-def _direction(own_sender: bool, bounce: bool, own_rcpt: bool) -> str:
+def _direction(own_sender: bool, null: bool, own_rcpt: bool) -> str:
     """A null sender says nothing: such mail is judged by its recipient alone."""
-    if bounce:
+    if null:
         return "inbound" if own_rcpt else "outbound"
     if own_sender:
         return "internal" if own_rcpt else "outbound"
@@ -120,35 +127,37 @@ def _with_rcpts(m: Message, rcpts: list[tuple[str, str, float]], groups: list[st
 def _message(rows: list[Row], own: frozenset[str]) -> list[Message]:
     rows.sort(key=lambda r: (r.order(), r.recipient))
     r = rows[0]
-    sender, via = r.sender, r.via
-    if r.srs and r.via_addr and in_domains(r.via, own):
-        sender = r.via_addr         # one of our mailboxes forwards: it is the one sending
-    sdom = domain_of(sender)
+    sender, sdom = r.sender, domain_of(r.sender)
     own_sender = in_domains(sdom, own)
-    skey = sender if own_sender else r.sender_key
+    if own_sender:
+        # one of our mailboxes forwards: it is the one sending; our own mail system is nobody
+        sender = "" if r.bounce else r.via_addr or sender
+    if not sender:
+        sdom, own_sender = "", False
+    skey = sender if own_sender or not sender else r.sender_key
     rcpts = sorted((x.recipient, x.status, x.ts) for x in rows if x.status not in STRUCTURAL)
     if not rcpts:                   # nothing but structural rows: they are all there is
         rcpts = sorted((x.recipient, x.status, x.ts) for x in rows)
     groups = sorted(x.recipient for x in rows if x.status == "expanded")
-    m = Message(r.key, r.mid, r.org, r.ts, sender, skey, sdom, registrable(sdom), own_sender,
-                r.bounce, r.srs, via, r.subject, r.tpl, r.lures, r.reply, r.forward,
+    m = Message(r.key, False, r.mid, r.org, r.ts, sender, skey, sdom, registrable(sdom), own_sender,
+                r.bounce, r.srs, r.subject, r.tpl, r.lures, r.reply, r.forward,
                 max(x.size for x in rows), r.ip, subnet_of(r.ip), ip_class(r.ip), "")
     inside = [x for x in rcpts if in_domains(domain_of(x[0]), own)]
     outside = [x for x in rcpts if not in_domains(domain_of(x[0]), own)]
     if not inside or not outside:
-        m.direction = _direction(own_sender, r.bounce, bool(inside))
+        m.direction = _direction(own_sender, not sender, bool(inside))
         return [_with_rcpts(m, rcpts, groups)]
     out = []
     for suffix, part, is_own in (("/i", inside, True), ("/x", outside, False)):
-        p = replace(m, key=m.key + suffix, direction=_direction(own_sender, r.bounce, is_own))
-        out.append(_with_rcpts(p, part, [g for g in groups
-                                         if in_domains(domain_of(g), own) == is_own]))
+        p = replace(m, key=m.key + suffix, again=not is_own,
+                    direction=_direction(own_sender, not sender, is_own))
+        out.append(_with_rcpts(p, part, groups if is_own else []))
     return out
 
 
 def build(rows: Iterable[Row], cfg: Config, own: Iterable[str]) -> list[Message]:
-    """Messages sorted by (time, key). A message to own and external recipients becomes two, so
-    that each has one direction."""
+    """Messages sorted by (time, key). A message to own and external recipients becomes two halves,
+    so that each has one direction; `again` marks the second, which nothing counts as a message."""
     own = frozenset(own)
     by_key: dict[str, list[Row]] = {}
     for r in rows:

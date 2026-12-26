@@ -13,12 +13,12 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from . import __version__, allowlist, analyst, archetypes, campaigns, catalogue, lexicons, progress
+from . import __version__, allowlist, analyst, archetypes, campaigns, catalogue, engine, lexicons, messages, progress
 from .config import (Config, Context, domain_of, ip_class, norm_addr, norm_ip, registrable, sender_key,
                      subnet_of)
 from .embed import HashingEmbedder, dot, percentile, token_hash
 from .fingerprint import SIGNAL_KINDS
-from .jsonio import canonical
+from .jsonio import canonical, fixed2, whole
 from .library import LIBRARY
 from .parser import parse_time, read_sender, read_subject, rows_from_text
 from .patterns import (CONFIDENCES, FAMILIES, FEATURES, MIN_SCORE, OBS_NET, OBS_SUBJECT, TOP_K, _NEEDS,
@@ -29,20 +29,28 @@ FILES = ("config.json", "tables.json", "library.json", "catalogue.json", "vector
 ADDRESSES = ("Jane.Doe@Contoso.com", " <news@fabrikam.com> ", "bounce-4711@mail.fabrikam.com",
              "SMTP:x@contoso.com", "jane+tag@contoso.com", "<>", "", "MicrosoftExchange329e71ec88ae4615bbc36ab6ce41109e",
              "user@xn--bcher-kva.example", "a@b@contoso.co.uk", "bob_123456@gmail.com",
-             "SRS0=ab12=CD=fabrikam.com=joe@contoso.com", "bounces+SRS=x1=Y2@contoso.onmicrosoft.com")
+             "SRS0=ab12=CD=fabrikam.com=joe@contoso.com", "bounces+SRS=x1=Y2@contoso.onmicrosoft.com",
+             "a+SRS=x1=Y2=contoso.com=jane4711@forward.example", "srs=contoso.com=jane4711@forward.example",
+             "postmaster@fabrikam.com", "MAILER-DAEMON@example.net", "ja\u200bne\u3164@contoso.com", "u10234@contoso.com")
 DOMAINS = ("contoso.com", "mail.contoso.com", "shop.example.co.uk", "co.uk", "gmail.com", "cont0so.com",
            "contoso-support.com", "contosso.com", "xn--cntoso-dfg.com", "fabrikam.net", "paypal-secure.example",
-           "rnicrosoft.com", "northwindtraders.com", "")
+           "rnicrosoft.com", "northwindtraders.com", "", "contoso.uk.com", "contoso.netlify.app", "contoso.login.example",
+           "login.contoso.co", "contoso.com.sign-in.example", "a.b.contoso.net", "c\u043entoso.com", "tailspintoys.net",
+           "tailsp1ntoys.com", "tailspintoy.com", "tailspintoys.com", "wingtip-toys.example")
 IPS = ("203.0.113.7", "::ffff:198.51.100.9", "2001:db8:1:2::3", "10.1.2.3", "127.0.0.1", "", "None", "300.1.1.1",
        "2001:DB8::1", "fe80::1", "192.0.2.255", "203.0.113.7:25")
 SUBJECTS = ("RE: Invoice 4711 due 2026-12-14", "FW: Fwd: Your password expires today", "Ihre Rechnung Nr. 17",
             "", "  ", "Action required: verify your account", "Gift cards for the team", "Update my direct deposit",
             "[EXT] Re: Budget 2027", "Payroll change request", "caf\u00e9 menu \U0001F37D", "123456",
-            "Shared document: sign in with your password", "a" * 400, "Order #A-17/3 shipped")
+            "Shared document: sign in with your password", "a" * 400, "Order #A-17/3 shipped", "Automatic reply: Budget",
+            "Accepted: RE: Budget talk", "Out of Office: x", "Automatische Antwort: Urlaub", "Your p\u0430ssw\u043erd expires",
+            "\u0420\u0430\u0445\u0443\u043d\u043e\u043a", "pass\U000e0061wo\u3164rd reset", "code \u0661\u0662\u0663\u0664 for bob@m\u00fcnchen.de",
+            "New bank details for payment", "You have a new voicemail", "Your parcel could not be delivered", "3 @ 5")
 TIMES = ("2026-12-14T08:15:30.1234567", "2026-12-14T08:15:30Z", "2026-12-14 08:15:30", "2026-12-14T08:15:30+02:00",
          "1797235200", "1797235200.5", "", "yesterday", "2026-02-30T00:00:00Z", "/Date(1797235200000)/")
 FLOATS = (0.0000005, 0.0000015, 0.0000025, 0.1234565, 0.1234575, 0.6666666666, 1 / 3, 2.5, 1e21, 1e-7, 123456.7890125,
           -0.0000005, 0.1 + 0.2, 1e16, 5e-324)
+HALVES = (0.0, 0.004, 0.125, 0.375, 0.5, 0.625, 0.98, 1.0, 1.5, 2.5, 12.5, 37.5, 62.4)
 
 
 def config_table() -> dict:
@@ -77,7 +85,7 @@ def _context() -> Context:
     cfg = Config.from_dict({"partner_domains": ["northwindtraders.com"], "vips": ["jane.doe"],
                             "threat_senders": ["203.0.113.0/24", "bad.example"],
                             "known_senders": ["news@fabrikam.com"]})
-    return Context(cfg, ["contoso.com", "contoso.onmicrosoft.com"])
+    return Context(cfg, ["contoso.com", "contoso.onmicrosoft.com"], ["tailspintoys.com", "wingtiptoys.com"])
 
 
 def _embeddings() -> list:
@@ -92,14 +100,15 @@ def _embeddings() -> list:
 
 
 def _views() -> list[PatternView]:
-    """One view per pattern that satisfies its required predicates and every other support, and a
+    """One view per pattern that satisfies its required predicates and every other support (heaviest first), and a
     few that satisfy none."""
     out = []
     for k, d in enumerate(LIBRARY):
         feats = {f: 0.0 for f in FEATURES}
         sigs: dict[str, int] = {}
         tags: set[str] = set()
-        for p in (*d.require, *d.any_of[:1], *d.support[k % 2::2]):
+        heavy = sorted(d.support, key=lambda p: -p.weight)
+        for p in (*d.require, *d.any_of[:1], *heavy[::2]):
             if p.what == "f":
                 feats[p.arg] = float(p.value)
             elif p.what == "sig":
@@ -182,10 +191,37 @@ def _records() -> dict:
     return {"text": text, "rows": [dataclasses.asdict(r) for r in rows], "stats": dict(stats)}
 
 
+def _own_domains() -> list:
+    """Kinds of messages (their domains, how many) and the own domains inferred from them."""
+    big = [[["contoso.com", f"x{i}.example"], 40] for i in range(9)] + [[["gmail.com", "contoso.com"], 90]]
+    small = [[["shop.contoso.example", f"y{i}.example"], 2] for i in range(4)]
+    return [[k, orgs, messages._cover(Counter({frozenset(d): n for d, n in k}), set(orgs))]
+            for k, orgs in ((big, []), (big + small, []), (big + [[["fabrikam.com", "x1.example"], 9]], []),
+                            (big, ["contoso.com"]), ([[["gmail.com"], 9]], []))]
+
+
+def _periods() -> list:
+    s, out = engine.State(Config()), []
+    for times in ([0, 1000, 9000], [4000, 5000], [3000], [20000, 23600, 27201]):
+        s.cover(times)
+        out.append([times, [list(x) for x in s.learned], [s.has_learned(t) for t in (-1, 0, 4999, 5001, 9000, 25000)]])
+    return out
+
+
+def _cut_array() -> dict:
+    text = '[{"MessageTraceId": "t1", "Received": "2026-12-14T08:15:30", "SenderAddress": "a@fabrikam.com", ' \
+           '"RecipientAddress": "b@contoso.com", "Status": "Delivered"}, {"MessageTr'
+    stats: Counter = Counter()
+    rows_from_text(text, Config(), stats)
+    return {"text": text, "stats": dict(stats)}
+
+
 def vectors() -> dict:
     ctx = _context()
     numbers = [i / 7 for i in range(23)]
     return {
+        "halves": [[x, whole(x), fixed2(x)] for x in HALVES],
+        "own_domains": _own_domains(), "periods": _periods(), "cut_array": _cut_array(),
         "round6": [[x, round(x, 6)] for x in FLOATS], "canonical": [[x, canonical(x)] for x in FLOATS],
         "string_order": sorted(["b", "a", "B", "\u00e9", "\uffee", "\U0001F600", "a#", "a-", ""]),
         "percentile": [[p, percentile(numbers, p)] for p in (0, 0.5, 1, 5, 50, 77.7, 99, 100)], "numbers": numbers,
@@ -193,7 +229,8 @@ def vectors() -> dict:
         "embed": _embeddings(),
         "address": [[a, norm_addr(a), domain_of(norm_addr(a)), sender_key(norm_addr(a))] for a in ADDRESSES],
         "sender": [[a, list(read_sender(a))] for a in ADDRESSES],
-        "domain": [[d, registrable(d), list(ctx.lookalike(d) or ()), ctx.brand(d) or ""] for d in DOMAINS],
+        "domain": [[d, registrable(d), list(ctx.lookalike(d) or ()), ctx.brand(d) or "",
+                    list(ctx.partner_lookalike(d) or ())] for d in DOMAINS],
         "ip": [[i, norm_ip(i), subnet_of(norm_ip(i)), ip_class(norm_ip(i))] for i in IPS],
         "subject": [[s, dataclasses.asdict(read_subject(s))] for s in SUBJECTS],
         "time": [[t, parse_time(t)] for t in TIMES], "records": _records(),

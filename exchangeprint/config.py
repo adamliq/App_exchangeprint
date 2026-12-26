@@ -116,7 +116,7 @@ def _checked(key: str, v, default, kind: str):
 
 # ------------------------------------------------------------------------------- addresses
 
-_SPACE = re.compile(r"[\u0000-\u0020\u007f-\u00a0\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+")
+_SPACE = re.compile(f"[\\u0000-\\u0020\\u007f-\\u00a0\\u2028\\u2029{lexicons.INVISIBLE}]+")
 
 
 def norm_addr(s: str) -> str:
@@ -125,6 +125,15 @@ def norm_addr(s: str) -> str:
     s = _SPACE.sub("", unicodedata.normalize("NFKC", s)).lower()
     s = s.strip("<>").removeprefix("smtp:")
     return s[:320].rstrip(".")
+
+
+def claimed(address: str) -> str:
+    """The original sender that a rewritten (SRS) sender names, '' for any other address. Only the
+    forwarding domain vouches for it."""
+    if address[:4] != SRS:
+        return ""
+    dom, _, user = local_of(address)[4:].partition("=")
+    return f"{user}@{dom}" if user else ""
 
 
 def domain_of(address: str) -> str:
@@ -142,16 +151,21 @@ _VERP_RCPT = re.compile(r"[^=+]+=[a-z0-9.-]+\.[a-z]{2,}$")      # ...+bob=contos
 _HEX_RUN = re.compile(r"[0-9a-f]{5,}")
 _DIGIT_RUN = re.compile(r"[0-9]{3,}")
 _HAS_DIGIT = re.compile(r"[0-9]")
+SRS = "srs="                # how parser.read_sender starts a rewritten (forwarded) sender
 
 
 @lru_cache(maxsize=CACHE)
 def sender_key(address: str) -> str:
     """The address with per-message parts of its local part (VERP recipients, hex runs of 5+
     with a digit, runs of 3+ digits) replaced by '#', so one mailing system is one sender.
-    Freemail addresses are people: they are kept as they are."""
+    Freemail addresses are people: they are kept as they are. A rewritten sender
+    ('srs=<domain>=<user>@<forwarder>') keeps its parts; its user is folded in the same way."""
     local, domain = local_of(address), domain_of(address)
     if domain in _FREEMAIL:
         return address
+    if local[:4] == SRS and "=" in local[4:]:
+        claimed, user = local[4:].split("=", 1)
+        return f"{SRS}{claimed}={local_of(sender_key(f'{user}@{claimed}'))}@{domain}"
     local = _VERP_RCPT.sub("#", local)
     local = _HEX_RUN.sub(lambda m: "#" if _HAS_DIGIT.search(m.group()) else m.group(), local)
     local = _DIGIT_RUN.sub("#", local)
@@ -390,13 +404,32 @@ def name_of(reg: str) -> str:
 # ----------------------------------------------------------------------------- context
 
 _BRAND_SKELETONS = tuple((b, skeleton(b), lexicons.BRANDS[b]) for b in sorted(lexicons.BRANDS))
+_OFFICIAL = frozenset(d for doms in lexicons.BRANDS.values() for d in doms)
 _WORD = re.compile(r"[-_]+")
+PARTNER_NAME, PARTNER_NEAR = 4, 7       # shortest names of correspondents compared: equal, one edit
+
+
+def is_official(domain: str) -> bool:
+    """A well-known service or company of the brand list sends from here."""
+    return registrable(domain) in _OFFICIAL
+
+
+def _holds(skel: str, target: str) -> bool:
+    """The words of `target` stand in `skel` one after the other: 'contoso-login', 'contoso'."""
+    return "-" + "-".join(_WORD.split(target)) + "-" in "-" + "-".join(_WORD.split(skel)) + "-"
+
+
+def _shorter(s: str) -> set[str]:
+    """`s` and every string made by dropping one character of it. Two strings one edit apart
+    share a member."""
+    return {s} | {s[:i] + s[i + 1:] for i in range(len(s))}
 
 
 class Context:
-    """A Config and the own domains with the look-ups derived from them. One per run."""
+    """A Config and the own domains with the look-ups derived from them. One per run.
+    `partners`: registrable domains the organisation exchanges mail with (from the baseline)."""
 
-    def __init__(self, cfg: Config, own: Iterable[str]) -> None:
+    def __init__(self, cfg: Config, own: Iterable[str], partners: Iterable[str] = ()) -> None:
         self.cfg = cfg
         self.own = frozenset(own)
         self.known = SenderMatcher(cfg.known_senders)
@@ -406,6 +439,16 @@ class Context:
         self.targets = tuple((t, name_of(t), skeleton(name_of(t))) for t in sorted(trusted)
                              if not is_freemail(t))
         self.vips = {_plain(local_of(v)): local_of(v) for v in sorted(cfg.vips)}
+        self.partners = {}                              # skeleton of a name -> domains
+        self.near_partners: dict[str, list[str]] = {}   # shortened skeleton -> skeletons
+        for d in sorted(set(partners) - self.trusted):
+            skel = skeleton(name_of(d))
+            if len(skel) < PARTNER_NAME or is_freemail(d):
+                continue
+            if skel not in self.partners and len(skel) >= PARTNER_NEAR:
+                for s in _shorter(skel):
+                    self.near_partners.setdefault(s, []).append(skel)
+            self.partners.setdefault(skel, []).append(d)
         self._look: dict[str, tuple[str, str] | None] = {}
         self._brand: dict[str, str] = {}
 
@@ -432,16 +475,34 @@ class Context:
             limit = 2 if len(tskel) >= 9 else 1 if len(tskel) >= 5 else 0
             if limit and edit_distance(skel, tskel, limit) <= limit:
                 return t, "near"
-        words = _WORD.split(skel)
+        above = domain.split(".")[:-1 - reg.count(".")]     # the labels below the registered name
+        above = [] if reg in _OFFICIAL else [skeleton(x) for x in above]
         for t, _, tskel in self.targets:
-            twords = "-" + "-".join(_WORD.split(tskel)) + "-"
-            if len(tskel) >= 4 and twords in "-" + "-".join(words) + "-":
+            if len(tskel) >= 4 and any(_holds(s, tskel) for s in (skel, *above)):
                 return t, "embedded"
             if len(tskel) >= 6 and (skel.startswith(tskel) or skel.endswith(tskel)):
                 return t, "embedded"
             if domain.startswith(t + ".") or "." + t + "." in domain:
                 return t, "embedded"        # contoso.com.sign-in.example
         return None
+
+    def partner_lookalike(self, domain: str) -> tuple[str, str] | None:
+        """(imitated domain, how) for a domain whose name looks like that of a correspondent; how =
+        same-name | confusable | near. For senders without history only: companies own many names."""
+        reg = registrable(domain)
+        if not reg or reg in self.trusted or is_freemail(reg):
+            return None
+        name = name_of(reg)
+        skel = skeleton(name)
+        same = self.partners.get(skel, ())
+        if reg in same:
+            return None
+        if same:
+            t = next((d for d in same if name_of(d) == name), None)
+            return (t, "same-name") if t else (same[0], "confusable")
+        close = {k for s in _shorter(skel) for k in self.near_partners.get(s, ())}
+        close = sorted(k for k in close if edit_distance(skel, k, 1) <= 1)
+        return (self.partners[close[0]][0], "near") if close else None
 
     def brand(self, domain: str) -> str:
         """The well-known brand named in a domain that is not that brand's, or ''."""

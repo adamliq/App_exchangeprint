@@ -10,6 +10,7 @@ from typing import Mapping
 
 from . import catalogue
 from .campaigns import LATE_STAGES, is_wide
+from .jsonio import fixed2
 from .library import (IMPERSONATION, SPOOFING, T1048, T1078, T1114, T1534, T1566, T1583, T1586, T1589,
                       T1657, T1667)
 
@@ -19,8 +20,12 @@ TYPE_ORDER = ("CAMPAIGN", "CLUSTER", "OUTLIER", "PATTERN")
 # signals of everyday change (True: only at severity 1)
 CHURN = {"new_sender": False, "new_domain": False, "novel_template": False, "unusual_hour": False,
          "periodic_send": False, "novel_recipients": True, "blocked_mail": True, "delivered_after_block": True,
-         "credential_lure": True, "payment_lure": True}
-CAP_CHURN, CAP_BENIGN, CAP_ABUSE, CAP_BLOCKED, CAP_SUPPRESSED = 2, 4, 6, 6, 2
+         "credential_lure": True, "payment_lure": True, "document_lure": True, "lookalike_domain": True}
+CAP_CHURN, CAP_BENIGN, CAP_ABUSE, CAP_BLOCKED, CAP_ROLLOUT, CAP_SUPPRESSED = 2, 4, 6, 6, 6, 2
+PACE = ("recipient_fanout", "message_burst", "volume_spike")        # one rush of mail, seen three ways
+# What a service that the organisation has just introduced does not show.
+NOT_ROLLOUT = {"threat_list", "lookalike_domain", "brand_lookalike", "vip_lookalike", "blocked_mail",
+               "delivered_after_block", "distributed_template", "recipient_harvest", "thread_claim"}
 
 TECHNIQUES = {
     "threat_list": (T1566,), "lookalike_domain": (T1583, IMPERSONATION),
@@ -49,7 +54,7 @@ ACTIONS = (
      "and add the imitated names to the impersonation protection of the anti-phishing policy"),
     ({"own_domain_spoof"}, "Check the message headers for SPF, DKIM and DMARC (the trace does not have them); if "
      "this is a legitimate service, add its addresses to your sender records"),
-    ({"credential_lure:ext", "credential_lure:forged"}, "Search for the message by subject and sender, purge delivered copies, and ask "
+    ({"credential_lure:ext", "credential_lure:forged", "document_lure:ext", "document_lure:forged"}, "Search for the message by subject and sender, purge delivered copies, and ask "
      "recipients whether they answered or entered a password"),
     ({"payment_lure:ext", "payment_lure:forged"}, "Confirm any request for payment or changed bank details by phone, using a number you "
      "already have"),
@@ -67,8 +72,8 @@ ACTIONS = (
      "mailbox action is needed"),
     ({"delivery_failures:own"}, "Fix the recipient list of the sending system"),
     ({"threat_list"}, "Block the sender in the Tenant Allow/Block List and purge delivered copies"),
-    ({"blocked_mail:ext", "recipient_fanout:ext"}, "If the mail is unwanted, block the sender; if it is wanted, add it to the "
-     "allow-list with a reason"),
+    ({"blocked_mail:ext", "recipient_fanout:ext"}, "If the mail is unwanted, block the sender; if it is wanted (a "
+     "newly introduced service looks like this), add it to the known senders or the allow-list with a reason"),
 )
 DEFAULT_ACTION = "Look at the messages in message trace, and add the sender to the allow-list with a reason if it is expected"
 
@@ -89,17 +94,18 @@ def _factors(a: Mapping, campaign: Mapping | None, chain: Mapping | None) -> lis
     skip = {"new_sender"}
     if any(s["kind"] == "own_domain_spoof" for s in signals):
         skip.add("novel_source_net")         # the same new network: counted once
+    skip.update([s["kind"] for s in signals if s["kind"] in PACE][1:])      # strongest first
     f = [[s["severity"], s["text"]] for s in signals if s["kind"] not in skip]
     if a["cluster"]:
         c = a["cluster"]
         f.append([2, f"Near-identical behaviour from {c['cluster_keys']} senders (similarity "
-                     f"{c['min_similarity']:.2f} to {c['max_similarity']:.2f})"])
+                     f"{fixed2(max(0.0, c['min_similarity']))} to {fixed2(max(0.0, c['max_similarity']))})"])
     if a["nn_score"] < 0.5:
-        f.append([1, f"Little resemblance to any baseline session ({max(0.0, a['nn_score']):.2f})"])
+        f.append([1, f"Little resemblance to any baseline session ({fixed2(max(0.0, a['nn_score']))})"])
     top = a["matched_patterns"][0] if a["matched_patterns"] else None
     attack = top is not None and top["family"] == "attack"
     if attack and top["confidence"] == "high":
-        f.append([1, f"Matches the known pattern '{top['name']}' (score {top['score']:.2f}, high confidence)"])
+        f.append([1, f"Matches the known pattern '{top['name']}' (score {fixed2(top['score'])}, high confidence)"])
     if attack and a["outcome"] in ("delivered", "partly_delivered"):
         f.append([1, "At least part of the mail was delivered (it may be in Junk)"])
     if campaign:
@@ -124,7 +130,14 @@ def _factors(a: Mapping, campaign: Mapping | None, chain: Mapping | None) -> lis
     if top and top["family"] == "abuse" and top["confidence"] == "high":
         caps.append((CAP_ABUSE, f"Matches '{top['name']}' with high confidence: a nuisance rather than an attack"))
     if a["outcome"] == "blocked":
-        caps.append((CAP_BLOCKED, "Exchange stopped every message"))
+        caps.append((CAP_BLOCKED, "Nothing was delivered: every row was filtered, quarantined or failed"))
+    kinds = {s["kind"] for s in signals}
+    if ("recipient_fanout" in kinds and not a["own"] and not a["features"]["established"]
+            and a["outcome"] == "delivered" and not kinds & NOT_ROLLOUT and not a["cluster"]
+            and not (chain and (chain["full_chain"] or any(s["stage"] in LATE_STAGES or s["stage"] == "engagement"
+                                                           for s in chain["stages"])))):
+        caps.append((CAP_ROLLOUT, "One sender, delivered in full, nothing imitated: a newly introduced service "
+                                  "looks the same"))
     raw = sum(x[0] for x in f)
     if caps:
         cap, why = min(caps)
@@ -141,7 +154,7 @@ def _techniques(a: Mapping, chain: Mapping | None) -> list[str]:
     out = set()
     for s in a["signals"]:
         out.update(TECHNIQUES.get(s["kind"], ()))
-        if s["kind"] in ("credential_lure", "payment_lure") and s["severity"] >= 2 and not a["own"]:
+        if s["kind"] in ("credential_lure", "payment_lure", "document_lure") and s["severity"] >= 2 and not a["own"]:
             out.add(T1566)
             if s["kind"] == "payment_lure":
                 out.add(T1657)

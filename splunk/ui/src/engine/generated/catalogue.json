@@ -1,0 +1,622 @@
+{
+ "actions": [
+  [
+   [
+    "reply_to_suspect"
+   ],
+   "Ask the owner of the mailbox what they sent, and check their recent sign-ins and mailbox rules; reset the password and revoke sessions if anything is unexpected"
+  ],
+  [
+   [
+    "internal_spread"
+   ],
+   "Search for and purge the message from the recipients' mailboxes (Threat Explorer or a compliance search), and block sign-in for the sending account while you check it"
+  ],
+  [
+   [
+    "external_forwarding"
+   ],
+   "Review the mailbox's inbox rules and forwarding settings, and the outbound spam policy setting for automatic external forwarding"
+  ],
+  [
+   [
+    "novel_source_net:own",
+    "recipient_fanout:own",
+    "volume_spike:own"
+   ],
+   "Check the account's sign-in logs for the new network, and confirm with the owner that they sent this mail"
+  ],
+  [
+   [
+    "large_external_send"
+   ],
+   "Confirm with the sender that the data was meant to leave, and check the data loss prevention alerts for the same time"
+  ],
+  [
+   [
+    "vip_lookalike"
+   ],
+   "Block the sender address, tell the person whose name it uses, and add that name to the impersonation protection of the anti-phishing policy"
+  ],
+  [
+   [
+    "brand_lookalike",
+    "lookalike_domain"
+   ],
+   "Block the sender domain in the Tenant Allow/Block List, and add the imitated names to the impersonation protection of the anti-phishing policy"
+  ],
+  [
+   [
+    "own_domain_spoof"
+   ],
+   "Check the message headers for SPF, DKIM and DMARC (the trace does not have them); if this is a legitimate service, add its addresses to your sender records"
+  ],
+  [
+   [
+    "credential_lure:ext",
+    "credential_lure:forged",
+    "document_lure:ext",
+    "document_lure:forged"
+   ],
+   "Search for the message by subject and sender, purge delivered copies, and ask recipients whether they answered or entered a password"
+  ],
+  [
+   [
+    "payment_lure:ext",
+    "payment_lure:forged"
+   ],
+   "Confirm any request for payment or changed bank details by phone, using a number you already have"
+  ],
+  [
+   [
+    "novel_source_net:ext"
+   ],
+   "Contact the correspondent through a known channel: their mailbox may be in someone else's hands"
+  ],
+  [
+   [
+    "distributed_template"
+   ],
+   "Search for the subject rather than the sender: the source changes, so blocking single senders will not help"
+  ],
+  [
+   [
+    "delivered_after_block"
+   ],
+   "Compare a blocked copy with a delivered one to see why the filter let it pass, and purge the delivered copies if they are unwanted"
+  ],
+  [
+   [
+    "recipient_harvest"
+   ],
+   "Block the source network, and check that directory-based edge blocking is on for the domain"
+  ],
+  [
+   [
+    "inbound_flood"
+   ],
+   "Warn the user, look for one important message hidden in the flood, and be careful with help-desk calls that follow it"
+  ],
+  [
+   [
+    "bounce_flood"
+   ],
+   "Someone probably used one of your addresses as the sender: check your DMARC policy; no mailbox action is needed"
+  ],
+  [
+   [
+    "delivery_failures:own"
+   ],
+   "Fix the recipient list of the sending system"
+  ],
+  [
+   [
+    "threat_list"
+   ],
+   "Block the sender in the Tenant Allow/Block List and purge delivered copies"
+  ],
+  [
+   [
+    "blocked_mail:ext",
+    "recipient_fanout:ext"
+   ],
+   "If the mail is unwanted, block the sender; if it is wanted (a newly introduced service looks like this), add it to the known senders or the allow-list with a reason"
+  ]
+ ],
+ "caveat": "Inferred from mail flow alone: a message trace shows no sign-in, no click and no mailbox rule. Check the mailbox before you act on it.",
+ "churn": {
+  "blocked_mail": true,
+  "credential_lure": true,
+  "delivered_after_block": true,
+  "document_lure": true,
+  "lookalike_domain": true,
+  "new_domain": false,
+  "new_sender": false,
+  "novel_recipients": true,
+  "novel_template": false,
+  "payment_lure": true,
+  "periodic_send": false,
+  "unusual_hour": false
+ },
+ "default_action": "Look at the messages in message trace, and add the sender to the allow-list with a reason if it is expected",
+ "rules": [
+  {
+   "coverage": "covered",
+   "id": "MSG-001",
+   "note": "",
+   "signals": [
+    "message_burst"
+   ],
+   "title": "Message burst: many messages in ten minutes, not usual for the entity"
+  },
+  {
+   "coverage": "covered",
+   "id": "MSG-002",
+   "note": "",
+   "signals": [
+    "volume_spike"
+   ],
+   "title": "Volume spike against the entity's own history"
+  },
+  {
+   "coverage": "covered",
+   "id": "MSG-003",
+   "note": "",
+   "signals": [
+    "periodic_send"
+   ],
+   "title": "Messages at a fixed interval"
+  },
+  {
+   "coverage": "covered",
+   "id": "MSG-004",
+   "note": "",
+   "signals": [
+    "unusual_hour"
+   ],
+   "title": "Mail at an hour the entity never used"
+  },
+  {
+   "coverage": "partial",
+   "id": "MSG-005",
+   "note": "the trace says that Exchange stopped the message, not why",
+   "signals": [
+    "blocked_mail"
+   ],
+   "title": "Mail filtered as spam or quarantined"
+  },
+  {
+   "coverage": "partial",
+   "id": "MSG-006",
+   "note": "Failed mixes bounces, malware, transport rules and DLP",
+   "signals": [
+    "delivery_failures"
+   ],
+   "title": "Many failed deliveries"
+  },
+  {
+   "coverage": "covered",
+   "id": "MSG-007",
+   "note": "",
+   "signals": [
+    "bounce_flood"
+   ],
+   "title": "Non-delivery report flood (backscatter)"
+  },
+  {
+   "coverage": "partial",
+   "id": "MSG-008",
+   "note": "English word lists over the subject only",
+   "signals": [
+    "credential_lure"
+   ],
+   "title": "Credential wording in the subject"
+  },
+  {
+   "coverage": "partial",
+   "id": "MSG-009",
+   "note": "English word lists over the subject only",
+   "signals": [
+    "payment_lure"
+   ],
+   "title": "Payment, payroll or gift-card wording in the subject"
+  },
+  {
+   "coverage": "partial",
+   "id": "MSG-015",
+   "note": "English word lists over the subject only",
+   "signals": [
+    "document_lure"
+   ],
+   "title": "Document, voicemail, parcel or urgency wording in the subject"
+  },
+  {
+   "coverage": "covered",
+   "id": "MSG-010",
+   "note": "",
+   "signals": [
+    "novel_template"
+   ],
+   "title": "Subject template never used by this sender"
+  },
+  {
+   "coverage": "partial",
+   "id": "MSG-011",
+   "note": "message sizes only: attachments are not in the trace",
+   "signals": [
+    "large_external_send"
+   ],
+   "title": "Large volume of data sent outside"
+  },
+  {
+   "coverage": "gap",
+   "id": "MSG-012",
+   "note": "attachments are not in the trace",
+   "signals": [],
+   "title": "Malicious attachment"
+  },
+  {
+   "coverage": "gap",
+   "id": "MSG-013",
+   "note": "message bodies and links are not in the trace",
+   "signals": [],
+   "title": "Malicious or look-alike link"
+  },
+  {
+   "coverage": "gap",
+   "id": "MSG-014",
+   "note": "no user activity in the trace; a reply is the only visible reaction",
+   "signals": [],
+   "title": "Message opened, link followed or credentials entered"
+  },
+  {
+   "coverage": "covered",
+   "id": "SND-001",
+   "note": "",
+   "signals": [
+    "new_sender"
+   ],
+   "title": "Sender with too little history to judge novelty"
+  },
+  {
+   "coverage": "covered",
+   "id": "SND-002",
+   "note": "",
+   "signals": [
+    "new_domain"
+   ],
+   "title": "Sender domain never seen before"
+  },
+  {
+   "coverage": "covered",
+   "id": "SND-003",
+   "note": "",
+   "signals": [
+    "lookalike_domain"
+   ],
+   "title": "Sender domain that imitates an own, partner or protected domain"
+  },
+  {
+   "coverage": "partial",
+   "id": "SND-004",
+   "note": "a built-in list of often imitated brands",
+   "signals": [
+    "brand_lookalike"
+   ],
+   "title": "Sender domain that carries another company's brand"
+  },
+  {
+   "coverage": "partial",
+   "id": "SND-005",
+   "note": "suspected only: a legitimate external service looks the same without authentication results",
+   "signals": [
+    "own_domain_spoof"
+   ],
+   "title": "Own domain used by an outside network"
+  },
+  {
+   "coverage": "partial",
+   "id": "SND-006",
+   "note": "the local part of the address only: display names are not in the trace; needs `vips`",
+   "signals": [
+    "vip_lookalike"
+   ],
+   "title": "VIP name at an outside domain"
+  },
+  {
+   "coverage": "partial",
+   "id": "SND-007",
+   "note": "needs a usable public source address",
+   "signals": [
+    "novel_source_net"
+   ],
+   "title": "Known sender from a network never used before"
+  },
+  {
+   "coverage": "covered",
+   "id": "SND-008",
+   "note": "",
+   "signals": [
+    "thread_claim"
+   ],
+   "title": "Reply or forward from an address never written to"
+  },
+  {
+   "coverage": "covered",
+   "id": "SND-009",
+   "note": "",
+   "signals": [
+    "threat_list"
+   ],
+   "title": "Sender on the operator's threat list"
+  },
+  {
+   "coverage": "gap",
+   "id": "SND-010",
+   "note": "authentication results are not in the trace",
+   "signals": [],
+   "title": "SPF, DKIM or DMARC result"
+  },
+  {
+   "coverage": "gap",
+   "id": "SND-011",
+   "note": "the trace has the envelope sender only",
+   "signals": [],
+   "title": "Display-name or header-From spoofing"
+  },
+  {
+   "coverage": "partial",
+   "id": "RCP-001",
+   "note": "edge blocking rejects unknown recipients before the trace, so a harvest can be invisible",
+   "signals": [
+    "recipient_harvest"
+   ],
+   "title": "Recipient harvest: many unknown recipients"
+  },
+  {
+   "coverage": "covered",
+   "id": "RCP-002",
+   "note": "",
+   "signals": [
+    "recipient_fanout"
+   ],
+   "title": "Fan-out to many distinct recipients"
+  },
+  {
+   "coverage": "covered",
+   "id": "RCP-003",
+   "note": "",
+   "signals": [
+    "inbound_flood"
+   ],
+   "title": "Mailbox flooded with mail (mail bomb)"
+  },
+  {
+   "coverage": "covered",
+   "id": "RCP-004",
+   "note": "",
+   "signals": [
+    "novel_recipients"
+   ],
+   "title": "Mailbox writes to domains it never used"
+  },
+  {
+   "coverage": "partial",
+   "id": "RCP-005",
+   "note": "shown per mailbox in the Mailboxes table; the policy is not in the trace",
+   "signals": [],
+   "title": "Mail filtered or quarantined by policy per recipient"
+  },
+  {
+   "coverage": "covered",
+   "id": "COR-001",
+   "note": "",
+   "signals": [
+    "distributed_template"
+   ],
+   "title": "One subject template from many sender domains"
+  },
+  {
+   "coverage": "covered",
+   "id": "COR-002",
+   "note": "",
+   "signals": [
+    "delivered_after_block"
+   ],
+   "title": "Delivered after an earlier copy was blocked"
+  },
+  {
+   "coverage": "partial",
+   "id": "COR-003",
+   "note": "inferred from paired messages; the mailbox rule itself is not in the trace",
+   "signals": [
+    "external_forwarding"
+   ],
+   "title": "Mailbox forwards its incoming mail outside"
+  },
+  {
+   "coverage": "covered",
+   "id": "COR-004",
+   "note": "",
+   "signals": [
+    "reply_to_suspect"
+   ],
+   "title": "Mailbox writes back to a suspect sender"
+  },
+  {
+   "coverage": "covered",
+   "id": "COR-005",
+   "note": "",
+   "signals": [
+    "internal_spread"
+   ],
+   "title": "Own mailbox spreads one message inside the organisation"
+  },
+  {
+   "coverage": "covered",
+   "id": "COR-006",
+   "note": "campaigns",
+   "signals": [],
+   "title": "Campaign over several days or senders"
+  },
+  {
+   "coverage": "partial",
+   "id": "COR-007",
+   "note": "campaigns; inferred from mail flow alone",
+   "signals": [],
+   "title": "Mail kill chain: delivery, engagement, account misuse"
+  },
+  {
+   "coverage": "gap",
+   "id": "COR-008",
+   "note": "sign-in logs are not read",
+   "signals": [],
+   "title": "Sign-in after a phishing message"
+  },
+  {
+   "coverage": "gap",
+   "id": "COR-009",
+   "note": "mailbox audit logs are not read",
+   "signals": [],
+   "title": "Mailbox rule created or mail deleted"
+  }
+ ],
+ "signals": {
+  "blocked_mail": [
+   "MSG-005"
+  ],
+  "bounce_flood": [
+   "MSG-007"
+  ],
+  "brand_lookalike": [
+   "SND-004"
+  ],
+  "credential_lure": [
+   "MSG-008"
+  ],
+  "delivered_after_block": [
+   "COR-002"
+  ],
+  "delivery_failures": [
+   "MSG-006"
+  ],
+  "distributed_template": [
+   "COR-001"
+  ],
+  "document_lure": [
+   "MSG-015"
+  ],
+  "external_forwarding": [
+   "COR-003"
+  ],
+  "inbound_flood": [
+   "RCP-003"
+  ],
+  "internal_spread": [
+   "COR-005"
+  ],
+  "large_external_send": [
+   "MSG-011"
+  ],
+  "lookalike_domain": [
+   "SND-003"
+  ],
+  "message_burst": [
+   "MSG-001"
+  ],
+  "new_domain": [
+   "SND-002"
+  ],
+  "new_sender": [
+   "SND-001"
+  ],
+  "novel_recipients": [
+   "RCP-004"
+  ],
+  "novel_source_net": [
+   "SND-007"
+  ],
+  "novel_template": [
+   "MSG-010"
+  ],
+  "own_domain_spoof": [
+   "SND-005"
+  ],
+  "payment_lure": [
+   "MSG-009"
+  ],
+  "periodic_send": [
+   "MSG-003"
+  ],
+  "recipient_fanout": [
+   "RCP-002"
+  ],
+  "recipient_harvest": [
+   "RCP-001"
+  ],
+  "reply_to_suspect": [
+   "COR-004"
+  ],
+  "thread_claim": [
+   "SND-008"
+  ],
+  "threat_list": [
+   "SND-009"
+  ],
+  "unusual_hour": [
+   "MSG-004"
+  ],
+  "vip_lookalike": [
+   "SND-006"
+  ],
+  "volume_spike": [
+   "MSG-002"
+  ]
+ },
+ "stages": [
+  "recon",
+  "attempt",
+  "delivery",
+  "engagement",
+  "account_misuse",
+  "internal_spread",
+  "exfil_or_fraud"
+ ],
+ "techniques": {
+  "brand_lookalike": [
+   "T1684.001 Impersonation"
+  ],
+  "distributed_template": [
+   "T1583.001 Acquire Infrastructure: Domains",
+   "T1566 Phishing"
+  ],
+  "external_forwarding": [
+   "T1114.003 Email Collection: Email Forwarding Rule"
+  ],
+  "inbound_flood": [
+   "T1667 Email Bombing"
+  ],
+  "internal_spread": [
+   "T1534 Internal Spearphishing"
+  ],
+  "large_external_send": [
+   "T1048 Exfiltration Over Alternative Protocol"
+  ],
+  "lookalike_domain": [
+   "T1583.001 Acquire Infrastructure: Domains",
+   "T1684.001 Impersonation"
+  ],
+  "own_domain_spoof": [
+   "T1684.002 Email Spoofing"
+  ],
+  "recipient_harvest": [
+   "T1589.002 Gather Victim Identity Information: Email Addresses"
+  ],
+  "threat_list": [
+   "T1566 Phishing"
+  ],
+  "vip_lookalike": [
+   "T1684.001 Impersonation"
+  ]
+ }
+}

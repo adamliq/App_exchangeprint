@@ -60,6 +60,7 @@ purpose.
 
 **Determinism.** The same rows give the same report bytes, whatever the row order in the input. Rows that
 arrive twice change only the counters in `parse_stats`.
+Whole numbers and shares inside sentences are rounded half up (`jsonio.whole`, `fixed2`), as `toFixed` does for them.
 No clock, host, path or timing in the report. No random numbers: sampling is by stride. All sorts
 name their tie-break. Strings compare by code point (`pystr.js cmpStr` in JS). No `math.log`:
 counts are quantised to 2^j - 1, so `ln(1+qn)` is `j * LN2` with `LN2 = 0.6931471805599453`.
@@ -87,7 +88,7 @@ Flat dataclass `Config`, `to_dict()`, `from_dict()` (unknown keys ignored, types
 |---|---|---|
 | own_domains | [] | accepted domains; `*.x` not needed, subdomains are own too |
 | partner_domains, protected_domains, vips | [] | extra look-alike targets; `vips` are local parts (`jane.doe`) |
-| known_senders | [] | authorised simulation / bulk tools (address, domain or CIDR): stay in the report, `suppressed: "known sender"`, risk capped at 2 |
+| known_senders | [] | authorised simulation / bulk tools (address, domain or CIDR): stay in the report, `suppressed: "known sender"`, risk capped at 2. Every message must match. An address is only a claim, so an address or domain entry does not count beside `threat_list`, `novel_source_net` or `own_domain_spoof`; a CIDR entry always does |
 | threat_senders | [] | address, domain or CIDR; signal `threat_list` |
 | subject_mode | "redacted" | `redacted` or `none` |
 | idle_gap / max_session | 7200 / 86400 | seconds |
@@ -117,9 +118,14 @@ Flat dataclass `Config`, `to_dict()`, `from_dict()` (unknown keys ignored, types
 | campaign_ttl_days | 90 | |
 
 Helpers: `norm_addr`, `domain_of`, `registrable(domain)` (small built-in list of two-level public
-suffixes, e.g. `co.uk`, else last two labels), `subnet_of(ip)` (/24, /64), `ip_class(ip)` →
+suffixes, e.g. `co.uk`, `uk.com`, and of free hosting, e.g. `netlify.app`, `weebly.com`; else last two labels), `subnet_of(ip)` (/24, /64), `ip_class(ip)` →
 `none|private|microsoft|public`, `is_freemail(domain)`. The Microsoft list is the published EOP
 and Exchange Online client ranges.
+
+`Context(cfg, own, partners)` holds the look-ups derived from them. `lookalike(domain)` compares the name, and the labels
+below it, with own, partner and protected domains; `partner_lookalike(domain)` compares the name with the
+domains the organisation both heard from and wrote to in the baseline: `same-name` (another suffix), `confusable`, or `near`
+(one edit; names of 7 characters or more).
 
 These numbers are our own tunable defaults. Microsoft publishes no thresholds for them; the docs
 must not suggest otherwise.
@@ -128,33 +134,41 @@ must not suggest otherwise.
 
 `parser.parse_record(rec, cfg, stats) -> Row | None`. Never raises on bad data; reasons are
 counted in `parse_stats` (`records, rows, bad_json, bad_record, no_time, no_recipient, duplicates,
-status_upgraded, unknown_status`).
+status_upgraded, unknown_status, truncated, bad_time`). `truncated`: a JSON array that ends in the middle; its whole records are read,
+and the CLI refuses such input unless `--partial`. Lists nested deeper than 8 are `bad_json`; a damaged gzip file is a `ValueError` that
+names it.
 
 * Key lookup is case-insensitive over an alias map: `MessageTraceId|id`, `Received|receivedDateTime`
   and the add-on's spellings. A Splunk export wrapper (`{"result": {...}}`, `_raw` JSON string) is
   unwrapped. Missing = `None, "", "-", "null", "None"`, case-insensitively.
 * Time: ISO, 0-7 fractional digits, optional `Z` or offset, none = UTC. Integer microseconds / 1e6.
-  Fallback `_time` (epoch or ISO), else the row is dropped (`no_time`).
+  Fallback `_time` (epoch or ISO), else the row is dropped (`no_time`). Wrong dates (`bad_time`) are dropped without a
+  clock: rows more than 400 days from the middle row, and groups of under 1 % of the rows with 7 days of silence around them.
 * `status` is canonical: `delivered, failed, spam (FilteredAsSpam), quarantined, expanded, resolved,
   pending, getting_status, none, recalled, other`. Classes: ok={delivered}; blocked={spam,
   quarantined}; failed={failed}; transient={pending, getting_status}; structural={expanded,
   resolved, none}; other={recalled, other}.
-* Addresses: trim, strip `<>`, NFKC, lower. `<>`, empty, `postmaster@`, `mailer-daemon@`,
-  `microsoftexchange<hex>@` → sender `""` with `bounce=True`. BATV `prvs=xxxx=` is stripped. SRS
-  (`a+SRS=h=t=dom=user@fwd`, and `SRS0=`) → `srs=True`, original address used as sender, `via` =
-  the forwarding domain. VERP: `sender_key` is the address with every run of 5+ characters
+* Addresses: trim, strip `<>`, NFKC, lower, no invisible characters. `<>` and empty → sender `""` with `bounce=True`.
+  `postmaster@`, `mailer-daemon@`, `microsoftexchange<hex>@` → `bounce=True`, and the address stays: anybody can use such a
+  name. Only those of an own domain become sender `""` (`messages.build`). BATV `prvs=xxxx=` is stripped. SRS
+  (`a+SRS=h=t=dom=user@fwd`, and `SRS0=`) → `srs=True` and the sender `srs=<dom>=<user>@<fwd>`: an identity of its own, since
+  the forwarder only claims the original address; `config.claimed` gives that back. `via_addr` = the forwarding address. VERP: `sender_key` is the address with every run of 5+ characters
   [0-9a-f] that holds a digit, and every run of 3+ digits, replaced by `#` in the local part. Own and
-  freemail senders keep their full address (`u10234@` and `u10999@` are two people).
+  freemail senders keep their full address (`u10234@` and `u10999@` are two people). The threat list and the allow-list
+  compare whole addresses, not keys.
 * De-duplication: key = (trace id, or `MessageId|sender|Received` if none; recipient). Finality:
   ok, blocked, failed, structural, other = 2; pending 1; getting_status 0; higher wins, then the smaller
   canonical row tuple.
 
-**Subjects.** `subject_template(s)`: NFKC, lower, strip leading `re: fw: fwd: aw: wg: sv: tr:
-[external]` (repeated; remember `reply`/`forward`), replace e-mail addresses → `@`, URLs/domains →
+**Subjects.** `subject_template(s)`: NFKC, invisible characters removed (`lexicons.INVISIBLE`: zero-width, bidi, fillers, tags),
+decimal digits of every script → 0-9, lower, strip leading `re: fw: fwd: aw: wg: sv: tr: [external]`,
+automatic replies (`automatic reply:, auto reply:, out of office:, automatische antwort:`) and calendar answers
+(`accepted:, declined:, tentative:`) (repeated; remember `reply`/`forward`), replace e-mail addresses → `@`, URLs/domains →
 `~`, any token holding a digit → `#`, punctuation and whitespace runs → one space, trim, first 80
 characters; runs of `#` collapse to one. `subject_mode=none` gives `~h<16 hex>w<words>` templates. ASCII-explicit regexes only (`[0-9]`, never `\d`). `lures(s)` → sorted subset of
-`credential, payment, urgency, payroll, delivery, document, giftcard` from word-boundary lexicons
-over the normalised subject. `redact_subject(s)`: control and bidi characters removed, digit runs
+`bank_details, credential, payment, urgency, payroll, delivery, document, giftcard` from word-boundary lexicons
+over the normalised subject; a word that mixes Latin letters with Cyrillic or Greek look-alikes is also read in Latin letters.
+`redact_subject(s)`: control, bidi and invisible characters removed, digit runs
 of 4+ → `#`, addresses → `@`, tokens of 20+ → `…`, 120 characters. Raw subjects never
 reach state, report or prompt; `subject_mode=none` also blanks the redacted form and the template
 shown in the report (the template hash is still used).
@@ -162,7 +176,7 @@ shown in the report (the template hash is still used).
 `messages.build(rows, cfg, own)` → `Message`:
 
 ```
-key, mid, org, ts (first received), sender, sender_key, sdom, sreg, bounce, srs, via,
+key, again, mid, org, ts (first received), sender, sender_key, sdom, sreg, bounce, srs,
 subject (redacted), tpl, lures(), reply, forward, size (max), ip, net, ipc,
 rcpts: [(address, status, ts)] sorted (structural rows excluded; if only structural rows, they stay
         with status), groups: [address of expanded rows],
@@ -170,14 +184,15 @@ direction: inbound | outbound | internal | relay | mixed→ split
 n_ok n_blocked n_failed n_other
 ```
 
-A message whose recipients are both own and external is split in two messages (`key` + `/i`, `/x`)
-so that direction is one value. A bounce's direction is decided by its recipient. Own sender: own→own `internal`, own→external `outbound`;
+A message whose recipients are both own and external has two halves (`key` + `/i`, `/x`)
+so that direction is one value. The second is marked `again`: it is not counted as a message anywhere (sessions, pace, tables,
+report), only in `directions`, whose sum can therefore exceed `messages`. A bounce's direction is decided by its recipient. Own sender: own→own `internal`, own→external `outbound`;
 external→own `inbound`; external→external `relay`.
 
-**Own domains** (`own_domains(rows, cfg)`): configured list if any; else inferred: greedy cover.
-Candidates are non-freemail domains seen as a recipient domain, plus the `Organization` domains.
-Repeatedly take the domain that covers most uncovered rows (sender or recipient is in the
-domain; ties by name) while it covers at least 5 % of all rows, until 99 % are covered, at most 20.
+**Own domains** (`own_domains(rows, cfg)`): configured list if any; else inferred. Every message of a tenant has an own domain
+among its parties, so: repeatedly take the non-freemail domain that is a party to most of the messages not yet explained (ties:
+more domains opposite it, then the name). The first needs 5 % of all messages; the others 5 messages and 0.02 %, and at least
+3 different domains opposite them; at most 50. An accepted domain with less mail than that stays unknown: configure the list.
 The tenant's `*.onmicrosoft.com` Organization is always own, configured list or not. State keeps the result. The report says `own_domains: {domains, source: configured|inferred|baseline}`; the
 UI warns when it was inferred.
 
@@ -197,7 +212,7 @@ the message.
 `SessionAgg`: `session_id, entity, kind, display, own (bool), start, end, messages, recipients (rows),
 status{} (rows per canonical status), directions{}, senders{}, sdoms{}, rcpts{} , rdoms{}, nets{},
 tpls{}, subjects{tpl: redacted sample}, lures{}, hours[], bytes, size_max, bytes_ext,
-max_10m, max_1h, max_rcpt_1h (distinct), gap_median, gap_cv, period_s, reply_n, bounce_n, srs_n,
+max_10m, max_1h, max_rcpt_1h (distinct), gap_median, gap_cv, period_s, reply_n, bounce_n,
 groups_n, first_block, first_ok, edges[], marks{}, related[]`, and `freemail, ips{}, ext_bytes{}, tpl_own_rcpts{},
 tpl_lures{}, ok{}, known_contact, out_nets[]` for the signals; `msgs` is internal and never exported. Counter values are messages
 unless stated. Caps: 256 keys per counter, rest under `(other)`: "caps cut evidence, never counts";
@@ -208,15 +223,21 @@ people is one event.
 
 Cross-session marks (`aggregate.mark(aggs, messages, history)`):
 
-* `distributed`: a template (not blank, ≥ 2 words, not popular in the baseline) sent inbound from
-  ≥ `distributed_domains` registrable domains within the window: `{template, domains, nets}`.
+* `distributed`: a template (not blank, ≥ 2 words, not popular in the baseline) sent inbound by strangers from
+  ≥ `distributed_domains` registrable domains within the window: `{template, domains, nets}`. A stranger has no history and was
+  not written to before; replies to a subject that an own sender sent out earlier do not count.
 * `after_block`: inbound message delivered after a blocked one within the window, same template
   or same sender_key (own recipient, may differ): `{first_block, first_ok, delivered, basis}`.
-* `forwarding`: own mailbox M → external address X where an inbound message to M with the same
-  MessageId or template came ≤ `forward_window` earlier: `{to, count, share}`.
+* `forwarding`: own mailbox M → external address X where a message to M with the same MessageId or template, from somebody
+  other than X, came ≤ `forward_window` earlier: `{to, count, exact, share}`, counted over the whole batch and put on the session
+  that passed on most. `exact`: the same MessageId, or a sender rewritten by Exchange (SRS). Matches by subject leave out
+  answers, and mail that went to the first sender as well. `share`: of what M received in that time.
+* `forged`: ≥ 3 own addresses send one new template to colleagues from one public network that no own sender uses (before, or
+  for outside mail now): `{net, template, senders}`.
 * `reply_to_suspect`: own mailbox M writes to external address A (or its domain, not freemail), where
-  A earlier (≤ `reply_window`) sent M mail and A's session is suspect: a blocked row, look-alike,
-  threat list, or first contact with a lure: `{to, suspect_session, delay_s}`.
+  A earlier (≤ `reply_window`) sent M mail and A's session is suspect (`aggregate.suspect`): threat list, a look-alike of severity ≥ 2,
+  or, without history, a blocked row, a brand look-alike, or first contact with a VIP's name or an alarming subject (bank
+  details, credential, gift card, payroll, or two kinds of lure; a first invoice is not): `{to, suspect_session, delay_s}`.
 
 ## 7. Profiles and signals
 
@@ -236,35 +257,36 @@ Order = `SIGNAL_KINDS`:
 | kind | pillar | when (severity) |
 |---|---|---|
 | threat_list | structure | sender, domain or address in `threat_senders` (3) |
-| lookalike_domain | structure | external domain imitates an own, partner or protected domain: equal confusable skeleton, or edit distance 1 (2 when the name is ≥ 9 characters), or the own name plus a hyphenated or joined word (3; embedded name 2) |
+| lookalike_domain | structure | external domain imitates an own, partner or protected domain: equal confusable skeleton, or edit distance 1 (2 when the name is ≥ 9 characters), or the own name plus a hyphenated or joined word, or as a label below another name (3; embedded name 2; 1 when the organisation has long exchanged mail with it). Or a domain new to the baseline imitates that of a correspondent (`confusable` 2, `near` and `same-name` 1; one more beside a claimed reply or, unless `same-name`, a lure) |
 | brand_lookalike | structure | brand word in a domain that is not the brand's (2) |
-| own_domain_spoof | structure | own-domain sender, inbound path: usable public address not in `known_own_nets`, own recipients, and the sender did not write outside from that network (2; 3 with a blocked row or a lure; for an established sender a lone payment word is not enough, it needs a credential lure or two kinds of lure) |
+| own_domain_spoof | structure | own-domain sender, inbound path: usable public address not in `known_own_nets`, own recipients, and the sender did not write outside from that network (2; 3 with a blocked row or a lure; for an established sender a lone payment word is not enough, it needs a credential lure or two kinds of lure); mark `forged` (3) |
 | vip_lookalike | structure | VIP local part at a freemail or other external domain (2) |
 | recipient_harvest | structure | external, ≥ harvest_recipients distinct failed recipients at ≥ share (3) |
-| delivered_after_block | structure | mark (3 with a lure or an imitated name; else 2; one less for an established sender or, without a lure, a `net:` copy: filters stop a part of ordinary bulk mail) |
-| distributed_template | structure | mark (2; 3 with a lure, or when partly blocked) |
+| delivered_after_block | structure | mark (no history: 3 with a lure or an imitated name, else 2, or 1 for a `net:` copy; established: 1, or 2 with an imitated name: filters stop a part of ordinary bulk mail) |
+| distributed_template | structure | mark (2; 3 with a lure from a sender without history, or when partly blocked) |
 | inbound_flood | pace | `rcp:` thresholds and ≥ volume_factor × its history (3) |
-| external_forwarding | structure | mark, count ≥ forward_min and share ≥ 0.5 (2; 3 when the target is freemail or never contacted before) |
+| external_forwarding | structure | mark, count ≥ forward_min, and `exact` ≥ forward_min or share ≥ 0.5 (2; 3 when the target is freemail or never contacted before) |
 | reply_to_suspect | structure | mark (2) |
 | internal_spread | structure | own sender, one novel template to ≥ fanout_inbound own recipients and ≥ 2 × its past maximum, with a credential, payment, payroll, giftcard or document lure (3), or together with recipient_fanout/novel_source_net (2) |
-| recipient_fanout | pace | own: distinct external recipients in 1 h ≥ fanout_external and ≥ volume_factor × history (2; 3 at ≥ 4× the floor); external and not established: distinct own recipients ≥ fanout_inbound (2) |
-| blocked_mail | structure | blocked rows: ≥ 1 (1), ≥ 5 or share ≥ 0.5 with ≥ 2 (2) |
+| recipient_fanout | pace | own: distinct external recipients in 1 h ≥ fanout_external and ≥ volume_factor × history (2; 3 at ≥ 4× the floor); external: distinct own recipients ≥ fanout_inbound and, if established, ≥ volume_factor × its past maximum (2) |
+| blocked_mail | structure | blocked rows: ≥ 1 (1); share ≥ 0.5 with ≥ 2, or ≥ 5 from a sender that is not established (2) |
 | delivery_failures | structure | failure_min and share (2) |
 | bounce_flood | pace | `snd:<>` or bounces ≥ 20 to one own mailbox (2) |
 | large_external_send | structure | bytes to external ≥ large_send_bytes and ≥ volume_factor × history, target freemail or never contacted (2) |
-| credential_lure, payment_lure | structure | lures credential / payment, payroll, giftcard in the subject; external and not established (2), established external, one we wrote to, or own (1) |
+| credential_lure, payment_lure | structure | lures credential / payment, payroll, giftcard, bank_details in the subject; external without history (2); established, one we wrote to, or own (1). 2 as well for an established external sender in a sudden blast (`recipient_fanout` with a subject new to it), or when it announces new bank details |
+| document_lure | structure | external: subjects with a document, delivery or urgency lure and none of the above (1; without history 2 when it reached ≥ 5 own mailboxes or one subject has two of these kinds; established 2 in a sudden blast; official domains of the brand list always 1 unless in a blast) |
 | thread_claim | structure | reply/forward subject from an address never seen and never written to (1; 2 with a lure) |
 | message_burst | pace | max_10m ≥ burst_messages, and not usual for the entity (2) |
 | volume_spike | pace | messages ≥ factor × max_messages and ≥ volume_min, established (2) |
 | novel_source_net | novelty | established sender with 1 to 8 known usable nets sends from a new one that fewer than 5 senders use (2) |
-| novel_recipients | novelty | own, established: ≥ 10 never-used recipient domains (2), ≥ 3 (1) |
+| novel_recipients | novelty | own: ≥ 10 recipient domains that nobody here ever wrote to, and at least half of its outside domains, warmed up (2); established: ≥ 3 domains new to this sender (1) |
 | novel_template | novelty | established sender whose templates are few (≤ 8 known, ≥ 2 sessions each) uses a new one (1) |
 | unusual_hour | novelty | circular distance > 1 h from every known hour, ≥ 5 sessions (1) |
 | new_domain | novelty | registrable domain not in the baseline, warmed up (1) |
 | new_sender | novelty | entity below min_history (1) |
 | periodic_send | pace | beacon_min intervals with cv ≤ beacon_cv (1) |
 
-`rcp:` sessions only get `inbound_flood` and `bounce_flood`, `snd:<>` only `bounce_flood`. Per-entity novelty needs `min_history`; global rarity needs `warmup_days`; a run without a baseline
+`rcp:` sessions only get `inbound_flood` and `bounce_flood`, `snd:<>` only `bounce_flood`. The name of a VIP stands only in the details of `vip_lookalike`, never in a sentence. Per-entity novelty needs `min_history`; global rarity needs `warmup_days`; a run without a baseline
 is not supported (`detect` needs a state). Known senders keep their signals.
 
 Tokens (`+=`): `W={1:2,2:4,3:6}`: `sig:k W`, `pillar:p W/2`, `sig:k:tag W/2` (10 tags);
@@ -283,11 +305,13 @@ webprint (never `sig: pillar: kind: lure:`). Embedding exactly as webprint `embe
 As webprint: **OUTLIER** `nn < outlier_threshold`, *and* the session has a signal that is not everyday change (the
 analyst's churn list below; such sessions are results, not anomalies). **CLUSTER** sessions of ≥ 3 distinct cluster keys (registrable
 sender domain for `snd:`/`dom:` external, else entity; `net:` copies do not count) at ≥ cluster_threshold, each with a signal of severity 3, or of severity 2 when some
-mail was not blocked and nn < cluster_max_nn (blocked spam runs look alike every day).
+mail was not blocked and nn < cluster_max_nn (blocked spam runs look alike every day). The search is quadratic, so it compares at
+most 3,000 different vectors, delivered mail and the strongest signals first; `cluster_skipped` counts sessions left out.
 **PATTERN** top match of family attack or abuse, score ≥ pattern_flag_score, at the pattern's own maximum confidence.
 **CAMPAIGN** in a campaign with a flagged attack member and ≥ 2 days or ≥ 2 cluster keys.
-`tune`: leave-one-out over at most `tune_max_queries` rows by even stride;
-`suggested = round(clamp(p0.5 - 0.02, 0.5, 0.99), 4)`.
+`tune`: leave-one-out over at most `tune_max_queries` rows by even stride, without the warm-up days; a session with nothing but
+everyday change can be no outlier and scores 1. `suggested = round(clamp(p0.1 - 0.02, 0.6, 0.8), 4)`: about one ordinary session in a
+thousand falls below it. `limited`: the clamp decided, so the number does not describe this tenant.
 
 **Pattern library** (webprint's `PatternDef`/`Pred` DSL and scorer; no learned prototypes, so
 `score = rule`; margin and coverage as there; no motifs). `what`: `sig`, `f` (feature), `kind`,
@@ -299,7 +323,8 @@ subjects, systems do not).
 
 Attack: `phishing_blast, credential_phish, bec_payment_lure, payroll_diversion,
 lookalike_domain_sender, brand_impersonation, own_domain_spoof, thread_hijack_lure,
-vendor_account_compromise (established external sender, new network, payment lure), snowshoe_campaign,
+vendor_account_compromise (established external sender; with a lure, beside a new network, a sudden blast or new bank
+details), snowshoe_campaign,
 filter_evasion_retry, recipient_harvest, mail_bomb, compromised_mailbox_outbound,
 internal_phish_spread, auto_forward_exfil, bulk_external_exfil, engaged_with_lure, threat_list_hit`.
 Abuse: `unsolicited_bulk, backscatter, misconfigured_sender` (failures from an own system).
@@ -325,13 +350,15 @@ archetype, leader-clustered at 0.9, ≥ 3 cluster keys.
 pattern (or `anom:<signal>`), `T` top template (if not popular), `D` registrable sender domain (external),
 `N` net (usable, not Microsoft), `Z` size bucket, `R` replied/suspect link. Bands: `T`(≥ 3 words)`+Z`, `P+T`, `P+D`, `P+N`, `D+N`;
 plus explicit links from marks (`reply_to_suspect.suspect_session`, `distributed`, and an own mailbox that engaged or
-received → its later compromised/spread/forwarding session). Union-find; join stored campaigns by band keys;
+received → its later misused or spreading session; a new network alone is no such link). Union-find; join stored campaigns by band keys;
 a new campaign needs a flagged member, and ≥ 2 cluster keys, ≥ 2 days, an explicit link, or a high-confidence attack member. `K0001..`.
+A stored campaign keeps the span of each session (`spans`), so a session seen again in an overlapping window is counted once.
 
 **Mail kill chain** stages, in order, each `{ts, basis, session_id, what}`:
 `recon` (recipient_harvest), `attempt` (blocked rows), `delivery` (a lure or look-alike or flagged
-message delivered), `engagement` (reply_to_suspect), `account_misuse` (that mailbox: novel_source_net,
-recipient_fanout, volume_spike, message_burst), `internal_spread`, `exfil_or_fraud` (forwarding, large send, external fan-out
+message delivered), `engagement` (reply_to_suspect), `account_misuse` (that mailbox: `campaigns.misuse_of`: novel_source_net; recipient_fanout, volume_spike and
+message_burst only beside a new network, recipients unknown to everybody here, an account lure, blocked or failed mail, or spreading:
+a monthly invoice run is a rush of mail too), `internal_spread`, `exfil_or_fraud` (forwarding, large send, external fan-out
 after engagement). Basis `attempt` for recon/attempt, else `inferred`. The delivery is that of the mail
 that was answered. A later stage is dated by its evidence after the reply: the first message from the new network, the start
 of the busiest ten minutes (misuse) or hour (outside fan-out), the first copy of the spread subject, the first forwarded or
@@ -340,12 +367,15 @@ one of the last three, in order, within `chain_window`. Always with the caveat t
 
 **Analyst**: webprint's risk sum (severities, +2 cluster, +1 nn<0.5, +1 high attack match, +1
 multi-day or multi-source campaign (not beside a one-day cluster: the same evidence), +3 full chain, else +2 for engagement or
-later in a campaign of ≥ 2 sessions; +1 delivered attack mail; `new_sender`, and `novel_source_net` beside `own_domain_spoof`, add nothing) and caps: all signals churn
+later in a campaign of ≥ 2 sessions; +1 delivered attack mail; `new_sender`, and `novel_source_net` beside `own_domain_spoof`, add nothing; of
+recipient_fanout, message_burst and volume_spike only the strongest counts: one rush of mail) and caps: all signals churn
 (`new_* novel_template unusual_hour periodic_send novel_recipients(1) blocked_mail(1)
-delivered_after_block(1) credential_lure(1) payment_lure(1)`) 2; high-confidence abuse match 6; benign top match at high
-confidence and no severity 3: 4; attack mail with every row blocked: 6 ("Exchange stopped it");
+delivered_after_block(1) credential_lure(1) payment_lure(1) document_lure(1) lookalike_domain(1)`) 2; high-confidence abuse match 6; benign top match at high
+confidence and no severity 3: 4; `outcome` blocked: 6; a new external sender's fan-out, delivered in full, with nothing imitated,
+blocked or answered: 6 (a newly introduced service looks the same; the advice says how to register it);
 `suppressed` 2. A cap is itself a negative factor, so the factors always add up to the risk. Verdict ≥ 7 likely_malicious, ≥ 3 suspicious, else benign. `outcome` = `none |
-blocked | partly_delivered | delivered | sent (own sender)`. `sending` axis (descriptive, never scored) =
+blocked | partly_delivered | delivered | sent (own sender)`; `blocked` only when every row is final and at least one was filtered or
+quarantined, `none` when nothing was delivered so far (pending rows) or everything failed. `sending` axis (descriptive, never scored) =
 `person | automated | bulk | mixed | unknown` with reasons; unknown under 5 messages. The LLM analyst is not part of
 v1; the UI offers "Copy LLM prompt" with untrusted-data fencing and masked local parts.
 
@@ -356,7 +386,7 @@ v1; the UI offers "Copy LLM prompt" with untrusted-data fencing and masked local
  parse_stats{}, completeness{field: share present}, thresholds{outlier,cluster}, baseline{sessions, from, to, days},
  score_distribution{p1,p50}, status{}, directions{},
  series{unit:"hour"|"day", t0, buckets, by_status{status:[n]}, by_direction{dir:[n]}, flagged:[n]},
- clusters[{id,size,entities[],cluster_keys,centre,min_similarity,max_similarity}],
+ clusters[{id,size,entities[],cluster_keys,centre,min_similarity,max_similarity}], cluster_skipped,
  anomalies[Anomaly], results[Result],
  patterns{library_version, library[], counts{id:{sessions,entities,anomalies}}, unmatched},
  archetypes[], emerging[], vanished[], drift[], campaigns[Campaign],
@@ -381,7 +411,8 @@ MailboxRow = {address, inbound, delivered, blocked, external_senders, first_cont
  stage (furthest kill-chain stage)|null, max_risk|null, series[]}
 ```
 
-Also present: `features.{nets, source_ips (≤16), n_ips}` on anomalies, `source_ips, n_ips` on sender rows, `n_entities` on
+Also present: `features.{nets, source_ips (≤16), n_ips, no_ip}` on anomalies, `source_ips, n_ips, no_ip` on sender rows (`no_ip`: messages
+without a usable address, which no IP entry of the allow-list can cover), `n_entities` on
 clusters, `live_keys` on archetypes. `outcome` of a suspected own-domain spoof is the delivery result, not `sent`.
 
 SenderRow and MailboxRow: every flagged one plus the 500 busiest others; `tables_total` has the true
@@ -390,14 +421,17 @@ counts. Floats are rounded to 6 decimals, half even. Times in rows are epoch sec
 `ir.canonical`) is the parity form.
 
 **State** is one gzip JSON file `state.json.gz` (mtime 0, atomic replace) used by both engines:
-`{exchangeprint_state:1, version, config, own_domains, window, profiles, popularity, stop_tokens, vectors[[sid, entity, start, [cols], [vals]]], archetypes, days, campaigns, results_until}`.
-The browser keeps it in IndexedDB and can export and import it. Loading a wrong format raises `ValueError`.
+`{exchangeprint_state:1, version, config, own_domains, window, profiles, popularity, stop_tokens, vectors[[sid, entity, start, [cols], [vals], real]], archetypes, days, campaigns, results_until, learned[[from, to]]}`.
+`real`: the session had more than everyday change. `learned`: periods whose rows were learned (gaps up to an hour joined);
+`build_baseline` on an existing state leaves out rows from them, so nothing is learned twice, and raises `ValueError` when none is left.
+The browser keeps it in IndexedDB and can export and import it. Loading a wrong format, an altered
+shape (`STATE_SHAPE`) or more than 512 MB unpacked raises `ValueError`.
 
 **Allow-list**: entries `{item, kind: address|domain|ip, reason, expires, added}`; CSV, text and JSON as in webprint;
 limits and formula-injection-safe CSV as there. Applied after analysis: marks, hides from totals, ranks last, exit code.
-Never changes scores. Conflicts are never hidden: `threat_list`, `full_chain`, `lookalike_domain`, and
-`novel_source_net` or `own_domain_spoof` (an address or domain entry whose mail came from a network new for it, since the sender
-is only claimed).
+Never changes scores. An IP entry covers a sender only when it covers every address of it (`no_ip` = 0). An address entry matches the whole
+address, digits included. Conflicts are never hidden: `threat_list`, `full_chain`, `lookalike_domain` (severity ≥ 2); and for an address or
+domain entry, since the sender is only claimed, `novel_source_net`, `own_domain_spoof` and every severity 3 signal of an external sender.
 `report.allowlist = {version, digest, entries, active, expired, hits[], suppressed{anomalies,rows}, conflicts[{item,entity,reason}]}`.
 
 ## 10. Python API
@@ -412,11 +446,12 @@ JS has the same functions, taking text chunks in place of paths.
 
 ## 11. Command line
 
-`synth --out DIR [--seed 7] [--days 10]`; `baseline FILES --state DIR [--append] [--config F]`; `tune --state DIR [--apply]`;
-`detect FILES --state DIR [--report F] [--learn] [--min-risk N] [--allowlist F]... [--outlier-threshold X]`;
+`synth --out DIR [--seed 7] [--days 10]`; `baseline FILES --state DIR [--append] [--config F] [--partial]`; `tune --state DIR [--apply]`;
+`detect FILES --state DIR [--report F] [--learn] [--min-risk N] [--allowlist F]... [--outlier-threshold X] [--partial]`;
 `show --state DIR [--entity E]`; `patterns list|explain`; `catalogue [--out F]`; `allowlist check|apply`;
 `demo --out docs/demo/data`; `macros`. Exit: 0 ok, 1 error, 2 anomalies found, 64 usage, 130 interrupted. All terminal output
-passes `terminal_safe` (subjects are attacker-written).
+passes `terminal_safe` (subjects are attacker-written), and characters that the console cannot show are escaped. `--partial` accepts a
+cut-off JSON array.
 
 ## 12. Splunk app
 

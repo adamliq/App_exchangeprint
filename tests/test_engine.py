@@ -86,7 +86,7 @@ def test_state_file_round_trip(state, tmp_path):
     assert a.name == engine.STATE_FILE and a.read_bytes() == b.read_bytes()
     assert set(state.to_json()) == {
         "exchangeprint_state", "version", "config", "own_domains", "window", "profiles", "popularity", "stop_tokens",
-        "vectors", "archetypes", "days", "campaigns", "results_until"}
+        "vectors", "archetypes", "days", "campaigns", "results_until", "learned"}
 
 
 @pytest.mark.parametrize("bad", [{}, [], {"exchangeprint_state": 2}, {"exchangeprint_state": 1},
@@ -131,7 +131,7 @@ def test_tune(state):
 def test_report_shape(report):
     assert {"exchangeprint", "schema", "org", "own_domains", "window", "rows", "messages", "sessions", "parse_stats",
             "completeness", "thresholds", "baseline", "score_distribution", "status", "directions", "series",
-            "clusters", "anomalies", "results", "patterns", "archetypes", "emerging", "vanished", "drift",
+            "clusters", "cluster_skipped", "anomalies", "results", "patterns", "archetypes", "emerging", "vanished", "drift",
             "campaigns", "senders", "domains", "networks", "mailboxes", "tables_total"} == set(report)
     assert len(report["results"]) == report["sessions"]
     assert sum(sum(v) for v in report["series"]["by_status"].values()) == report["rows"] == sum(report["status"].values())
@@ -246,3 +246,103 @@ def test_jsexport_is_reproducible_and_plain_ascii(tmp_path):
     ids = {m["id"] for case in v["patterns"] for m in case["matches"]}
     from exchangeprint.library import LIBRARY
     assert ids >= {d.id for d in LIBRARY}
+
+
+# --------------------------------------------------------- what the reviews found (each a bug once)
+
+def test_append_never_learns_a_row_twice(state):
+    s = fresh(state)
+    seen = {e: p.sessions for e, p in s.profiles.entities.items()}
+    with pytest.raises(ValueError, match="already learned"):                # an export that begins in mid-session
+        engine.build_baseline([r for r in rows(BASE) if r.ts > T0 + 7 * DAY + 9 * HOUR], s.cfg, s)
+    assert seen == {e: p.sessions for e, p in s.profiles.entities.items()}
+    old = engine.build_baseline(rows(flat(*map(ordinary, range(40)))), Config.from_dict(CFG))
+    n = old.profiles.n_sessions
+    with pytest.raises(ValueError, match="already learned"):                # its first days are long forgotten
+        engine.build_baseline(rows(ordinary(1)), old.cfg, old)
+    assert old.profiles.n_sessions == n
+    engine.detect(rows(ordinary(8)), s, learn=True)
+    with pytest.raises(ValueError, match="already learned"):
+        engine.build_baseline(rows(ordinary(8)), s.cfg, s)
+
+
+def test_learned_periods_are_joined():
+    s = engine.State(Config())
+    s.cover([0, 1000, 9000])
+    s.cover([4000, 5000])
+    assert s.learned == [[0, 5000], [9000, 9000]] or s.learned == [[0, 1000], [4000, 5000], [9000, 9000]]
+    s.cover([3000])
+    assert s.learned == [[0, 5000], [9000, 9000]]
+    assert [s.has_learned(t) for t in (-1, 0, 4999, 5001, 9000)] == [False, True, True, False, True]
+
+
+def test_overlapping_windows_count_a_campaign_once(state):
+    s = fresh(state)
+    lure = flat(*(mail(8 * DAY + 8 * HOUR + i * 600, "help@c0ntoso.example", STAFF[i], "Password reset for your account",
+                       ip="203.0.113.9") for i in range(30)))
+    everything = rows(lure + ordinary(8))
+    for lo, hi in ((0, 10), (9, 14)):
+        part = [r for r in everything if T0 + 8 * DAY + lo * HOUR <= r.ts < T0 + 8 * DAY + hi * HOUR]
+        report = engine.detect(part, s, learn=True)
+    (c,) = [c for c in report["campaigns"] if "snd:help@c0ntoso.example" in c["entities"]]
+    assert (c["sessions"], c["delivered"], c["recipients_hit"]) == (1, 30, 30)
+    a = next(a for a in report["anomalies"] if a["entity"] == "snd:help@c0ntoso.example")
+    assert a["session_id"] in c["session_ids"]
+
+
+@pytest.mark.parametrize("path, value", [
+    (("own_domains",), "contoso.com"), (("own_domains", "domains"), [3]), (("archetypes", 0, "n"), "x"), (("days",), []),
+    (("campaigns", 0), {}), (("campaigns", 0, "spans"), [1]), (("window",), [None, None]), (("learned",), {}),
+    (("vectors", 0), []), (("profiles", "entities"), {"snd:a@b.example": 1}), (("popularity", "nets"), 1)])
+def test_an_altered_state_is_refused(state, path, value):
+    s = fresh(state)
+    engine.detect(rows(LIVE), s, learn=True)
+    d = x = json.loads(canonical(s.to_json()))
+    engine.State.from_json(json.loads(json.dumps(d)))
+    for k in path[:-1]:
+        x = x[k]
+    x[path[-1]] = value
+    with pytest.raises(ValueError, match="damaged"):
+        engine.State.from_json(d)
+
+
+def test_everyday_change_does_not_lower_the_threshold(state):
+    s = fresh(state)
+    assert not all(s.store.real)
+    s.store.real = [False] * len(s.store)
+    t = engine.tune(s)
+    assert t["suggested"] == engine.TUNE_CEILING and t["limited"]
+
+
+def test_the_cluster_search_is_bounded(state, report, monkeypatch):
+    assert report["cluster_skipped"] == 0
+    monkeypatch.setattr(engine, "CLUSTER_MAX", 1)
+    r = engine.detect(rows(LIVE), state)
+    assert r["cluster_skipped"] > 0 and r["sessions"] == report["sessions"]
+
+
+def test_a_message_to_both_sides_is_one_message(state):
+    r = engine.detect(rows(mail(8 * DAY, STAFF[0], [STAFF[1], "pat@fabrikam.com"])), state)
+    assert (r["messages"], r["rows"], r["directions"]) == (1, 2, {"internal": 1, "outbound": 1})
+
+
+def test_a_new_name_like_a_correspondents_domain(state):
+    base = BASE + mail(DAY, STAFF[0], "pata@fabrikam.com")
+    s = engine.build_baseline(rows(base), Config.from_dict(CFG))
+    r = engine.detect(rows(mail(8 * DAY, "pata@fabrlkam.com", STAFF[0], "RE: Invoice 12")), s)
+    a = next(a for a in r["anomalies"] if a["entity"] == "snd:pata@fabrlkam.com")
+    assert a["signals"][0]["kind"] == "lookalike_domain" and "fabrikam.com" in a["signals"][0]["text"]
+
+
+def test_a_monthly_invoice_run_is_no_incident(state):
+    """A clerk answers a first invoice, then sends the statements to customers whom the organisation knows."""
+    customers = [f"ap@{a}{b}.example" for a in "abcdefgh" for b in "klmnopqr"]
+    base = BASE + flat(*(mail(d * DAY + 12 * HOUR, STAFF[d], customers[d * 8:d * 8 + 8], f"Offer {WORDS[d]} hall")
+                         for d in range(8))) + flat(*(mail(d * DAY + 15 * HOUR, STAFF[9], STAFF[8], f"{WORDS[d]} list") for d in range(8)))
+    s = engine.build_baseline(rows(base), Config.from_dict(CFG))
+    live = mail(8 * DAY + 9 * HOUR, "new@supplier.example", STAFF[9], "Invoice 1001 for ramps") \
+        + mail(8 * DAY + 10 * HOUR, STAFF[9], "new@supplier.example", "RE: Invoice 1001 for ramps") \
+        + flat(*(mail(8 * DAY + 11 * HOUR + i, STAFF[9], c, "Statement of account November") for i, c in enumerate(customers)))
+    r = engine.detect(rows(live), s)
+    assert not any(c["kill_chain"] and c["kill_chain"]["full_chain"] for c in r["campaigns"])
+    assert max((a["analysis"]["risk_score"] for a in r["anomalies"]), default=0) <= 5

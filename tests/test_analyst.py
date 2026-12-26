@@ -22,7 +22,7 @@ def matched(id_="credential_phish", family="attack", confidence="high", score=1.
 def anomaly(*signals, matches=(), **kw):
     return {"session_id": "s1", "entity": "snd:a@one.example", "display": "a@one.example", "own": False,
             "signals": list(signals), "matched_patterns": list(matches), "nn_score": 0.9, "cluster": None,
-            "suppressed": None, "outcome": "none", "types": ["OUTLIER"], **kw}
+            "suppressed": None, "outcome": "none", "types": ["OUTLIER"], "features": {"established": 0}, **kw}
 
 
 def campaign(days=1, keys=1):
@@ -77,9 +77,9 @@ def test_risk_ends_at_ten_and_the_factors_still_add_up():
 
 @pytest.mark.parametrize("a, cap", [
     (anomaly(*[sig(k, 1) for k in ("new_domain", "novel_template", "unusual_hour", "blocked_mail")]), 2),
-    (anomaly(sig("message_burst"), sig("volume_spike"), sig("unusual_hour", 1),
+    (anomaly(sig("message_burst"), sig("blocked_mail"), sig("unusual_hour", 1),
              matches=[matched("newsletter", "benign", mitre=())]), 4),
-    (anomaly(*[sig("message_burst")] * 5, matches=[matched("unsolicited_bulk", "abuse", mitre=())]), 6),
+    (anomaly(*[sig("blocked_mail")] * 5, matches=[matched("unsolicited_bulk", "abuse", mitre=())]), 6),
     (anomaly(*[sig("credential_lure", 3)] * 3, outcome="blocked"), 6),
     (anomaly(*[sig("credential_lure", 3)] * 3, suppressed="known sender"), 2)])
 def test_caps(a, cap):
@@ -92,6 +92,29 @@ def test_no_cap_where_it_would_hide_something():
                         matches=[matched("newsletter", "benign", mitre=())])) == 5
     # the lowest cap wins, whatever the order
     assert risk(anomaly(*[sig("credential_lure", 3)] * 3, outcome="blocked", suppressed="known sender")) == 2
+
+
+def test_one_rush_of_mail_is_counted_once():
+    rush = [sig("recipient_fanout", 3), sig("message_burst"), sig("volume_spike")]
+    assert risk(anomaly(*rush, own=True)) == 3
+    assert risk(anomaly(*rush, sig("credential_lure", 1), own=True)) == 4
+
+
+def test_a_blast_that_looks_like_a_new_service_is_capped():
+    blast = [sig("recipient_fanout"), sig("credential_lure"), sig("new_domain", 1), sig("unusual_hour", 1)]
+    kw = dict(matches=[matched()], outcome="delivered", nn_score=0.3)
+    r = analyse(anomaly(*blast, **kw))
+    assert r["risk_score"] == 6 and "newly introduced service" in " ".join(r["recommended_actions"])
+    assert risk(anomaly(*blast, **{**kw, "outcome": "partly_delivered"})) == 9
+    assert risk(anomaly(*blast, sig("lookalike_domain", 3), **kw)) == 10
+    assert risk(anomaly(*blast, **kw, features={"established": 1})) == 9        # a hijacked correspondent
+    assert risk(anomaly(*blast, **kw), campaign(), chain("delivery", "engagement")) == 10
+
+
+def test_numbers_in_texts_round_halves_up():
+    c = {"cluster_keys": 4, "min_similarity": 0.125, "max_similarity": 0.375}
+    text = " ".join(f["explanation"] for f in analyse(anomaly(sig("blocked_mail"), cluster=c))["risk_factors"])
+    assert "0.13 to 0.38" in text
 
 
 def test_verdicts():
@@ -149,6 +172,8 @@ def test_outcome():
     assert outcome("snd", False, {"delivered": 3, "spam": 1}) == "partly_delivered"
     assert outcome("snd", False, {"quarantined": 2, "failed": 1}) == "blocked"
     assert outcome("snd", False, {"failed": 1, "pending": 2}) == "none"
+    assert outcome("snd", False, {"spam": 1, "pending": 9}) == "none"               # nine may still arrive
+    assert outcome("snd", False, {"spam": 1, "expanded": 1}) == "blocked"
 
 
 def mode(lab, entity, *records):

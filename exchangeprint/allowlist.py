@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
 from .config import domain_of, is_freemail, registrable, sender_key
+from .lexicons import INVISIBLE
 
 ALLOWLIST_VERSION = 1
 MAX_BYTES = 1 << 20
@@ -102,9 +103,7 @@ _DOMAIN = re.compile(rf"{_LABEL}(?:\.{_LABEL})+")
 _LOCAL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}")
 _IPISH = re.compile(r"[0-9.]+(?:/[0-9]*)?|[0-9a-f:.]*:[0-9a-f:.]*(?:/[0-9]*)?")
 _OCTET = re.compile(r"0|[1-9][0-9]{0,2}")
-_STRIP = set([0x00AD, 0x061C, 0x180E, 0x2028, 0x2029, 0xFEFF]
-             + list(range(0x200B, 0x2010)) + list(range(0x202A, 0x202F))
-             + list(range(0x2060, 0x2065)) + list(range(0x2066, 0x206A)))
+_STRIP = re.compile(f"[\u2028\u2029{INVISIBLE}]")
 
 
 class AllowlistError(ValueError):
@@ -130,7 +129,7 @@ def clean(s, cap: int):
         o = ord(ch)
         if ch in _WS:
             out.append(" ")
-        elif o < 0x20 or 0x7F <= o <= 0x9F or 0xD800 <= o <= 0xDFFF or o in _STRIP:
+        elif o < 0x20 or 0x7F <= o <= 0x9F or 0xD800 <= o <= 0xDFFF or _STRIP.match(ch):
             continue
         elif 0xFDD0 <= o <= 0xFDEF or (o & 0xFFFE) == 0xFFFE:
             continue
@@ -757,11 +756,13 @@ class Matcher:
     subdomains; the longest wins), then the source addresses (longest prefix)."""
 
     def __init__(self, entries: Iterable[Mapping]) -> None:
-        self.addresses: dict[str, Mapping] = {}
+        self.exact: dict[str, Mapping] = {}
+        self.addresses: dict[str, Mapping] = {}         # sender key -> entry
         self.domains: dict[str, Mapping] = {}
         self.nets: list[tuple] = []
         for e in entries:
             if e["kind"] == "address":
+                self.exact.setdefault(e["item"], e)
                 self.addresses.setdefault(sender_key(e["item"]), e)
             elif e["kind"] == "domain":
                 self.domains.setdefault(e["item"], e)
@@ -770,8 +771,9 @@ class Matcher:
         self.nets.sort(key=lambda t: (-t[0].prefixlen, t[0].version, int(t[0].network_address)))
 
     def address(self, key: str):
-        """The entry for a sender key (VERP digits already folded, as in `snd:` entities)."""
-        return self.addresses.get(key) or self.domain(domain_of(key))
+        """The entry for a sender key: own addresses as they are, others with VERP digits folded,
+        as in `snd:` entities."""
+        return self.exact.get(key) or self.addresses.get(key) or self.domain(domain_of(key))
 
     def domain(self, dom: str):
         while dom:
@@ -780,10 +782,10 @@ class Matcher:
             dom = dom.partition(".")[2]
         return None
 
-    def ips(self, texts: Sequence[str], count: int | None = None):
+    def ips(self, texts: Sequence[str], count: int | None = None, no_ip: int = 0):
         """The entry that contains every one of these addresses or ranges; None when there are
-        none, or when `count` says that the list was cut."""
-        if not texts or (count is not None and count > len(texts)):
+        none, when `count` says that the list was cut, or when messages came without one."""
+        if not texts or no_ip or (count is not None and count > len(texts)):
             return None
         nets = [_parse_net(t) for t in texts]
         for net, e in self.nets:
@@ -791,15 +793,15 @@ class Matcher:
                 return e
         return None
 
-    def entity(self, entity: str, ips: Sequence[str] = (), n_ips: int | None = None):
+    def entity(self, entity: str, ips: Sequence[str] = (), n_ips: int | None = None, no_ip: int = 0):
         """The entry for a session entity. Receiving mailboxes (`rcp:`) are never matched."""
         kind, _, key = entity.partition(":")
         if kind == "snd":
-            return self.address(key) or self.ips(ips, n_ips)
+            return self.address(key) or self.ips(ips, n_ips, no_ip)
         if kind == "dom":
-            return self.domain(key) or self.ips(ips, n_ips)
+            return self.domain(key) or self.ips(ips, n_ips, no_ip)
         if kind == "net":
-            return self.ips([key]) or self.ips(ips, n_ips)
+            return self.ips([key]) or self.ips(ips, n_ips, no_ip)
         return None
 
 
@@ -842,13 +844,15 @@ def suppressed(x: Mapping) -> bool:
 
 
 def _conflicts(a: Mapping, entry: Mapping, chains: set) -> list[str]:
-    kinds = {s["kind"] for s in a["signals"]}
+    kinds = {s["kind"] for s in a["signals"] if s["severity"] >= 2}
     out = [k for k in CONFLICT_SIGNALS if k in kinds]
-    if entry["kind"] != "ip":
+    if entry["kind"] != "ip":               # the sender is only a claim
         out += [k for k in CLAIM_SIGNALS if k in kinds]
+        if not a["own"]:
+            out += [s["kind"] for s in a["signals"] if s["severity"] >= 3]
     if a.get("campaign") in chains:
         out.append("full_chain")
-    return sorted(out)
+    return sorted(set(out))
 
 
 def apply(report: dict, entries: Iterable[Mapping] | None) -> dict:
@@ -881,7 +885,7 @@ def _mark(report: dict, ents: list[dict]) -> None:
         for k in rollup_keys(a):
             rolled.setdefault(k, []).append(a)
         f = a["features"]
-        e = m.entity(a["entity"], f["source_ips"], f["n_ips"])
+        e = m.entity(a["entity"], f["source_ips"], f["n_ips"], f["no_ip"])
         if e is None:
             continue
         why = _conflicts(a, e, chains)
@@ -893,7 +897,7 @@ def _mark(report: dict, ents: list[dict]) -> None:
                                  {"item": e["item"], "entity": a["entity"], "reason": w})
     for table, prefix in TABLES:
         for r in report[table]:
-            e = m.entity(prefix + r["key"], r["source_ips"], r["n_ips"])
+            e = m.entity(prefix + r["key"], r["source_ips"], r["n_ips"], r["no_ip"])
             if e is None:
                 continue
             why = {w for a in rolled.get((table, r["key"]), ()) for w in _conflicts(a, e, chains)}

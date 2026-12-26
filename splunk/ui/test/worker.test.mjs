@@ -153,11 +153,11 @@ test("the seam finds every function it needs in the engine", async (t) => {
   const h = new EngineHost();
   await h.call("init", { user: "u", storage: "memory" });
   await h.call("setConfig", { config: { own_domains: ["contoso.com"] } });
-  const rows = [1, 2, 3].flatMap((d) => [0, 5].map((i) => day(d, i))).join("\n");
+  const rows = [1, 2, 3, 4, 5, 6].flatMap((d) => [0, 5].map((i) => day(d, i))).join("\n");
   const { state } = await h.call("buildBaseline", { source: "files", files: [file("b.jsonl", rows)] });
-  assert.ok(state.sessions >= 3, JSON.stringify(state));
+  assert.ok(state.sessions >= 10, JSON.stringify(state));
   await h.call("tune", { apply: true });
-  const { report } = await h.call("detect", { source: "files", files: [file("l.jsonl", day(4, 0))] });
+  const { report } = await h.call("detect", { source: "files", files: [file("l.jsonl", day(7, 0))] });
   assert.equal(report.rows, 1);
   const { data } = await h.call("exportState");
   assert.deepEqual((await h.call("importState", { data })).state, h.summary());

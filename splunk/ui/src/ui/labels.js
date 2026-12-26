@@ -14,6 +14,7 @@ export const SIGNAL_LABEL = {
   reply_to_suspect: "Reply to a suspect sender", internal_spread: "Internal spread", recipient_fanout: "Recipient fan-out",
   blocked_mail: "Blocked mail", delivery_failures: "Delivery failures", bounce_flood: "Bounce flood",
   large_external_send: "Large external send", credential_lure: "Credential wording in the subject", payment_lure: "Payment wording in the subject",
+  document_lure: "Document or delivery wording in the subject",
   thread_claim: "Claims an existing thread", message_burst: "Message burst", volume_spike: "Volume spike",
   novel_source_net: "New source network", novel_recipients: "New recipient domains", novel_template: "New subject template",
   unusual_hour: "Unusual hour", new_domain: "New sender domain", new_sender: "New sender", periodic_send: "Periodic sending",

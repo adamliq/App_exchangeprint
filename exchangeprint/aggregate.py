@@ -14,7 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Sequence
 
-from .config import Context, domain_of, is_freemail, registrable
+from .config import Context, claimed, domain_of, is_freemail, registrable
 from .lexicons import STRONG_LURES
 from .messages import Message
 from .parser import BLOCKED, FAILED, OK, tpl_words
@@ -29,12 +29,14 @@ MAX_EDGES = 25
 MAX_RELATED = 16
 HOUR = 3600
 MIN_PERIOD = 60.0           # seconds; a faster regular stream is a queue being emptied
+ALARMING = ("bank_details", "credential", "giftcard", "payroll")    # lures that need no second one
 ROUTINE_DAYS = 4            # a template on this many days of a first baseline is routine mail
 
 
 @dataclass(slots=True)
 class SessionAgg:
-    """Counter values are messages unless stated; `status` counts rows."""
+    """Counter values are messages unless stated; `status` counts rows. A message to own and
+    external recipients has two halves: it counts once, but in both its `directions`."""
     session_id: str
     entity: str
     kind: str                       # snd | dom | net | rcp
@@ -65,6 +67,7 @@ class SessionAgg:
     n_failed_rcpts: int = 0
     n_rdoms: int = 0
     n_nets: int = 0
+    n_ips: int = 0
     n_tpls: int = 0
     bytes: int = 0
     size_max: int = 0
@@ -80,7 +83,6 @@ class SessionAgg:
     period_s: float | None = None
     reply_n: int = 0                # messages that claim to be a reply or a forward
     bounce_n: int = 0
-    srs_n: int = 0
     groups_n: int = 0
     first_block: float | None = None
     first_ok: float | None = None
@@ -173,7 +175,8 @@ def aggregate(s: Session, ctx: Context) -> SessionAgg:
                    s.kind == "rcp" or s.kind == "snd" and first.own,
                    s.kind == "snd" and is_freemail(first.sdom), s.start, s.end)
     a.msgs = s.views
-    a.messages = len(s.views)
+    times = [v.message.ts for v in s.views if not v.message.again]
+    a.messages = len(times)
     status, directions, senders, sdoms, rcpts, rdoms, nets, ips, tpls, lures, ext_bytes = (
         Counter() for _ in range(11))
     ok = {k: set() for k in ("rcpts", "rdoms", "nets", "tpls", "hours")}
@@ -186,24 +189,24 @@ def aggregate(s: Session, ctx: Context) -> SessionAgg:
         hour = int(m.ts // HOUR) % 24
         hours.add(hour)
         directions[m.direction] += 1
-        senders[m.sender or "<>"] += 1
-        if m.sreg:
-            sdoms[m.sreg] += 1
-        if m.ipc == "public":
-            nets[m.net] += 1
-            ips[m.ip] += 1
-        if m.tpl:
-            tpls[m.tpl] += 1
-            a.subjects.setdefault(m.tpl, m.subject)
-            a.tpl_lures.setdefault(m.tpl, list(m.lures))
-        for k in m.lures:
-            lures[k] += 1
-        a.bytes += m.size
-        a.size_max = max(a.size_max, m.size)
-        a.reply_n += m.reply or m.forward
-        a.bounce_n += m.bounce
-        a.srs_n += m.srs
-        a.groups_n += bool(m.groups)
+        if not m.again:
+            senders[m.sender or "<>"] += 1
+            if m.sreg:
+                sdoms[m.sreg] += 1
+            if m.ipc == "public":
+                nets[m.net] += 1
+                ips[m.ip] += 1
+            if m.tpl:
+                tpls[m.tpl] += 1
+                a.subjects.setdefault(m.tpl, m.subject)
+                a.tpl_lures.setdefault(m.tpl, list(m.lures))
+            for k in m.lures:
+                lures[k] += 1
+            a.bytes += m.size
+            a.size_max = max(a.size_max, m.size)
+            a.reply_n += m.reply or m.forward
+            a.bounce_n += m.bounce
+            a.groups_n += bool(m.groups)
         inside = m.direction in ("inbound", "internal")     # its recipients are ours
         got = blocked = False
         doms = set()
@@ -258,14 +261,14 @@ def aggregate(s: Session, ctx: Context) -> SessionAgg:
     a.n_senders, a.n_sdoms, a.n_rcpts = len(senders), len(sdoms), len(rcpts)
     a.n_own_rcpts, a.n_ext_rcpts = len(own_rcpts), len(rcpts) - len(own_rcpts)
     a.n_failed_rcpts, a.n_rdoms = len(failed), len(rdoms)
-    a.n_nets, a.n_tpls = len(nets), len(tpls)
+    a.n_nets, a.n_ips, a.n_tpls = len(nets), len(ips), len(tpls)
     a.senders, a.sdoms, a.rcpts, a.rdoms = _cap(senders), _cap(sdoms), _cap(rcpts), _cap(rdoms)
     a.nets, a.ips, a.tpls, a.ext_bytes = _cap(nets), _cap(ips), _cap(tpls), _cap(ext_bytes)
     a.subjects = {t: a.subjects[t] for t in a.tpls if t != OTHER}
     a.tpl_lures = {t: a.tpl_lures[t] for t in a.tpls if t != OTHER}
     a.tpl_own_rcpts = {t: len(tpl_own[t]) for t in a.tpls if t in tpl_own}
     a.ok = {k: sorted(x) for k, x in ok.items()}
-    _pace(a, [v.message.ts for v in s.views], ctx)
+    _pace(a, times, ctx)
     a.max_rcpt_1h = max_distinct_in_window(pace_rcpts, HOUR)
     top = sorted(edges.values(), key=lambda e: (-e["messages"], e["sender"], e["recipient"],
                                                 e["template"]))[:MAX_EDGES]
@@ -291,9 +294,10 @@ def _relate(aggs: list[SessionAgg]) -> None:
     for i, a in enumerate(aggs):
         if a.kind != "snd":
             for v in a.msgs:
-                j = primary[v.message.key]
-                shared[i][j] += 1
-                shared[j][i] += 1
+                if not v.message.again:
+                    j = primary[v.message.key]
+                    shared[i][j] += 1
+                    shared[j][i] += 1
     for a, c in zip(aggs, shared):
         top = sorted(c.items(), key=lambda kv: (-kv[1], aggs[kv[0]].session_id))
         a.related = [aggs[j].session_id for j, _ in top[:MAX_RELATED]]
@@ -303,10 +307,11 @@ def mark(aggs: list[SessionAgg], messages: Sequence[Message], profiles: "Profile
          ctx: Context) -> None:
     """Fill `known_contact`, `out_nets` and `marks`. Judged within the batch; `profiles` only says what is
     usual."""
-    _mark_contacts(aggs, messages)
+    first = _mark_contacts(aggs, messages)
     usual = _usual_templates(messages, profiles)
-    _mark_distributed(aggs, messages, usual, ctx)
+    _mark_distributed(aggs, messages, usual, first, profiles, ctx)
     _mark_after_block(aggs, messages, usual, profiles, ctx)
+    _mark_forged(aggs, messages, usual, profiles)
     _mark_forwarding(aggs, messages, ctx)
     _mark_replies(aggs, profiles, ctx)
 
@@ -325,11 +330,12 @@ def _usual_templates(messages: Sequence[Message], profiles: "Profiles"):
     return usual
 
 
-def _mark_contacts(aggs: list[SessionAgg], messages: Sequence[Message]) -> None:
-    first: dict[str, float] = {}        # external address or domain -> first own mail to it
+def _mark_contacts(aggs: list[SessionAgg], messages: Sequence[Message]) -> dict[str, float]:
+    """-> when an own mailbox first wrote to each external address and domain."""
+    first: dict[str, float] = {}
     out_nets: set[tuple[str, str]] = set()      # (own sender, network)
     for m in messages:
-        if m.direction == "outbound" and not m.bounce:
+        if m.direction == "outbound" and m.sender:
             out_nets.add((m.sender_key, m.net))
             for addr, _, _ in m.rcpts:
                 first.setdefault(addr, m.ts)
@@ -338,19 +344,30 @@ def _mark_contacts(aggs: list[SessionAgg], messages: Sequence[Message]) -> None:
         if a.own and a.kind == "snd":
             a.out_nets = [n for n in a.nets if (a.address, n) in out_nets]
         elif not a.own and a.kind in ("snd", "dom"):
-            keys = [a.address]
-            dom = registrable(domain_of(a.address))
-            if dom and not is_freemail(dom):
-                keys.append(dom)
-            a.known_contact = any(first.get(k, a.start) < a.start for k in keys)
+            a.known_contact = _wrote_to(first, a.address, a.start)
+    return first
 
 
-def _mark_distributed(aggs, messages, usual, ctx: Context) -> None:
-    """One subject template sent in from many registrable domains within the window."""
+def _wrote_to(first: dict[str, float], address: str, before: float) -> bool:
+    """An own mailbox wrote to the address, or to its domain unless that is freemail."""
+    dom = registrable(domain_of(address))
+    return (first.get(address, before) < before
+            or not is_freemail(dom) and first.get(dom, before) < before)
+
+
+def _mark_distributed(aggs, messages, usual, first, profiles, ctx: Context) -> None:
+    """One subject template sent in from many registrable domains within the window. Only
+    strangers count: many people answer one mail of ours with one subject."""
     cfg = ctx.cfg
     by_tpl: dict[str, list[Message]] = {}
+    sent: dict[str, float] = {}         # template -> first own mail with it to the outside
     for m in messages:
-        if m.direction == "inbound" and not m.bounce and m.tpl:
+        if m.direction == "outbound":
+            sent.setdefault(m.tpl, m.ts)
+        elif (m.direction == "inbound" and m.sender and not m.bounce and m.tpl
+              and not (m.reply and sent.get(m.tpl, m.ts) < m.ts)
+              and profiles.history("snd:" + m.sender_key) < cfg.min_history
+              and not _wrote_to(first, m.sender, m.ts) and not profiles.was_contacted(m.sender)):
             by_tpl.setdefault(m.tpl, []).append(m)
     hit: dict[str, dict] = {}           # message key -> mark
     for tpl in sorted(by_tpl):
@@ -380,7 +397,7 @@ def _mark_after_block(aggs, messages, usual, profiles, ctx: Context) -> None:
     by_tpl: dict[str, float] = {}
     hit: dict[str, tuple[float, str]] = {}      # message key -> (time of the block, basis)
     for m in messages:
-        if m.direction != "inbound" or m.bounce:
+        if m.direction != "inbound" or not m.sender:
             continue
         if m.n_ok:
             for table, key, basis in ((by_sender, m.sender_key, "sender"),
@@ -403,41 +420,109 @@ def _mark_after_block(aggs, messages, usual, profiles, ctx: Context) -> None:
                     "delivered": len(found), "basis": min(b for _, _, b in found)}
 
 
-def _mark_forwarding(aggs, messages, ctx: Context) -> None:
-    """An own mailbox that passes what it receives on to one external address within minutes.
-    `share`: of the mail the mailbox received meanwhile."""
-    cfg = ctx.cfg
-    received: dict[str, list[Message]] = {}
+FORGED_SENDERS = 3
+
+
+def _mark_forged(aggs, messages, usual, profiles) -> None:
+    """One new subject that several own addresses sent to colleagues from one public network that
+    no own sender uses, neither before nor for mail to the outside now."""
+    outside, by_net = set(), {}
     for m in messages:
+        if not m.own or m.ipc != "public" or m.net in profiles.own_nets:
+            continue
+        if m.direction == "outbound":
+            outside.add(m.net)
+        elif not m.reply and not usual(m.tpl):
+            by_net.setdefault((m.net, m.tpl), set()).add(m.sender)
+    hit = {k: len(who) for k, who in by_net.items()
+           if len(who) >= FORGED_SENDERS and k[0] not in outside}
+    if not hit:
+        return
+    for a in aggs:
+        if a.kind == "snd" and a.own:
+            found = [(-hit[k], k) for v in a.msgs for k in ((v.message.net, v.message.tpl),) if k in hit]
+            if found and profiles.warmed(a.start):
+                n, (net, tpl) = min(found)
+                a.marks["forged"] = {"net": net, "template": tpl, "senders": -n}
+
+
+class _Received:
+    """The delivered mail of one own mailbox, except its own copies, in time order."""
+
+    def __init__(self) -> None:
+        self.times: list[float] = []
+        self.by_sender: dict[str, list[float]] = {}
+        self.by_key: dict[str, list[tuple[float, str]]] = {}    # "m:<MessageId>" | "t:<template>"
+
+    def add(self, m: Message) -> None:
+        self.times.append(m.ts)
+        self.by_sender.setdefault(m.sender, []).append(m.ts)
+        for key in ("m:" + m.mid if m.mid else "", "t:" + m.tpl if m.tpl else ""):
+            if key:
+                self.by_key.setdefault(key, []).append((m.ts, m.sender))
+
+    def before(self, key: str, ts: float, window: float, not_from) -> bool:
+        """Mail with this key arrived within `window` before `ts`, from somebody else. Looks at
+        the latest 50 only."""
+        got = self.by_key.get(key, ())
+        i = bisect_right(got, ts, key=lambda x: x[0])
+        for t, sender in reversed(got[max(0, i - 50):i]):
+            if ts - t > window:
+                return False
+            if sender not in not_from:
+                return True
+        return False
+
+    def count(self, start: float, end: float, but: str) -> int:
+        """Messages from `start` to `end`, those of the sender `but` left out."""
+        return sum(sign * (bisect_right(x, end) - bisect_left(x, start))
+                   for sign, x in ((1, self.times), (-1, self.by_sender.get(but, ()))))
+
+
+def _mark_forwarding(aggs, messages, ctx: Context) -> None:
+    """An own mailbox that passes what it receives on to one external address within minutes,
+    counted over the whole batch: a quiet mailbox gets few messages a day. `exact`: the same
+    MessageId, or a sender rewritten by Exchange for forwarding; the others share the subject and
+    are not answers. `share`: of the mail the mailbox received meanwhile. The mark goes to the
+    session that passed on most."""
+    cfg = ctx.cfg
+    received: dict[str, _Received] = {}
+    everyone: dict[str, set[str]] = {}          # MessageId of own mail -> all its recipients
+    for m in messages:
+        if m.own and m.mid:
+            everyone.setdefault(m.mid, set()).update(r[0] for r in m.rcpts)
         if m.direction in ("inbound", "internal"):
             for addr, st, _ in m.rcpts:
-                if st in OK:
-                    received.setdefault(addr, []).append(m)
-    for a in aggs:
-        if a.kind != "snd" or not a.own or not a.n_ext_rcpts:
+                if st in OK and addr != m.sender:
+                    received.setdefault(addr, _Received()).add(m)
+    passed: dict[str, dict[str, list[tuple[float, int, bool]]]] = {}    # mailbox -> target -> mail
+    for i, a in enumerate(aggs):
+        got = received.get(a.address)
+        if a.kind != "snd" or not a.own or not a.n_ext_rcpts or not got:
             continue
-        got = received.get(a.address, [])
-        times = [m.ts for m in got]
-        passed: dict[str, list[float]] = {}
         for v in a.msgs:
             m = v.message
             if m.direction != "outbound":
                 continue
-            near = got[bisect_left(times, m.ts - cfg.forward_window):bisect_right(times, m.ts)]
+            to_all = everyone.get(m.mid) or {r[0] for r in v.rcpts}
+            answer = m.reply and not m.forward
             for addr, _, _ in v.rcpts:
-                if m.srs or any(x.sender != addr and (x.mid and x.mid == m.mid
-                                                      or m.tpl and x.tpl == m.tpl) for x in near):
-                    passed.setdefault(addr, []).append(m.ts)
-        if not passed:
-            continue
-        to, sent = min(passed.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+                exact = m.srs or bool(m.mid) and got.before("m:" + m.mid, m.ts, cfg.forward_window, (addr,))
+                if exact or not answer and m.tpl and got.before("t:" + m.tpl, m.ts, cfg.forward_window,
+                                                                to_all):
+                    passed.setdefault(a.address, {}).setdefault(addr, []).append((m.ts, i, exact))
+    for box in sorted(passed):
+        to, sent = min(passed[box].items(), key=lambda kv: (-len(kv[1]), kv[0]))
         if len(sent) < cfg.forward_min:
             continue
-        lo = bisect_left(times, sent[0] - cfg.forward_window)
-        base = sum(m.sender != to for m in got[lo:bisect_right(times, sent[-1])])
-        a.marks["forwarding"] = {"to": to, "count": len(sent),
-                                 "share": round(min(1.0, len(sent) / max(1, base)), 6)}
+        base = received[box].count(sent[0][0] - cfg.forward_window, sent[-1][0], to)
+        by_session = Counter(i for _, i, _ in sent)
+        aggs[min(by_session, key=lambda i: (-by_session[i], i))].marks["forwarding"] = {
+            "to": to, "count": len(sent), "exact": sum(e for _, _, e in sent),
+            "share": round(min(1.0, len(sent) / max(1, base)), 6)}
 
+
+# ----------------------------------------------------------------------- who can be trusted
 
 def first_contact(a: SessionAgg, profiles: "Profiles") -> bool:
     """An external sender without history, that no own mailbox wrote to before."""
@@ -446,17 +531,54 @@ def first_contact(a: SessionAgg, profiles: "Profiles") -> bool:
     return a.kind == "net" or not profiles.was_contacted(a.address)
 
 
+def threat_basis(a: SessionAgg, ctx: Context) -> str | None:
+    """What of the session is on the threat list. Every address counts, also behind a
+    collapsed key or beyond the cap of `ips`; a forwarded sender counts under both its names."""
+    if not ctx.threat:
+        return None
+    for sender in sorted({v.message.sender for v in a.msgs}):
+        for x in (sender, claimed(sender)):
+            basis = ctx.threat.match(x, domain_of(x), ())
+            if basis:
+                return basis
+    return ctx.threat.match("", "", {v.message.ip for v in a.msgs if v.message.ipc == "public"})
+
+
+def imitation(a: SessionAgg, dom: str, profiles: "Profiles", ctx: Context) -> tuple[str, str, int] | None:
+    """(imitated domain, how, severity 1-3) of an external sender domain. A domain the
+    organisation has long exchanged mail with is severity 1 whatever its name: often a sister
+    company. Names of correspondents are only compared with domains the baseline does not know, and
+    count for more beside a lure or a claimed reply: many companies have similar names."""
+    reg = registrable(dom)
+    known = profiles.popularity("sdoms", reg)
+    found = ctx.lookalike(dom)
+    if found:
+        old = known >= 3 or profiles.history(a.entity) >= ctx.cfg.min_history
+        severity = 1 if old and reg in profiles.contacted else 2 if found[1] == "embedded" else 3
+        return *found, severity
+    found = None if known or reg in profiles.contacted else ctx.partner_lookalike(dom)
+    if not found:
+        return None
+    lured = any(k in a.lures for k in STRONG_LURES)
+    beside = a.reply_n > 0 or lured and found[1] != "same-name"
+    return *found, (2 if found[1] == "confusable" else 1) + beside
+
+
 def suspect(a: SessionAgg, profiles: "Profiles", ctx: Context) -> bool:
-    """An external sender session whose mail nobody should answer unawares."""
+    """An external sender session whose mail nobody should answer unawares. A lone word about
+    payment is no reason: that is what a first invoice looks like."""
     if a.kind != "snd" or a.own or a.address == "<>":
         return False
     dom = domain_of(a.address)
-    if ctx.threat.match(a.display, dom, a.ips) or ctx.lookalike(dom):
+    like = imitation(a, dom, profiles, ctx)
+    if like and like[2] >= 2 or threat_basis(a, ctx):
         return True
     if profiles.history(a.entity) >= ctx.cfg.min_history:
         return False
     return (any(a.status.get(s) for s in BLOCKED) or bool(ctx.brand(dom))
-            or first_contact(a, profiles) and any(k in a.lures for k in STRONG_LURES))
+            or first_contact(a, profiles) and (
+                bool(ctx.vip(a.address))
+                or any(len(ks) > 1 or ks and ks[0] in ALARMING for ks in a.tpl_lures.values())))
 
 
 def _mark_replies(aggs, profiles, ctx: Context) -> None:

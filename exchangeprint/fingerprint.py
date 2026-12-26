@@ -11,10 +11,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterable, Sequence
 
-from .aggregate import OTHER, SessionAgg, first_contact
+from .aggregate import OTHER, SessionAgg, first_contact, imitation, threat_basis
 from .baseline import Profiles
-from .config import Config, Context, domain_of, is_freemail, registrable
-from .lexicons import STRONG_LURES
+from .config import Config, Context, domain_of, is_freemail, is_official, registrable
+from .lexicons import MONEY_LURES, STRONG_LURES
 from .parser import BLOCKED, FAILED, OK
 
 # Report order within a severity.
@@ -23,7 +23,7 @@ SIGNAL_KINDS = (
     "recipient_harvest", "delivered_after_block", "distributed_template", "inbound_flood",
     "external_forwarding", "reply_to_suspect", "internal_spread", "recipient_fanout",
     "blocked_mail", "delivery_failures", "bounce_flood", "large_external_send",
-    "credential_lure", "payment_lure", "thread_claim", "message_burst", "volume_spike",
+    "credential_lure", "payment_lure", "document_lure", "thread_claim", "message_burst", "volume_spike",
     "novel_source_net", "novel_recipients", "novel_template", "unusual_hour", "new_domain",
     "new_sender", "periodic_send")
 _ORDER = {k: i for i, k in enumerate(SIGNAL_KINDS)}
@@ -38,6 +38,8 @@ FEW_TEMPLATES = 8           # a sender with more known templates (or more than o
 STABLE_NETS = 8             # a sender with more known networks moves about anyway
 HOUR_SESSIONS = 5
 BOUNCES_MIN = 20
+STRANGERS_MIN = 10          # recipient domains that nobody here ever wrote to
+DOCUMENT_RCPTS = 5
 SPREAD_LURES = frozenset((*STRONG_LURES, "document"))
 # Learned stop-lists never stop these: they carry the direction of the vector.
 NEVER_STOP_PREFIXES = ("sig:", "pillar:", "kind:", "lure:")
@@ -144,6 +146,7 @@ class _Checks:
         self.blocked = _rows(a, BLOCKED)
         self.failed = _rows(a, FAILED)
         self.delivered = _rows(a, OK)
+        self.trusted = self.external and self._has_history()
         self.out: list[Signal] = []
 
     def add(self, pillar: str, kind: str, severity: int, text: str, tags=(), details=()) -> None:
@@ -176,18 +179,19 @@ class _Checks:
     def identity(self) -> None:
         a, ctx = self.a, self.ctx
         domains = [self.domain] if self.domain else _top(a.sdoms, len(a.sdoms))
-        self._threat(domains)
-        found = [(d, ctx.lookalike(d)) for d in domains]
-        found = sorted((d, *f) for d, f in found if f)
+        basis = threat_basis(a, ctx)
+        if basis:
+            self.add("structure", "threat_list", 3, f"the sender's {basis} is on the threat list", [basis])
+        found = [(d, imitation(a, d, self.profiles, ctx)) for d in domains]
+        found = sorted((-f[2], d, f[0], f[1]) for d, f in found if f)
         if found:
-            d, target, how = found[0]
+            sev, d, target, how = found[0]
             say = {"same-name": "uses the name of", "confusable": "is spelt to look like",
                    "near": "is one or two letters away from", "embedded": "contains the name of"}
-            sev = 2 if all(f[2] == "embedded" for f in found) else 3
-            if sev == 3:
-                d, target, how = next(f for f in found if f[2] != "embedded")
-            self.add("structure", "lookalike_domain", sev, f"{d} {say[how]} {target}",
-                     [how, target], [f[0] for f in found])
+            known = " (but the organisation has long exchanged mail with it)" if ctx.lookalike(d) else ""
+            self.add("structure", "lookalike_domain", -sev,
+                     f"{d} {say[how]} {target}{known if sev == -1 else ''}", [how, target],
+                     [f[1] for f in found])
         brands = sorted((ctx.brand(d), d) for d in domains if ctx.brand(d))
         if brands:
             self.add("structure", "brand_lookalike", 2,
@@ -197,20 +201,8 @@ class _Checks:
             vip = ctx.vip(a.address)
             if vip:
                 self.add("structure", "vip_lookalike", 2,
-                         f"the address uses the name of {vip} at an external domain",
-                         ["freemail" if a.freemail else "domain"])
-
-    def _threat(self, domains: list[str]) -> None:
-        a, threat = self.a, self.ctx.threat
-        if not threat:
-            return
-        address = a.display if a.kind == "snd" else ""
-        for d in domains or [""]:
-            basis = threat.match(address, d, a.ips)
-            if basis:
-                self.add("structure", "threat_list", 3,
-                         f"the sender's {basis} is on the threat list", [basis])
-                return
+                         "the address uses the name of a VIP at an external domain",
+                         ["freemail" if a.freemail else "domain"], [vip])
 
     # ---- what an external sender does
     def inbound(self) -> None:
@@ -222,10 +214,11 @@ class _Checks:
                      f"({_percent(self.failed, a.recipients)}% of all rows)")
         m = a.marks.get("after_block")
         if m:
-            strong = self.strong or self.has("lookalike_domain", "brand_lookalike", "vip_lookalike")
+            imitated = any(s.severity > 1 and s.kind in ("lookalike_domain", "brand_lookalike", "vip_lookalike")
+                           for s in self.out)
             # filters stop a part of ordinary bulk mail, and a known sender's mail now and then
             fresh = not self.established and a.kind != "net"
-            severity = 3 if strong and not self.established else 2 if strong or fresh else 1
+            severity = 3 if not self.established and (self.strong or imitated) else 2 if imitated or fresh else 1
             what = "from this sender" if m["basis"] == "sender" else "with the same subject"
             self.add("structure", "delivered_after_block", severity,
                      f"{_plural(m['delivered'], 'message')} delivered (may be in Junk) after mail "
@@ -234,38 +227,76 @@ class _Checks:
         if m:
             nets = f" and {_plural(m['nets'], 'network')}" if m["nets"] else ""
             self.add("structure", "distributed_template",
-                     3 if self.strong or self.blocked and self.delivered else 2,
+                     3 if self.strong and not self.trusted or self.blocked and self.delivered else 2,
                      f"one subject came from {m['domains']} sender domains{nets}", (),
                      [a.subjects.get(m["template"], "")] if a.subjects.get(m["template"]) else ())
-        if not self.established and a.n_own_rcpts >= cfg.fanout_inbound:
+        usual = self.p.max_own_rcpts if self.established else 0
+        if a.n_own_rcpts >= max(cfg.fanout_inbound, cfg.volume_factor * usual):
             self.add("pace", "recipient_fanout", 2,
+                     f"wrote to {a.n_own_rcpts} own mailboxes (most before: {usual})" if usual else
                      f"a sender without history wrote to {a.n_own_rcpts} own mailboxes", ["inbound"])
 
     def subject_claims(self) -> None:
         a = self.a
-        self._lures(1 if self.established or not self._stranger() else 2)
+        self._lures(1 if self.trusted else 2)
+        self._document_lure()
         if a.kind == "snd" and a.reply_n and self.first_contact:
             self.add("structure", "thread_claim", 2 if self.strong else 1,
                      "written as a reply or forward, from an address never seen and never "
                      "written to")
 
-    def _stranger(self) -> bool:
-        """No own mailbox ever wrote to it."""
-        return (self.a.kind == "net" or not self.a.known_contact
-                and not self.profiles.was_contacted(self.a.address))
+    def _has_history(self) -> bool:
+        """An established sender, or one that an own mailbox wrote to."""
+        a = self.a
+        return self.established or a.kind != "net" and (
+            a.known_contact or self.profiles.was_contacted(a.address))
+
+    def _new_blast(self, wanted: Sequence[str]) -> bool:
+        """An established sender writes to far more mailboxes than ever, with a lure in a subject
+        it never used: what a hijacked account does."""
+        a = self.a
+        known = self.p.sets["tpls"] if self.p and a.kind != "net" else ()
+        return self.established and self.has("recipient_fanout") and any(
+            t not in known and not self.profiles.usual_template(t) and any(k in wanted for k in ks)
+            for t, ks in a.tpl_lures.items())
 
     def _lures(self, severity: int) -> None:
+        """Lures about accounts and money. A trusted sender's count for more in a sudden blast, and
+        when they announce new bank details."""
         a = self.a
         if "credential" in a.lures:
-            self.add("structure", "credential_lure", severity,
+            self.add("structure", "credential_lure",
+                     2 if self.external and self._new_blast(("credential",)) else severity,
                      f"{_plural(a.lures['credential'], 'message')} with a subject about passwords, "
                      "accounts or sign-in", ["credential"], self._samples(("credential",)))
-        money = [k for k in ("giftcard", "payment", "payroll") if k in a.lures]
+        money = [k for k in MONEY_LURES if k in a.lures]
         if money:
-            names = {"giftcard": "gift cards", "payment": "payments", "payroll": "pay"}
-            self.add("structure", "payment_lure", severity,
+            names = {"bank_details": "bank details", "giftcard": "gift cards", "payment": "payments",
+                     "payroll": "pay"}
+            raised = self.external and ("bank_details" in money or self._new_blast(MONEY_LURES))
+            self.add("structure", "payment_lure", 2 if raised else severity,
                      "subjects about " + " and ".join(names[k] for k in money), money,
                      self._samples(money))
+
+    def _document_lure(self) -> None:
+        """Subjects about shared documents, voicemail or parcels, or that press for action, and name
+        neither an account nor money."""
+        a = self.a
+        weak = [ks for ks in a.tpl_lures.values() if ks and not any(k in STRONG_LURES for k in ks)]
+        if not weak or a.kind == "rcp":
+            return
+        kinds = sorted({k for ks in weak for k in ks})
+        severity = 1
+        if self.trusted:
+            severity += self._new_blast(kinds)
+        elif not is_official(self.domain):
+            severity += a.n_own_rcpts >= DOCUMENT_RCPTS or any(len(ks) > 1 for ks in weak)
+        names = {"delivery": "a delivery", "document": "a document or message to open",
+                 "urgency": "something urgent"}
+        self.add("structure", "document_lure", severity,
+                 "subjects about " + " and ".join(names[k] for k in kinds), kinds,
+                 [a.subjects[t] for t in _top(a.tpls, len(a.tpls))
+                  if a.subjects.get(t) and a.tpl_lures[t] in weak])
 
     def _samples(self, wanted: Sequence[str]) -> list[str]:
         """Redacted subjects that hold one of the lures, busiest first."""
@@ -279,7 +310,7 @@ class _Checks:
         self._spoof()
         self._lures(1)
         m = a.marks.get("forwarding")
-        if m and m["count"] >= cfg.forward_min and m["share"] >= 0.5:
+        if m and (m["exact"] >= cfg.forward_min or m["share"] >= 0.5):
             free = is_freemail(domain_of(m["to"]))
             fresh = not profiles.was_contacted(m["to"])
             self.add("structure", "external_forwarding", 3 if free or fresh else 2,
@@ -296,14 +327,21 @@ class _Checks:
         """Mail between own addresses that came in from a public network own senders do not use.
         A network from which this sender also wrote to outsiders is a sender really inside."""
         a = self.a
-        if "internal" not in a.directions or "outbound" in a.directions or a.srs_n:
+        m = a.marks.get("forged")
+        if m:
+            self.add("structure", "own_domain_spoof", 3,
+                     f"{m['senders']} own addresses sent one new subject to colleagues from {m['net']}, a "
+                     "network own senders have not used; spoofing suspected", ["many"], [m["net"]])
+            return
+        if "internal" not in a.directions or "outbound" in a.directions:
             return
         nets = [n for n in a.nets if n != OTHER and n not in self.profiles.own_nets
                 and n not in a.out_nets]
         if not nets or not self.profiles.warmed(a.start):
             return
         # a colleague who works from a new place now and then writes about an invoice as well
-        lured = self.strong and (not self.established or "credential" in a.lures or len(a.lures) > 1)
+        lured = self.strong and (not self.established or "credential" in a.lures
+                                 or any(len(ks) > 1 for ks in a.tpl_lures.values()))
         self.add("structure", "own_domain_spoof", 3 if lured or self.blocked else 2,
                  f"claims an own address but came from {nets[0]}, a network own senders have not "
                  "used; spoofing suspected", (), nets)
@@ -344,7 +382,7 @@ class _Checks:
     def outcome(self) -> None:
         a, cfg, n = self.a, self.cfg, self.blocked
         if n:
-            strong = n >= 5 or n >= 2 and 2 * n >= a.recipients
+            strong = n >= 5 and not self.established or n >= 2 and 2 * n >= a.recipients
             self.add("structure", "blocked_mail", 2 if strong else 1,
                      f"Exchange filtered or quarantined {n} of {_plural(a.recipients, 'row')}",
                      [s for s in ("quarantined", "spam") if a.status.get(s)])
@@ -381,6 +419,8 @@ class _Checks:
                      f"only {_plural(self.history, 'earlier session')}")
         else:
             self._entity_novelty()
+        if a.own and a.n_ext_rcpts:
+            self._new_recipients()
         if (self.external and self.domain and not is_freemail(registrable(self.domain))
                 and profiles.warmed(a.start)
                 and not profiles.popularity("sdoms", registrable(self.domain))):
@@ -403,13 +443,6 @@ class _Checks:
                     self.add("novelty", "novel_template", 1,
                              f"{_plural(len(new), 'subject')} not used before by a sender that "
                              "varies little", (), [a.subjects[t] for t in new if a.subjects[t]])
-        if a.own:
-            doms = profiles.usable_set(a.entity, "rdoms")
-            if doms is not None:
-                new = [d for d in _top(a.rdoms, len(a.rdoms)) if d not in doms]
-                if len(new) >= 3:
-                    self.add("novelty", "novel_recipients", 2 if len(new) >= 10 else 1,
-                             f"{len(new)} recipient domains it never wrote to", (), new)
         hours = self.p.sets["hours"]
         if hours and self.history >= HOUR_SESSIONS:
             new = [h for h in a.hours
@@ -417,6 +450,24 @@ class _Checks:
             if new:
                 self.add("novelty", "unusual_hour", 1, f"active at {new[0]:02d}:00 UTC, away from "
                          "its known hours")
+
+    def _new_recipients(self) -> None:
+        """Recipient domains new to this sender. Many that are new to everybody here are a sign of
+        misuse; customers of the organisation are not."""
+        a, profiles = self.a, self.profiles
+        outside = [d for d in _top(a.rdoms, len(a.rdoms)) if not self.ctx.is_own(d)]
+        strangers = [d for d in outside if d not in profiles.contacted and not is_freemail(d)]
+        if (len(strangers) >= STRANGERS_MIN and 2 * len(strangers) >= len(outside)
+                and profiles.warmed(a.start)):
+            self.add("novelty", "novel_recipients", 2,
+                     f"{len(strangers)} recipient domains that nobody here ever wrote to", ("strangers",),
+                     strangers)
+            return
+        doms = profiles.usable_set(a.entity, "rdoms") if self.established else None
+        new = [d for d in outside if d not in doms] if doms is not None else ()
+        if len(new) >= 3:
+            self.add("novelty", "novel_recipients", 1, f"{len(new)} recipient domains it never wrote to",
+                     (), new)
 
     # ---- mailboxes and bounces
     def mailbox(self) -> None:
@@ -547,8 +598,16 @@ def fingerprint_in_order(aggs: Sequence[SessionAgg], profiles: Profiles,
     return out
 
 
-def known_sender(a: SessionAgg, ctx: Context) -> bool:
-    """Every sender of the session is on the known-senders list (`suppressed`)."""
+DOUBTS = frozenset({"threat_list", "novel_source_net", "own_domain_spoof"})
+
+
+def known_sender(a: SessionAgg, signals: Sequence[Signal], ctx: Context) -> bool:
+    """Every message is from a known sender (`suppressed`). A sender address is only a claim, so
+    an address or domain entry does not count when something speaks against it; a network does."""
     if not ctx.known or a.kind == "rcp" or a.address == "<>":
         return False
-    return all(ctx.known.match(v.message.sender, v.message.sdom, (v.message.ip,)) for v in a.msgs)
+    ms = [v.message for v in a.msgs]
+    if all(ctx.known.match("", "", (m.ip,)) for m in ms):
+        return True
+    return (all(ctx.known.match(m.sender, m.sdom, (m.ip,)) for m in ms)
+            and not any(s.kind in DOUBTS for s in signals))

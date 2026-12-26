@@ -15,7 +15,7 @@ STAFF = [f"user{i:02d}@contoso.com" for i in range(12)]
 def finding(entity, risk, *signals, own=False, campaign=None, suppressed=None, verdict="suspicious", nets=()):
     return {"entity": entity, "kind": entity[:3], "own": own, "campaign": campaign, "suppressed": suppressed,
             "types": ["PATTERN"], "matched_patterns": [], "marks": {}, "start": T0,
-            "signals": [{"kind": k} for k in signals], "features": {"nets": list(nets)},
+            "signals": [{"kind": k, "severity": 2} for k in signals], "features": {"nets": list(nets)},
             "analysis": {"risk_score": risk, "verdict": verdict, "attack_techniques": ["T1566 Phishing"]}}
 
 
@@ -101,8 +101,16 @@ def test_suppressed_and_benign_senders_are_not_suspicious(day):
 def test_every_flagged_row_stays_when_the_table_is_cut(day, monkeypatch):
     monkeypatch.setattr(entities, "ROWS_MAX", 2)
     t, total = tables(day)
-    assert set(t["senders"]) == {DESK, VICTIM, "<>", "pat@fabrikam.com"} and total["senders"] == 6
+    assert set(t["senders"]) == {DESK, VICTIM, "<>", "desk-two@account-desk.example"} and total["senders"] == 6
 
+
+def test_a_message_to_both_sides_is_one_message(lab):
+    x = lab()
+    ms = x.messages(mail(0, VICTIM, [STAFF[1], "pat@fabrikam.com", "kim@fabrikam.com"], ip="192.0.2.10", size=500))
+    t, _ = sender_tables(ms, [], x.profiles, Buckets(ms[0].ts, ms[-1].ts))
+    r = t["senders"][0]
+    assert (r["messages"], r["recipients"], r["delivered"], r["bytes"], r["no_ip"]) == (1, 3, 3, 500, 0)
+    assert sum(r["series"]) == 1
 
 def test_buckets():
     b = Buckets(T0 + 100, T0 + DAY + 7200)

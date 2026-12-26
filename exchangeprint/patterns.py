@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import Sequence
 
 from .fingerprint import SIGNAL_KINDS
+from .jsonio import whole
 
 FAMILIES = ("attack", "abuse", "benign")
 FAMILY_ORDER = {f: i for i, f in enumerate(FAMILIES)}
@@ -51,7 +52,8 @@ _NEEDS = {("f", "n_nets"): OBS_NET, ("sig", "novel_source_net"): OBS_NET,
           ("sig", "own_domain_spoof"): OBS_NET, ("f", "lures"): OBS_SUBJECT,
           ("f", "n_tpls"): OBS_SUBJECT, ("f", "tpl_top_share"): OBS_SUBJECT,
           ("f", "reply_share"): OBS_SUBJECT, ("sig", "credential_lure"): OBS_SUBJECT,
-          ("sig", "payment_lure"): OBS_SUBJECT, ("sig", "thread_claim"): OBS_SUBJECT,
+          ("sig", "payment_lure"): OBS_SUBJECT, ("sig", "document_lure"): OBS_SUBJECT,
+          ("sig", "thread_claim"): OBS_SUBJECT,
           ("sig", "distributed_template"): OBS_SUBJECT}
 
 
@@ -212,7 +214,7 @@ def _test(p: Pred, v: PatternView) -> tuple[bool, float]:
 
 def _text(p: Pred, x: float) -> str:
     if p.text:
-        return p.text.replace("{v:.0f}", f"{x:.0f}").replace("{v:.0%}", f"{x * 100:.0f}%")
+        return p.text.replace("{v:.0f}", whole(x)).replace("{v:.0%}", whole(x * 100) + "%")
     return f"{p.arg} {p.op} {_jnum(p.value)}" if p.what == "f" else p.arg.replace("_", " ")
 
 

@@ -7,19 +7,24 @@ from __future__ import annotations
 
 from typing import Mapping
 
+from .jsonio import whole
+from .parser import STRUCTURAL
+
 MIN_MESSAGES = 5
 
 
 def outcome(kind: str, own: bool, status: Mapping[str, int]) -> str:
-    """`sent` for an own sender (not a forged one); else what happened to the rows: none, blocked,
-    partly_delivered or delivered (which may mean Junk)."""
+    """`sent` for an own sender (not a forged one); else what happened to the rows: delivered
+    (which may mean Junk), partly_delivered, blocked (every row is final, and none was delivered) or
+    none (nothing delivered so far, or only failures)."""
     if kind == "snd" and own:
         return "sent"
     ok = status.get("delivered", 0)
     blocked = status.get("spam", 0) + status.get("quarantined", 0)
     if ok:
         return "partly_delivered" if blocked or status.get("failed", 0) else "delivered"
-    return "blocked" if blocked else "none"
+    rows = sum(status.values()) - sum(status.get(s, 0) for s in STRUCTURAL)
+    return "blocked" if blocked and blocked + status.get("failed", 0) == rows else "none"
 
 
 def sending(agg, timing: str, f: Mapping) -> dict:
@@ -32,7 +37,7 @@ def sending(agg, timing: str, f: Mapping) -> dict:
         return {"mode": "unknown", "reasons": [f"fewer than {MIN_MESSAGES} messages"]}
     person, auto, bulk = [], [], []
     if f["reply_share"] >= 0.2:
-        person.append(f"{f['reply_share'] * 100:.0f}% replies or forwards")
+        person.append(f"{whole(f['reply_share'] * 100)}% replies or forwards")
     if f["n_tpls"] >= 3 and f["n_tpls"] >= 0.4 * n:
         person.append(f"{f['n_tpls']} different subjects in {n} messages")
     if timing == "interactive" and agg.gap_cv is not None and agg.gap_cv >= 0.7:
@@ -46,7 +51,7 @@ def sending(agg, timing: str, f: Mapping) -> dict:
     if f["n_rcpts"] >= 20 and f["tpl_top_share"] >= 0.6:
         bulk.append(f"mostly one subject, {f['n_rcpts']} recipients")
     if f["rcpts_per_msg"] >= 20:
-        bulk.append(f"{f['rcpts_per_msg']:.0f} recipients per message")
+        bulk.append(f"{whole(f['rcpts_per_msg'])} recipients per message")
     if bulk and len(person) < 2:
         return {"mode": "bulk", "reasons": bulk}
     if len(person) >= 2 and len(auto) >= 2:

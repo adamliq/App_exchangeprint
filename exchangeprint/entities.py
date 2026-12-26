@@ -2,7 +2,7 @@
 report (DESIGN.md section 9).
 
 Built from the messages, so every sender counts, and joined with the finished anomalies. Counts
-of `messages` are messages; `delivered`, `blocked`, `failed` and `other` are recipient rows.
+of `messages` are messages (one to own and external recipients counts once); `delivered`, `blocked`, `failed` and `other` are recipient rows.
 Delivered mail may be in Junk.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from typing import Callable, Mapping, Sequence
 
 from .allowlist import rollup_keys
 from .analyst import VERDICTS
-from .campaigns import MISUSE, STAGES
+from .campaigns import MISUSE, STAGES, misuse_of
 from .parser import BLOCKED, OK, STRUCTURAL
 
 ROWS_MAX = 500                   # quiet rows listed beside every flagged one
@@ -59,13 +59,15 @@ class _Sender:
 
     def add(self, m, b: Buckets) -> None:
         self.first, self.last = min(self.first, m.ts), max(self.last, m.ts)
-        self.messages += 1
         self.delivered += m.n_ok
         self.blocked += m.n_blocked
         self.failed += m.n_failed
         self.other += m.n_other
-        self.bytes += m.size
         self.rcpts.update(r[0] for r in m.rcpts)
+        if m.again:
+            return
+        self.messages += 1
+        self.bytes += m.size
         self.lures.update(m.lures)
         if m.subject:
             self.subjects[m.subject] += 1
@@ -94,7 +96,8 @@ def _sender_row(kind: str, s: _Sender, found: Sequence[Mapping], new: bool) -> d
         "blocked": s.blocked, "failed": s.failed, "other": s.other, "bytes": s.bytes,
         "lures": dict(sorted(s.lures.items())), "subjects": _top(s.subjects, SUBJECTS),
         "sender_domains": _top(s.doms, SAMPLES), "networks": _top(s.nets, SAMPLES),
-        "source_ips": _top(s.ips, IPS_MAX), "n_ips": len(s.ips), "new": new,
+        "source_ips": _top(s.ips, IPS_MAX), "n_ips": len(s.ips),
+        "no_ip": s.messages - sum(s.ips.values()), "new": new,
         "delivered_after_block": sum(a["marks"].get("after_block", {}).get("delivered", 0)
                                      for a in found if a["kind"] == found[0]["kind"]),
         "anomalies": len(found), "types": sorted({t for a in found for t in a["types"]}),
@@ -125,10 +128,10 @@ def sender_tables(messages: Sequence, anomalies: Sequence[Mapping], profiles,
         s.add(m, b)
 
     for m in messages:
-        add("senders", "<>" if m.bounce else m.sender_key, m.own, m)
-        if not m.own and not m.bounce and m.sreg:
+        add("senders", m.sender_key or "<>", m.own, m)
+        if not m.own and m.sreg:
             add("domains", m.sreg, False, m)
-        if m.direction == "inbound" and m.ipc == "public" and not m.bounce:
+        if m.direction == "inbound" and m.ipc == "public" and m.sender:
             add("networks", m.net, False, m)
     found = _finding_index(anomalies)
     is_new = {
@@ -150,6 +153,7 @@ def sender_tables(messages: Sequence, anomalies: Sequence[Mapping], profiles,
 def _stage(row: Mapping, own: Sequence[Mapping]) -> str | None:
     """The furthest kill-chain stage this mailbox reached."""
     kinds = {s["kind"] for a in own for s in a["signals"]}
+    misuse = {k for a in own for k in misuse_of({s["kind"]: s["severity"] for s in a["signals"]})}
     reached = []
     if row["suspicious_blocked"]:
         reached.append("attempt")
@@ -157,12 +161,12 @@ def _stage(row: Mapping, own: Sequence[Mapping]) -> str | None:
         reached.append("delivery")
     if row["engaged"]:
         reached.append("engagement")
-    if kinds & MISUSE:
+    if misuse:
         reached.append("account_misuse")
     if "internal_spread" in kinds:
         reached.append("internal_spread")
     if kinds & {"external_forwarding", "large_external_send"} or (
-            row["engaged"] and "recipient_fanout" in kinds):
+            row["engaged"] and "recipient_fanout" in misuse):
         reached.append("exfil_or_fraud")
     return max(reached, key=STAGES.index, default=None)
 
@@ -187,13 +191,13 @@ def mailbox_table(messages: Sequence, anomalies: Sequence[Mapping], profiles,
 
     known: dict[str, bool] = {}
     for m in messages:
-        if m.direction == "outbound" and not m.bounce:
+        if m.direction == "outbound" and m.sender:
             r = box(m.sender)
             r["outbound"] += 1
             r["external_recipients"].update(x[0] for x in m.rcpts)
             r["series"][b.of(m.ts)] += 1
         elif m.direction == "inbound":
-            sender = "<>" if m.bounce else m.sender_key
+            sender = m.sender_key or "<>"
             if sender not in known:
                 known[sender] = bool(profiles.history("snd:" + sender))
             for addr, status, _ in m.rcpts:

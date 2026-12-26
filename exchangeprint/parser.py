@@ -11,10 +11,12 @@ the JavaScript engine matches the same characters.
 from __future__ import annotations
 
 import csv
+import gzip
 import io
 import re
 import sys
 import unicodedata
+import zlib
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
@@ -22,7 +24,7 @@ from pathlib import Path
 from typing import BinaryIO, Iterable, Iterator
 
 from . import jsonio, lexicons
-from .config import CACHE, Config, norm_addr, norm_ip, sender_key
+from .config import CACHE, SRS, Config, norm_addr, norm_ip, sender_key
 from .embed import token_hash
 
 STATUSES = ("delivered", "failed", "spam", "quarantined", "expanded", "resolved", "pending",
@@ -39,8 +41,8 @@ _STATUS = {"delivered": "delivered", "failed": "failed", "filteredasspam": "spam
            "none": "none"}
 _FINALITY = {"getting_status": 0, "pending": 1}      # every other status is final: 2
 
-STAT_KEYS = ("records", "rows", "bad_json", "bad_record", "no_time", "no_recipient",
-             "duplicates", "status_upgraded", "unknown_status")
+STAT_KEYS = ("records", "rows", "bad_json", "bad_record", "truncated", "no_time", "bad_time",
+             "no_recipient", "duplicates", "status_upgraded", "unknown_status")
 
 
 @dataclass(slots=True, frozen=True)
@@ -49,12 +51,11 @@ class Row:
     recipient: str
     ts: float               # epoch seconds
     status: str             # one of STATUSES
-    sender: str             # "" for a bounce
+    sender: str             # "" for the null sender; 'srs=<claimed domain>=<user>@<forwarder>'
     sender_key: str
-    bounce: bool
+    bounce: bool            # null sender, or postmaster@, mailer-daemon@ and the like anywhere
     srs: bool
-    via: str                # forwarding domain of an SRS sender
-    via_addr: str           # forwarding mailbox, when the SRS form names it
+    via_addr: str           # the forwarding mailbox, when an SRS sender names it
     tpl: str
     subject: str            # redacted
     lures: tuple[str, ...]
@@ -68,17 +69,18 @@ class Row:
 
     def order(self) -> tuple:
         """Total order of the rows of one (message, recipient): decides ties."""
-        return (self.ts, self.status, self.sender, self.via_addr, self.via, self.tpl, self.subject,
+        return (self.ts, self.status, self.sender, self.via_addr, self.tpl, self.subject,
                 self.reply, self.forward, self.size, self.ip, self.to_ip, self.mid, self.org)
 
 
 # ------------------------------------------------------------------------------- subjects
 
 _CONTROL = re.compile(r"[\u0000-\u001f\u007f-\u009f\u2028\u2029]")
-_INVISIBLE = re.compile(r"[\u00ad\u034f\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e"
-                        r"\u2060-\u206f\ufe00-\ufe0f\ufeff]")
-_PREFIX = re.compile(r" *(?:(re|aw|sv)|(fwd?|wg|tr))(?:\[[0-9]{1,3}\])? *: *| *\[external\] *")
-_ADDRESS = re.compile(r"[^ @]@[a-z0-9-]+\.[a-z0-9]")
+_INVISIBLE = re.compile(f"[{lexicons.INVISIBLE}]")
+_DIGITS = {z + i: str(i) for z in lexicons.DIGIT_ZEROS for i in range(10)}
+_PREFIX = re.compile(r" *(?:(re|aw|sv|automatic reply|automatische antwort|auto(?:-| )?reply|out of office"
+                     r"|accepted|declined|tentative)|(fwd?|wg|tr))(?:\[[0-9]{1,3}\])? *: *| *\[external\] *")
+_ADDRESS = re.compile(r"[^@]@[^@]")
 _LINK = re.compile(r"://|[a-z0-9-]\.[a-z]{2,}")
 _DIGIT = re.compile(r"[0-9]")
 # ASCII punctuation and blanks, then the Latin-1, general and CJK punctuation that subjects use
@@ -100,9 +102,13 @@ class Subject:
 
 
 def _clean(s: str) -> str:
-    """Control characters become blanks, invisible and direction marks vanish, NFKC."""
-    s = _INVISIBLE.sub("", _CONTROL.sub(" ", s[:MAX_SUBJECT]))
-    return unicodedata.normalize("NFKC", s)
+    """Control characters become blanks; NFKC; invisible characters and direction marks vanish (after
+    NFKC, which makes some); digits of every script become 0-9."""
+    s = _CONTROL.sub(" ", s[:MAX_SUBJECT])
+    if s.isascii():
+        return s
+    s = _INVISIBLE.sub("", unicodedata.normalize("NFKC", s))
+    return unicodedata.normalize("NFKC", s).translate(_DIGITS)
 
 
 def _strip_prefixes(s: str) -> tuple[str, bool, bool]:
@@ -141,7 +147,21 @@ def subject_words(s: str) -> str:
 _LURES = tuple((k, tuple(f" {p} " for p in lexicons.LURES[k])) for k in sorted(lexicons.LURES))
 
 
+_LATIN = re.compile(r"[a-z]")
+_LETTERS = {**{c: a for c, a in lexicons.CONFUSABLES.items() if ord(c) > 127},
+            **dict.fromkeys(lexicons.LOOKS_LIKE_I, "i")}
+
+
+def _unmask(word: str) -> str:
+    """A word that mixes Latin letters with look-alikes of other scripts, in Latin letters."""
+    if word.isascii() or not _LATIN.search(word):
+        return word
+    return "".join(_LETTERS.get(c, c) for c in word)
+
+
 def _lures(words: str) -> tuple[str, ...]:
+    if not words.isascii():
+        words += " ".join(map(_unmask, words.split(" ")))
     return tuple(k for k, phrases in _LURES if any(p in words for p in phrases))
 
 
@@ -154,7 +174,7 @@ def _redact(s: str) -> str:
     for tok in s.split(" "):
         if not tok:
             continue
-        if _ADDRESS.search(tok.lower()):
+        if _ADDRESS.search(tok):
             out.append("@")
         elif len(tok) >= 20:
             out.append("\u2026")
@@ -201,7 +221,7 @@ def redact_subject(s: str) -> str:
 
 # -------------------------------------------------------------------------------- senders
 
-_BOUNCE = re.compile(r"(?:postmaster|mailer-daemon|microsoftexchange[0-9a-f]{8,})@.*")
+_BOUNCE = re.compile(r"(?:postmaster|mailer-daemon|microsoftexchange[0-9a-f]{8,})(@.*)?")
 _BATV = re.compile(r"(?:prvs=[0-9a-z]+=|btv1==[^=@]+==)([^@]+@.+)")
 _SRS = re.compile(r"([^@]*)\+srs=[^=@]+=[^=@]+=([^=@]+)=([^@]+)@(.+)")
 _SRS0 = re.compile(r"srs0[=+-][^=@]+=[^=@]+=([^=@]+)=([^@]+)@(.+)")
@@ -210,23 +230,25 @@ _SRS_BOUNCE = re.compile(r"[^@]*\+srs=[^=@]+=[^=@]+@(.+)")
 
 
 @lru_cache(maxsize=CACHE)
-def read_sender(raw: str) -> tuple[str, bool, bool, str, str]:
-    """(sender, bounce, srs, via domain, via address) of a claimed envelope sender."""
+def read_sender(raw: str) -> tuple[str, bool, bool, str]:
+    """(sender, bounce, srs, forwarding mailbox) of a claimed envelope sender. The original sender
+    in an SRS address is only a claim of the domain that forwards, so that domain stays the
+    sender's: 'srs=<original domain>=<user>@<forwarder>'."""
     s = norm_addr(raw)
     if m := _BATV.fullmatch(s):
         s = m.group(1)
     if m := _SRS.fullmatch(s):
         who, dom, user, via = m.groups()
         via_addr = f"{who}@{via}" if who and who != "bouncesetr" else ""
-        return f"{user}@{dom}", False, True, via, via_addr
+        return f"{SRS}{dom}={user}@{via}", False, True, via_addr
     if m := _SRS0.fullmatch(s) or _SRS1.fullmatch(s):
         dom, user, via = m.groups()
-        return f"{user}@{dom}", False, True, via, ""
+        return f"{SRS}{dom}={user}@{via}", False, True, ""
     if m := _SRS_BOUNCE.fullmatch(s):
-        return "", True, True, m.group(1), ""
-    if not s or _BOUNCE.fullmatch(s):
-        return "", True, False, "", ""
-    return s, False, False, "", ""
+        return f"bounces@{m.group(1)}", True, True, ""
+    if m := _BOUNCE.fullmatch(s):
+        return (s if m.group(1) else ""), True, False, ""
+    return s, not s, False, ""
 
 
 # ---------------------------------------------------------------------------------- values
@@ -396,12 +418,12 @@ def parse_record(rec, cfg: Config, stats: Counter) -> Row | None:
     if st is None:
         stats["unknown_status"] += 1
         st = "other"
-    who, bounce, srs, via, via_addr = read_sender(_str(sender))
+    who, bounce, srs, via_addr = read_sender(_str(sender))
     sub = read_subject(_str(subject), cfg.subject_mode)
     mid = _str(mid)[:320]
     key = _str(tid).lower()[:64] or f"{mid}|{who}|{int(ts * 1e6 + 0.5)}"
     intern = sys.intern
-    return Row(key, intern(rcpt), ts, st, who, sender_key(who), bounce, srs, via, via_addr, sub.tpl,
+    return Row(key, intern(rcpt), ts, st, who, sender_key(who), bounce, srs, via_addr, sub.tpl,
                sub.redacted, sub.lures, sub.reply, sub.forward, _int(size),
                intern(norm_ip(_str(fromip))), intern(norm_ip(_str(toip))), mid,
                intern(_str(org).lower()[:255]))
@@ -410,21 +432,22 @@ def parse_record(rec, cfg: Config, stats: Counter) -> Row | None:
 # ----------------------------------------------------------------------------------- input
 
 _CONTAINERS = ("value", "records", "results")
+MAX_NESTING = 8
 
 
-def _unpack(obj) -> Iterator:
+def _unpack(obj, stats: Counter, depth: int = 0) -> Iterator:
     """Records of a parsed JSON value: a list, {"value": [...]}, {"records": [...]},
-    {"results": [...]} or one record."""
-    if isinstance(obj, list):
-        for x in obj:
-            yield from _unpack(x) if isinstance(x, (list, dict)) else (x,)
-        return
+    {"results": [...]} or one record. Lists nested deeper than MAX_NESTING are no export."""
+    items = obj if isinstance(obj, list) else None
     if isinstance(obj, dict):
-        for k in _CONTAINERS:
-            if isinstance(obj.get(k), list):
-                yield from _unpack(obj[k])
-                return
-    yield obj
+        items = next((obj[k] for k in _CONTAINERS if isinstance(obj.get(k), list)), None)
+    if items is None:
+        yield obj
+    elif depth >= MAX_NESTING:
+        stats["bad_json"] += 1
+    else:
+        for x in items:
+            yield from _unpack(x, stats, depth + 1)
 
 
 def _json_or_bad(b: bytes, stats: Counter) -> Iterator:
@@ -433,7 +456,7 @@ def _json_or_bad(b: bytes, stats: Counter) -> Iterator:
     except ValueError:
         stats["bad_json"] += 1
         return
-    yield from _unpack(obj)
+    yield from _unpack(obj, stats)
 
 
 def iter_records(fp: BinaryIO, stats: Counter) -> Iterator:
@@ -445,8 +468,11 @@ def iter_records(fp: BinaryIO, stats: Counter) -> Iterator:
         head = head[3:]
     first = head.lstrip()[:1]
     if first == b"[":
-        for el in jsonio.iter_array(fp):
-            yield from _json_or_bad(el, stats)
+        try:
+            for el in jsonio.iter_array(fp):
+                yield from _json_or_bad(el, stats)
+        except jsonio.Truncated:
+            stats["truncated"] += 1
     elif first == b"{":
         yield from _iter_lines(fp, stats)
     elif first:
@@ -476,13 +502,13 @@ def _iter_lines(fp: BinaryIO, stats: Counter) -> Iterator:
         rest = fp.readline()
         while rest and not rest.strip():
             rest = fp.readline()
-        if rest.lstrip()[:1] != b"{":           # not a new record: the document goes on
+        if rest.lstrip()[:1] != b"{" or line.rstrip()[-1:] in (b"[", b"{", b",", b":"):  # it goes on
             yield from _json_or_bad(line + rest + fp.read(), stats)
             return
         stats["bad_json"] += 1
         line = rest
     else:
-        yield from _unpack(obj)
+        yield from _unpack(obj, stats)
         line = fp.readline()
     while line:
         if line.strip():
@@ -511,10 +537,31 @@ def dedupe(rows: Iterable[Row], stats: Counter) -> list[Row]:
             best[k] = r
     stats["duplicates"] += n - len(best)
     stats["status_upgraded"] += sum(_FINALITY.get(best[k].status, 2) > f for k, f in lowest.items())
-    stats["rows"] += len(best)
+    out = _in_time(sorted(best.values(), key=lambda r: (r.ts, r.key, r.recipient)))
+    stats["bad_time"] += len(best) - len(out)
+    stats["rows"] += len(out)
     for k in STAT_KEYS:
         stats.setdefault(k, 0)
-    return sorted(best.values(), key=lambda r: (r.ts, r.key, r.recipient))
+    return out
+
+
+STRAY_DAYS, STRAY_GAP, STRAY_SHARE = 400, 7 * 86400, 0.01
+
+
+def _in_time(rows: list[Row]) -> list[Row]:
+    """`rows` (in time order) without wrong dates, judged without a clock: one row dated years ahead
+    would make the whole baseline look out of date. Dropped are rows more than STRAY_DAYS from the
+    middle row, and groups of under STRAY_SHARE of the rows with STRAY_GAP of silence around them."""
+    if not rows:
+        return rows
+    middle = rows[len(rows) // 2].ts
+    rows = [r for r in rows if abs(r.ts - middle) <= STRAY_DAYS * 86400]
+    groups = [[rows[0]]]
+    for r in rows[1:]:
+        if r.ts - groups[-1][-1].ts >= STRAY_GAP:
+            groups.append([])
+        groups[-1].append(r)
+    return [r for g in groups if len(g) >= STRAY_SHARE * len(rows) for r in g]
 
 
 def expand_paths(paths: Iterable[str | Path]) -> list[Path]:
@@ -535,11 +582,14 @@ def _rows(streams: Iterable[BinaryIO], cfg: Config, stats: Counter) -> Iterator[
 
 def read_rows(paths: Iterable[str | Path], cfg: Config, stats: Counter) -> list[Row]:
     """De-duplicated, sorted rows of files and directories (.gz too)."""
-    def streams():
+    def rows():
         for p in expand_paths(paths):
             with jsonio.open_any(p) as fp:
-                yield fp
-    return dedupe(_rows(streams(), cfg, stats), stats)
+                try:
+                    yield from _rows([fp], cfg, stats)
+                except (EOFError, zlib.error, gzip.BadGzipFile) as e:
+                    raise ValueError(f"{p}: damaged gzip file ({e})") from None
+    return dedupe(rows(), stats)
 
 
 def rows_from_text(text: str | Iterable[str], cfg: Config, stats: Counter) -> list[Row]:

@@ -40,6 +40,17 @@ def test_threat_list(lab):
     assert "threat_list" not in live(lab, m, threat_senders=["good.test"]).signals("snd:x@bad.test")
 
 
+def test_threat_list_beyond_the_cap_of_a_counter(lab):
+    """A counter keeps 256 addresses; a listed one that sent only once still counts."""
+    many = flat(*(mail(LIVE + i, "x@bulk.test", "bob@contoso.com", ip=f"198.18.{i % 300 >> 7}.{1 + i % 300 % 128}")
+                  for i in range(600)))
+    for extra, n in ([], 300), (mail(LIVE + 600, "x@bulk.test", "bob@contoso.com", ip=OUTSIDE), 301):
+        x = live(lab, many + extra, threat_senders=["203.0.113.0/24"])
+        a = x.agg("snd:x@bulk.test")
+        assert (len(a.ips), a.n_ips) == (257, n)
+        assert ("threat_list" in x.signals("snd:x@bulk.test")) == bool(extra)
+
+
 @pytest.mark.parametrize("domain,sev", [("c0ntoso.test", 3), ("contosso.test", 3), ("contoso-login.test", 2), ("other.test", None)])
 def test_lookalike_domain(lab, domain, sev):
     assert live(lab, mail(LIVE, f"it@{domain}", "bob@contoso.com")).signals(f"snd:it@{domain}").get("lookalike_domain") == sev
@@ -162,7 +173,8 @@ def test_recipient_fanout(lab):
     def inbound(n, base=()):
         return live(lab, mail(LIVE, "a@x.test", staff(n)), base).signals("snd:a@x.test").get("recipient_fanout")
     assert (inbound(19), inbound(20)) == (None, 2)
-    assert inbound(20, routine("a@x.test", "bob@contoso.com")) is None      # established
+    usual = routine("a@x.test", staff(5))                                   # five mailboxes before
+    assert (inbound(24, usual), inbound(25, usual)) == (None, 2)
 
 
 def test_blocked_mail(lab):
@@ -295,7 +307,7 @@ def test_known_sender(lab):
     m = mail(LIVE, "a@sim.test", "bob@contoso.com", ip=OUTSIDE)
     for entry, want in (("sim.test", True), ("a@sim.test", True), ("203.0.113.0/24", True), ("b.test", False)):
         x = live(lab, m, known_senders=[entry])
-        assert known_sender(x.agg("snd:a@sim.test"), x.ctx) is want
+        assert known_sender(x.agg("snd:a@sim.test"), x.fp("snd:a@sim.test").signals, x.ctx) is want
 
 
 def test_tokens_leave_the_entity_out(lab):
@@ -333,7 +345,7 @@ def test_profiles_round_trip_and_evict(lab):
 
 
 def test_a_full_set_is_not_used_for_novelty(lab):
-    x = live(lab, mail(LIVE, "ann@contoso.com", outsiders(12)), routine("ann@contoso.com", outsiders(5, "old")), profile_set_cap=4)
+    x = live(lab, mail(LIVE, "ann@contoso.com", outsiders(9)), routine("ann@contoso.com", outsiders(5, "old")), profile_set_cap=4)
     assert "novel_recipients" not in x.signals("snd:ann@contoso.com")
 
 
@@ -352,3 +364,94 @@ def test_a_popular_subject_stays_popular_when_its_first_users_are_forgotten(lab)
     p = lab().baseline(early, late).profiles
     p.evict(40 * DAY + 2 * HOUR + p.window_start)
     assert p.usual_template("question about your products")
+
+
+# --------------------------------------------------------- what the reviews found (each a bug once)
+
+def test_document_lure(lab):
+    def sig(sender, rcpts, subject, base=()):
+        return live(lab, mail(LIVE, sender, rcpts, subject), base).signals("snd:" + sender).get("document_lure")
+    assert sig("a@x.test", staff(1), "You have a new voicemail") == 1               # ordinary first contact
+    assert sig("a@x.test", staff(5), "You have a new voicemail") == 2
+    assert sig("a@x.test", staff(1), "Shared document: action required") == 2       # two kinds in one subject
+    assert sig("a@x.test", staff(9), "Invoice for the shared document") is None     # payment_lure says it
+    assert sig("dse@docusign.net", staff(9), "Signature required") == 1
+    known = routine("a@x.test", staff(3))
+    assert sig("a@x.test", staff(9), "You have a new voicemail", known) == 1
+    assert sig("a@x.test", staff(25), "You have a new voicemail", known) == 2       # a hijacked correspondent
+
+
+def test_new_bank_details_count_from_a_known_sender(lab):
+    known = routine("a@x.test", staff(3))
+    for subject, sev in (("Invoice 4711", 1), ("Our new bank details", 2)):
+        assert live(lab, mail(LIVE, "a@x.test", staff(1), subject), known).signals("snd:a@x.test")["payment_lure"] == sev
+
+
+def test_a_hijacked_correspondent_blasts_a_lure(lab):
+    known = routine("a@x.test", staff(3))
+    s = live(lab, mail(LIVE, "a@x.test", staff(40), "Verify your account"), known).signals("snd:a@x.test")
+    assert s["recipient_fanout"] == 2 and s["credential_lure"] == 2
+
+
+def test_recipients_new_to_everybody(lab):
+    def sig(rcpts, base=()):
+        return live(lab, mail(LIVE, "ann@contoso.com", rcpts), base).signals("snd:ann@contoso.com").get("novel_recipients")
+    assert sig(outsiders(12)) == 2
+    customers = routine("sales@contoso.com", outsiders(12), days=2)
+    assert sig(outsiders(12), customers) == 1                                       # a colleague knows them
+    assert live(lab, mail(LIVE, "new@contoso.com", outsiders(12))).signals("snd:new@contoso.com")["novel_recipients"] == 2
+
+
+def test_one_network_that_poses_as_colleagues(lab):
+    x = live(lab, flat(*(mail(LIVE + i, f"u{i}@contoso.com", "bob@contoso.com", "Updated travel policy", ip=OUTSIDE)
+                         for i in range(3))))
+    assert x.signals("snd:u0@contoso.com")["own_domain_spoof"] == 3
+    assert x.agg("snd:u0@contoso.com").marks["forged"] == {
+        "net": "203.0.113.0/24", "template": "updated travel policy", "senders": 3}
+    real = mail(LIVE + 9, "u1@contoso.com", "joe@partner.test", ip=OUTSIDE)         # they also write out from there
+    x = live(lab, flat(*(mail(LIVE + i, f"u{i}@contoso.com", "bob@contoso.com", "Updated travel policy", ip=OUTSIDE)
+                         for i in range(3)), real))
+    assert "forged" not in x.agg("snd:u0@contoso.com").marks
+
+
+def test_names_like_a_correspondents(lab):
+    base = flat(routine("joe@litwarefoods.test", "bob@contoso.com"), routine("ann@contoso.com", "joe@litwarefoods.test"))
+
+    def sig(domain, subject="Weekly planning notes"):
+        x = lab()
+        x.baseline(WARM, base)
+        from exchangeprint.config import Context
+        x.ctx = Context(x.cfg, x.cfg.own_domains, ["litwarefoods.test"])
+        return x.detect(mail(LIVE, f"a@{domain}", "bob@contoso.com", subject)).signals(f"snd:a@{domain}").get("lookalike_domain")
+    assert (sig("litwarefood.test"), sig("litwarefood.test", "Invoice 12")) == (1, 2)       # one letter off
+    assert (sig("1itwarefoods.test"), sig("1itwarefoods.test", "RE: Invoice 12")) == (2, 3)
+    assert (sig("litwarefoods.example"), sig("litwarefoods.example", "Invoice 12")) == (1, 1)
+    assert sig("litwarefoods.test") is None and sig("other-foods.test") is None
+
+
+def test_a_sister_company_is_no_lookalike_for_long(lab):
+    base = flat(*(routine(f"p{i}@contoso.example", "bob@contoso.com", days=2) for i in range(3)),
+                routine("ann@contoso.com", "p0@contoso.example", days=2))
+    x = live(lab, mail(LIVE, "p9@contoso.example", "bob@contoso.com"), base)
+    assert x.signals("snd:p9@contoso.example")["lookalike_domain"] == 1
+    assert live(lab, mail(LIVE, "p9@contoso.example", "bob@contoso.com")).signals("snd:p9@contoso.example")["lookalike_domain"] == 3
+
+
+def test_a_vips_name_stays_out_of_the_text(lab):
+    s = next(s for s in live(lab, mail(LIVE, "jane.doe@gmail.com", "bob@contoso.com"), vips=["jane.doe"])
+             .fp("snd:jane.doe@gmail.com").signals if s.kind == "vip_lookalike")
+    assert "jane" not in s.text and s.details == ["jane.doe"]
+
+
+def test_a_known_sender_is_not_believed_against_the_evidence(lab):
+    base = routine("news@sim.test", "bob@contoso.com", ip=OFFICE)
+    m = mail(LIVE, "news@sim.test", "bob@contoso.com", ip=OUTSIDE)
+    for entry, want in (("sim.test", False), ("203.0.113.0/24", True)):
+        x = live(lab, m, base, known_senders=[entry])
+        assert x.signals("snd:news@sim.test")["novel_source_net"] == 2
+        assert known_sender(x.agg("snd:news@sim.test"), x.fp("snd:news@sim.test").signals, x.ctx) is want
+
+
+def test_threat_list_sees_through_changing_digits(lab):
+    ms = flat(mail(LIVE, "news-1001@bulk.test", "bob@contoso.com"), mail(LIVE + 60, "news-1002@bulk.test", "bob@contoso.com"))
+    assert live(lab, ms, threat_senders=["news-1001@bulk.test"]).signals("snd:news-#@bulk.test")["threat_list"] == 3

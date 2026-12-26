@@ -247,3 +247,32 @@ def test_emerging_groups_need_three_sources():
     found = archetypes.emerging(same + [item(5, "two.example"), item(6, "three.example"), item(7, "x", "other")])
     assert len(found) == 1 and found[0]["sessions"] == 7 and found[0]["cluster_keys"] == 3
     assert found[0]["top_pattern"] == "newsletter" and found[0]["max_severity"] == 2
+
+
+# ----------------------------------------- what the reviews found (each a bug once)
+
+@pytest.mark.parametrize("signals, want", [
+    ({"recipient_fanout": 2, "message_burst": 2, "payment_lure": 1}, []),            # a monthly invoice run
+    ({"recipient_fanout": 2, "novel_recipients": 1}, []),
+    ({"recipient_fanout": 2, "novel_recipients": 2}, ["recipient_fanout"]),
+    ({"message_burst": 2, "credential_lure": 1}, ["message_burst"]),
+    ({"novel_source_net": 2}, ["novel_source_net"]), ({"novel_recipients": 2}, [])])
+def test_a_rush_of_mail_alone_is_no_misuse(signals, want):
+    assert campaigns.misuse_of(signals) == want
+
+
+def test_a_colleague_on_a_journey_is_not_joined_to_the_lure_he_received(lab):
+    base = lab(threat_senders=["account-desk.example"]).baseline(
+        *(mail(d * DAY + 9 * HOUR, VICTIM, "pat@fabrikam.com", f"Plan {'abcdef'[d]}", ip="192.0.2.10") for d in range(6)))
+    x = base.detect(lure(8 * DAY + 8 * HOUR, SUSPECT, STAFF[4:9]),
+                    mail(8 * DAY + 10 * HOUR, VICTIM, "pat@fabrikam.com", "Plan g", ip="198.51.100.200"))
+    assert "novel_source_net" in [s.kind for s in x.fp("snd:" + VICTIM).signals]
+    live, _, _ = build(candidates(x), [], never, CFG)
+    assert not any({"snd:" + VICTIM, "snd:" + SUSPECT} <= set(c["entities"]) for c in live)
+
+
+def test_a_first_invoice_and_its_answer_are_no_chain(lab):
+    base = lab().baseline(*(mail(d * DAY + 9 * HOUR, VICTIM, "pat@fabrikam.com", f"Plan {'abcdef'[d]}") for d in range(6)))
+    x = base.detect(mail(8 * DAY + 9 * HOUR, "bills@litware.example", VICTIM, "Invoice 17 for the new ramp", ip="203.0.113.9"),
+                    mail(8 * DAY + 10 * HOUR, VICTIM, "bills@litware.example", "RE: Invoice 17 for the new ramp"))
+    assert "reply_to_suspect" not in [s.kind for s in x.fp("snd:" + VICTIM).signals]

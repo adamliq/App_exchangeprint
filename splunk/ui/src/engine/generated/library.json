@@ -1,0 +1,2084 @@
+{
+ "confidences": [
+  "low",
+  "medium",
+  "high"
+ ],
+ "families": [
+  "attack",
+  "abuse",
+  "benign"
+ ],
+ "features": [
+  "messages",
+  "recipients",
+  "n_rcpts",
+  "n_ext_rcpts",
+  "n_own_rcpts",
+  "n_senders",
+  "n_sdoms",
+  "n_nets",
+  "n_tpls",
+  "ok_share",
+  "blocked_share",
+  "failed_share",
+  "tpl_top_share",
+  "rcpts_per_msg",
+  "max_10m",
+  "max_1h",
+  "bytes_ext",
+  "size_max",
+  "own",
+  "freemail",
+  "established",
+  "history",
+  "reply_share",
+  "bounce_share",
+  "group_share",
+  "lures",
+  "first_contact",
+  "hours_span",
+  "tpl_variety"
+ ],
+ "min_score": 0.5,
+ "needs": [
+  [
+   "f",
+   "n_nets",
+   "net"
+  ],
+  [
+   "sig",
+   "novel_source_net",
+   "net"
+  ],
+  [
+   "sig",
+   "own_domain_spoof",
+   "net"
+  ],
+  [
+   "f",
+   "lures",
+   "subject"
+  ],
+  [
+   "f",
+   "n_tpls",
+   "subject"
+  ],
+  [
+   "f",
+   "tpl_top_share",
+   "subject"
+  ],
+  [
+   "f",
+   "reply_share",
+   "subject"
+  ],
+  [
+   "sig",
+   "credential_lure",
+   "subject"
+  ],
+  [
+   "sig",
+   "payment_lure",
+   "subject"
+  ],
+  [
+   "sig",
+   "document_lure",
+   "subject"
+  ],
+  [
+   "sig",
+   "thread_claim",
+   "subject"
+  ],
+  [
+   "sig",
+   "distributed_template",
+   "subject"
+  ]
+ ],
+ "patterns": [
+  {
+   "against": [
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "weight": 1.5,
+     "what": "f"
+    },
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    }
+   ],
+   "any_of": [
+    {
+     "arg": "credential_lure|payment_lure|document_lure",
+     "text": "a lure in the subject",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "an imitated domain or name",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "blocked_mail",
+     "text": "partly blocked",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "catalogue": [
+    "MSG-008",
+    "RCP-002"
+   ],
+   "family": "attack",
+   "id": "phishing_blast",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1566 Phishing"
+   ],
+   "name": "Suspected phishing blast",
+   "note": "One external source writes to many own mailboxes with a lure.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "n_own_rcpts",
+     "text": "{v:.0f} own recipients",
+     "value": 20,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "recipient_fanout",
+     "text": "fan-out to many recipients",
+     "what": "sig"
+    },
+    {
+     "arg": "first_contact",
+     "op": "==",
+     "text": "no earlier mail from this sender",
+     "what": "f"
+    },
+    {
+     "arg": "lures",
+     "text": "a lure in the subject",
+     "weight": 1.5,
+     "what": "f"
+    },
+    {
+     "arg": "tpl_top_share",
+     "text": "{v:.0%} of the messages share one subject",
+     "value": 0.6,
+     "weight": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "blocked_mail",
+     "text": "partly blocked",
+     "weight": 0.5,
+     "what": "sig"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    },
+    {
+     "arg": "distributed_template",
+     "text": "part of a wider campaign",
+     "weight": 0.5,
+     "what": "sig"
+    }
+   ],
+   "any_of": [
+    {
+     "arg": "lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "an imitated domain or name",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "blocked_mail",
+     "text": "partly or wholly blocked",
+     "what": "sig"
+    },
+    {
+     "arg": "distributed_template|delivered_after_block",
+     "text": "repeated sending",
+     "what": "sig"
+    },
+    {
+     "arg": "n_own_rcpts",
+     "text": "{v:.0f} own recipients",
+     "value": 5,
+     "what": "f"
+    }
+   ],
+   "catalogue": [
+    "MSG-008"
+   ],
+   "family": "attack",
+   "id": "credential_phish",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1566 Phishing"
+   ],
+   "name": "Suspected phishing for a sign-in",
+   "note": "An account, password or shared-document lure from a sender without history.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "credential_lure|document_lure",
+     "text": "account or document wording in the subject",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "first_contact",
+     "op": "==",
+     "text": "no earlier mail from this sender",
+     "weight": 1.5,
+     "what": "f"
+    },
+    {
+     "arg": "n_own_rcpts",
+     "text": "{v:.0f} own recipients",
+     "value": 5,
+     "what": "f"
+    },
+    {
+     "arg": "lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike|blocked_mail",
+     "text": "an imitated name or blocked mail",
+     "weight": 0.5,
+     "what": "sig"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    }
+   ],
+   "any_of": [
+    {
+     "arg": "vip_lookalike|lookalike_domain",
+     "text": "an imitated name or domain",
+     "what": "sig"
+    },
+    {
+     "arg": "thread_claim",
+     "text": "claims an earlier conversation",
+     "what": "sig"
+    },
+    {
+     "arg": "freemail",
+     "op": "==",
+     "text": "a free-mail address",
+     "what": "f"
+    }
+   ],
+   "catalogue": [
+    "MSG-009",
+    "SND-006"
+   ],
+   "family": "attack",
+   "id": "bec_payment_lure",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1566 Phishing",
+    "T1684.001 Impersonation",
+    "T1657 Financial Theft"
+   ],
+   "name": "Suspected payment fraud (business e-mail compromise)",
+   "note": "A few targeted messages about money from a new sender that imitates someone known.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "payment_lure",
+     "text": "payment wording in the subject",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "n_rcpts",
+     "op": "<=",
+     "text": "{v:.0f} recipients",
+     "value": 5,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "vip_lookalike|lookalike_domain",
+     "text": "an imitated name or domain",
+     "weight": 1.5,
+     "what": "sig"
+    },
+    {
+     "arg": "first_contact",
+     "op": "==",
+     "text": "no earlier mail from this sender",
+     "what": "f"
+    },
+    {
+     "arg": "lures",
+     "text": "{v:.0f} kinds of lure",
+     "value": 2,
+     "weight": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    }
+   ],
+   "any_of": [
+    {
+     "arg": "freemail",
+     "op": "==",
+     "text": "a free-mail address",
+     "what": "f"
+    },
+    {
+     "arg": "vip_lookalike|lookalike_domain",
+     "text": "an imitated name or domain",
+     "what": "sig"
+    }
+   ],
+   "catalogue": [
+    "MSG-009"
+   ],
+   "family": "attack",
+   "id": "payroll_diversion",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1566 Phishing",
+    "T1684.001 Impersonation",
+    "T1657 Financial Theft"
+   ],
+   "name": "Suspected payroll diversion",
+   "note": "A private-looking address asks for a change of salary details.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "payment_lure:payroll",
+     "text": "payroll wording in the subject",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "n_rcpts",
+     "op": "<=",
+     "text": "{v:.0f} recipients",
+     "value": 5,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "first_contact",
+     "op": "==",
+     "text": "no earlier mail from this sender",
+     "what": "f"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "messages",
+     "op": "<=",
+     "text": "{v:.0f} messages",
+     "value": 5,
+     "weight": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "vip_lookalike|lookalike_domain",
+     "text": "an imitated name or domain",
+     "weight": 0.5,
+     "what": "sig"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [
+    "SND-003"
+   ],
+   "family": "attack",
+   "id": "lookalike_domain_sender",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1583.001 Acquire Infrastructure: Domains",
+    "T1684.001 Impersonation",
+    "T1566 Phishing"
+   ],
+   "name": "Look-alike domain sender",
+   "note": "Mail from a domain registered to look like an own, partner or protected one.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "lookalike_domain",
+     "text": "a domain that imitates a known one",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "first_contact",
+     "op": "==",
+     "text": "no earlier mail from this sender",
+     "what": "f"
+    },
+    {
+     "arg": "lookalike_domain",
+     "text": "a close imitation",
+     "value": 3,
+     "what": "sig"
+    },
+    {
+     "arg": "credential_lure|payment_lure|document_lure|thread_claim",
+     "text": "a lure or a claimed conversation",
+     "weight": 0.5,
+     "what": "sig"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [
+    "SND-004"
+   ],
+   "family": "attack",
+   "id": "brand_impersonation",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1684.001 Impersonation",
+    "T1566 Phishing"
+   ],
+   "name": "Suspected brand impersonation",
+   "note": "",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "brand_lookalike",
+     "text": "another company's brand in the domain",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "first_contact",
+     "op": "==",
+     "text": "no earlier mail from this sender",
+     "what": "f"
+    },
+    {
+     "arg": "credential_lure|payment_lure|document_lure",
+     "text": "a lure in the subject",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [
+    "SND-005"
+   ],
+   "family": "attack",
+   "id": "own_domain_spoof",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1684.002 Email Spoofing",
+    "T1566 Phishing"
+   ],
+   "name": "Suspected spoofing of an own domain",
+   "note": "Suspected only: a new external service that sends for the organisation looks the same.",
+   "require": [
+    {
+     "arg": "own_domain_spoof",
+     "text": "own domain from an outside network",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "own_domain_spoof",
+     "text": "with a lure, a blocked row or several own addresses",
+     "value": 3,
+     "weight": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "credential_lure|payment_lure|document_lure",
+     "text": "a lure in the subject",
+     "weight": 0.5,
+     "what": "sig"
+    },
+    {
+     "arg": "history",
+     "op": "==",
+     "text": "an address without history",
+     "value": 0,
+     "weight": 0.25,
+     "what": "f"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.25,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    },
+    {
+     "arg": "ok_share",
+     "text": "everything delivered",
+     "weight": 0.25,
+     "what": "f"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [
+    "SND-008"
+   ],
+   "family": "attack",
+   "id": "thread_hijack_lure",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "medium",
+   "mitre": [
+    "T1566 Phishing",
+    "T1684.001 Impersonation"
+   ],
+   "name": "Suspected fake or hijacked conversation",
+   "note": "Never high confidence: some genuine replies come from an address nobody wrote to.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "thread_claim",
+     "text": "a reply that answers nothing, with a lure",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "first_contact",
+     "op": "==",
+     "text": "no earlier mail from this sender",
+     "what": "f"
+    },
+    {
+     "arg": "credential_lure|payment_lure|document_lure",
+     "text": "a lure in the subject",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [
+    {
+     "arg": "novel_source_net",
+     "text": "a network this sender never used",
+     "what": "sig"
+    },
+    {
+     "arg": "recipient_fanout",
+     "text": "far more recipients than ever",
+     "what": "sig"
+    },
+    {
+     "arg": "payment_lure:bank_details",
+     "text": "new bank details",
+     "what": "sig"
+    }
+   ],
+   "catalogue": [
+    "SND-007",
+    "MSG-009"
+   ],
+   "family": "attack",
+   "id": "vendor_account_compromise",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1586.002 Compromise Accounts: Email Accounts",
+    "T1199 Trusted Relationship",
+    "T1566 Phishing",
+    "T1657 Financial Theft"
+   ],
+   "name": "Suspected compromise of a known correspondent",
+   "note": "A real correspondent's address that suddenly behaves differently. A genuine change of bank details looks the same: confirm it by phone.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "what": "f"
+    },
+    {
+     "arg": "credential_lure|payment_lure|document_lure",
+     "text": "a lure in the subject",
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "credential_lure|payment_lure|document_lure",
+     "text": "new bank details, or a lure in a sudden blast",
+     "value": 2,
+     "weight": 1.5,
+     "what": "sig"
+    },
+    {
+     "arg": "novel_template",
+     "text": "a subject this sender never used",
+     "weight": 0.5,
+     "what": "sig"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [
+    "COR-001"
+   ],
+   "family": "attack",
+   "id": "snowshoe_campaign",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1583.001 Acquire Infrastructure: Domains",
+    "T1566 Phishing"
+   ],
+   "name": "Distributed campaign (one subject, many domains)",
+   "note": "Each domain sends little, so that no single one stands out.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "distributed_template",
+     "text": "the same subject from many domains",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "credential_lure|payment_lure|document_lure",
+     "text": "a lure in the subject",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "new_sender|new_domain",
+     "text": "a sender without history",
+     "what": "sig"
+    },
+    {
+     "arg": "blocked_mail",
+     "text": "partly blocked",
+     "weight": 0.5,
+     "what": "sig"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "weight": 1.5,
+     "what": "f"
+    },
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    },
+    {
+     "arg": "distributed_template",
+     "text": "part of a wider campaign",
+     "what": "sig"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [
+    "COR-002"
+   ],
+   "family": "attack",
+   "id": "filter_evasion_retry",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1566 Phishing"
+   ],
+   "name": "Delivered after an earlier copy was blocked",
+   "note": "The sender changes something until a message gets through. Without a lure it is often ordinary bulk mail that is blocked now and then.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "delivered_after_block",
+     "text": "delivered after a block",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "first_contact",
+     "op": "==",
+     "text": "no earlier mail from this sender",
+     "what": "f"
+    },
+    {
+     "arg": "delivered_after_block",
+     "text": "with a lure or an imitation",
+     "value": 3,
+     "what": "sig"
+    },
+    {
+     "arg": "credential_lure|payment_lure|document_lure|lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "a lure or an imitated name",
+     "value": 2,
+     "weight": 1.5,
+     "what": "sig"
+    },
+    {
+     "arg": "n_tpls",
+     "text": "{v:.0f} subjects tried",
+     "value": 2,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [],
+   "catalogue": [
+    "RCP-001"
+   ],
+   "family": "attack",
+   "id": "recipient_harvest",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1589.002 Gather Victim Identity Information: Email Addresses"
+   ],
+   "name": "Recipient harvest",
+   "note": "Guessing addresses. Edge blocking can hide most of it from the trace.",
+   "require": [
+    {
+     "arg": "recipient_harvest",
+     "text": "many recipients that do not exist",
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "failed_share",
+     "text": "{v:.0%} of the rows failed",
+     "value": 0.7,
+     "what": "f"
+    },
+    {
+     "arg": "tpl_top_share",
+     "text": "one subject",
+     "value": 0.5,
+     "weight": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "rcpts_per_msg",
+     "op": "<=",
+     "text": "{v:.0f} recipients per message",
+     "value": 5,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [],
+   "catalogue": [
+    "RCP-003"
+   ],
+   "family": "attack",
+   "id": "mail_bomb",
+   "kinds": [
+    "rcp"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1667 Email Bombing"
+   ],
+   "name": "Mailbox flooded with mail",
+   "note": "Often hides one message that matters, or precedes a call by a fake help desk.",
+   "require": [
+    {
+     "arg": "inbound_flood",
+     "text": "a flood of mail to one mailbox",
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "n_sdoms",
+     "text": "{v:.0f} sender domains",
+     "value": 30,
+     "what": "f"
+    },
+    {
+     "arg": "max_1h",
+     "text": "{v:.0f} messages in an hour",
+     "value": 100,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [
+    {
+     "arg": "novel_source_net",
+     "text": "a network this mailbox never used",
+     "what": "sig"
+    },
+    {
+     "arg": "reply_to_suspect",
+     "text": "wrote to a suspect sender",
+     "what": "sig"
+    },
+    {
+     "arg": "credential_lure",
+     "text": "an account lure in the subject",
+     "what": "sig"
+    },
+    {
+     "arg": "novel_recipients",
+     "text": "many recipients nobody here ever wrote to",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "blocked_mail|delivery_failures",
+     "text": "blocked or failed mail",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "catalogue": [
+    "RCP-002",
+    "SND-007"
+   ],
+   "family": "attack",
+   "id": "compromised_mailbox_outbound",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1078.004 Valid Accounts: Cloud Accounts",
+    "T1586.002 Compromise Accounts: Email Accounts",
+    "T1566 Phishing"
+   ],
+   "name": "Suspected compromised mailbox sending outside",
+   "note": "",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "own mailbox",
+     "what": "f"
+    },
+    {
+     "arg": "n_ext_rcpts",
+     "text": "{v:.0f} external recipients",
+     "value": 10,
+     "what": "f"
+    },
+    {
+     "arg": "recipient_fanout|volume_spike|message_burst",
+     "text": "far more mail than usual",
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "novel_source_net|novel_recipients",
+     "text": "a new network or unknown recipients",
+     "value": 2,
+     "weight": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "credential_lure|document_lure|blocked_mail|delivery_failures",
+     "text": "a lure, or blocked or failed mail",
+     "weight": 0.5,
+     "what": "sig"
+    },
+    {
+     "arg": "tpl_top_share",
+     "text": "{v:.0%} of the messages share one subject",
+     "value": 0.6,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [],
+   "catalogue": [
+    "COR-005"
+   ],
+   "family": "attack",
+   "id": "internal_phish_spread",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1534 Internal Spearphishing",
+    "T1078.004 Valid Accounts: Cloud Accounts"
+   ],
+   "name": "Suspected internal phishing spread",
+   "note": "",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "own mailbox",
+     "what": "f"
+    },
+    {
+     "arg": "internal_spread",
+     "text": "one new subject to many colleagues",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "internal_spread",
+     "text": "with a lure",
+     "value": 3,
+     "weight": 1.5,
+     "what": "sig"
+    },
+    {
+     "arg": "novel_source_net",
+     "text": "a network this mailbox never used",
+     "weight": 0.25,
+     "what": "sig"
+    },
+    {
+     "arg": "recipient_fanout|reply_to_suspect|message_burst|volume_spike",
+     "text": "other signs of misuse",
+     "weight": 0.25,
+     "what": "sig"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [],
+   "catalogue": [
+    "COR-003"
+   ],
+   "family": "attack",
+   "id": "auto_forward_exfil",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1114.003 Email Collection: Email Forwarding Rule"
+   ],
+   "name": "Suspected automatic forwarding outside",
+   "note": "Inferred from paired messages; the mailbox rule itself is not in the trace.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "own mailbox",
+     "what": "f"
+    },
+    {
+     "arg": "external_forwarding",
+     "text": "incoming mail sent on outside",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "external_forwarding",
+     "text": "to a free-mail or new address",
+     "value": 3,
+     "what": "sig"
+    },
+    {
+     "arg": "n_ext_rcpts",
+     "op": "<=",
+     "text": "{v:.0f} external recipients",
+     "value": 3,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [],
+   "catalogue": [
+    "MSG-011"
+   ],
+   "family": "attack",
+   "id": "bulk_external_exfil",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1048 Exfiltration Over Alternative Protocol"
+   ],
+   "name": "Suspected bulk data sent outside",
+   "note": "",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "own mailbox",
+     "what": "f"
+    },
+    {
+     "arg": "large_external_send",
+     "text": "much more data sent outside than usual",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "n_ext_rcpts",
+     "op": "<=",
+     "text": "{v:.0f} external recipients",
+     "value": 3,
+     "what": "f"
+    },
+    {
+     "arg": "large_external_send:freemail|large_external_send:new",
+     "text": "a free-mail or new recipient",
+     "what": "sig"
+    },
+    {
+     "arg": "unusual_hour|novel_source_net|novel_recipients",
+     "text": "other unusual behaviour",
+     "weight": 0.5,
+     "what": "sig"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [],
+   "catalogue": [
+    "COR-004"
+   ],
+   "family": "attack",
+   "id": "engaged_with_lure",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "medium",
+   "mitre": [
+    "T1566 Phishing"
+   ],
+   "name": "Mailbox wrote to a suspect sender",
+   "note": "Someone answered. That is the only reaction of a recipient that a trace shows.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "own mailbox",
+     "what": "f"
+    },
+    {
+     "arg": "reply_to_suspect",
+     "text": "wrote to a suspect sender",
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "reply_share",
+     "text": "{v:.0%} replies",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [],
+   "catalogue": [
+    "SND-009"
+   ],
+   "family": "attack",
+   "id": "threat_list_hit",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1566 Phishing"
+   ],
+   "name": "Sender on the threat list",
+   "note": "",
+   "require": [
+    {
+     "arg": "threat_list",
+     "text": "on the operator's threat list",
+     "what": "sig"
+    }
+   ],
+   "support": [],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike|distributed_template|threat_list",
+     "text": "an imitation or campaign",
+     "weight": 1.5,
+     "what": "sig"
+    },
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    }
+   ],
+   "any_of": [
+    {
+     "arg": "blocked_mail",
+     "text": "partly or wholly blocked",
+     "what": "sig"
+    },
+    {
+     "arg": "recipient_fanout",
+     "text": "fan-out to many recipients",
+     "what": "sig"
+    }
+   ],
+   "catalogue": [
+    "MSG-005",
+    "RCP-002"
+   ],
+   "family": "abuse",
+   "id": "unsolicited_bulk",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [],
+   "name": "Unsolicited bulk mail",
+   "note": "",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "n_own_rcpts",
+     "text": "{v:.0f} own recipients",
+     "value": 5,
+     "what": "f"
+    },
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with little history",
+     "value": 0,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "tpl_top_share",
+     "text": "{v:.0%} of the messages share one subject",
+     "value": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "blocked_mail",
+     "text": "partly or wholly blocked",
+     "weight": 0.5,
+     "what": "sig"
+    },
+    {
+     "arg": "lures",
+     "op": "==",
+     "text": "no lure in the subject",
+     "value": 0,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [],
+   "any_of": [],
+   "catalogue": [
+    "MSG-007"
+   ],
+   "family": "abuse",
+   "id": "backscatter",
+   "kinds": [
+    "snd",
+    "dom",
+    "net",
+    "rcp"
+   ],
+   "max_confidence": "high",
+   "mitre": [
+    "T1684.002 Email Spoofing"
+   ],
+   "name": "Backscatter (bounces for mail never sent)",
+   "note": "Usually someone else used an own address as the sender.",
+   "require": [
+    {
+     "arg": "bounce_flood",
+     "text": "a flood of non-delivery reports",
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "bounce_share",
+     "text": "{v:.0%} non-delivery reports",
+     "value": 0.8,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "novel_source_net|recipient_fanout",
+     "text": "other signs of misuse",
+     "what": "sig"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [
+    "MSG-006"
+   ],
+   "family": "abuse",
+   "id": "misconfigured_sender",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [],
+   "name": "Own system with failing mail",
+   "note": "",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "own mailbox",
+     "what": "f"
+    },
+    {
+     "arg": "delivery_failures",
+     "text": "many failed deliveries",
+     "what": "sig"
+    }
+   ],
+   "support": [
+    {
+     "arg": "tpl_top_share",
+     "text": "one repeated subject",
+     "value": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "failed_share",
+     "text": "{v:.0%} of the rows failed",
+     "value": 0.5,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "novel_source_net|recipient_fanout|internal_spread|external_forwarding|large_external_send|reply_to_suspect|lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "unusual behaviour",
+     "weight": 2,
+     "what": "sig"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [],
+   "family": "benign",
+   "id": "newsletter",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [],
+   "name": "Newsletter",
+   "note": "",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "what": "f"
+    },
+    {
+     "arg": "n_own_rcpts",
+     "text": "{v:.0f} own recipients",
+     "value": 10,
+     "what": "f"
+    },
+    {
+     "arg": "reply_share",
+     "op": "<=",
+     "text": "no replies",
+     "value": 0.1,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "tpl_top_share",
+     "text": "{v:.0%} of the messages share one subject",
+     "value": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} delivered",
+     "value": 0.8,
+     "what": "f"
+    },
+    {
+     "arg": "max_10m",
+     "text": "{v:.0f} messages in ten minutes",
+     "value": 10,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "novel_source_net|recipient_fanout|internal_spread|external_forwarding|large_external_send|reply_to_suspect|lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "unusual behaviour",
+     "weight": 2,
+     "what": "sig"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [],
+   "family": "benign",
+   "id": "automated_notifier",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [],
+   "name": "Automated notifier",
+   "note": "",
+   "require": [
+    {
+     "arg": "tpl_variety",
+     "op": "<=",
+     "text": "few different subjects in its history",
+     "value": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "what": "f"
+    },
+    {
+     "arg": "n_tpls",
+     "op": "<=",
+     "text": "{v:.0f} subjects",
+     "value": 3,
+     "what": "f"
+    },
+    {
+     "arg": "reply_share",
+     "op": "<=",
+     "text": "no replies",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "rcpts_per_msg",
+     "op": "<=",
+     "text": "{v:.0f} recipients per message",
+     "value": 2,
+     "what": "f"
+    },
+    {
+     "arg": "messages",
+     "text": "{v:.0f} messages",
+     "value": 5,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} delivered",
+     "value": 0.9,
+     "what": "f"
+    },
+    {
+     "arg": "tpl_top_share",
+     "text": "{v:.0%} of the messages share one subject",
+     "value": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "n_rcpts",
+     "op": "<=",
+     "text": "{v:.0f} recipients",
+     "value": 9,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "novel_source_net|recipient_fanout|internal_spread|external_forwarding|large_external_send|reply_to_suspect|lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "unusual behaviour",
+     "weight": 2,
+     "what": "sig"
+    }
+   ],
+   "any_of": [
+    {
+     "arg": "rcpts_per_msg",
+     "text": "{v:.0f} recipients per message",
+     "value": 2,
+     "what": "f"
+    },
+    {
+     "arg": "periodic_send",
+     "text": "a fixed interval",
+     "what": "sig"
+    }
+   ],
+   "catalogue": [],
+   "family": "benign",
+   "id": "scheduled_report",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [],
+   "name": "Scheduled report",
+   "note": "",
+   "require": [
+    {
+     "arg": "tpl_variety",
+     "op": "<=",
+     "text": "few different subjects in its history",
+     "value": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "what": "f"
+    },
+    {
+     "arg": "n_tpls",
+     "op": "<=",
+     "text": "{v:.0f} subjects",
+     "value": 2,
+     "what": "f"
+    },
+    {
+     "arg": "messages",
+     "op": "<=",
+     "text": "{v:.0f} messages",
+     "value": 4,
+     "what": "f"
+    },
+    {
+     "arg": "reply_share",
+     "op": "<=",
+     "text": "no replies",
+     "value": 0,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} delivered",
+     "value": 0.9,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "novel_source_net|recipient_fanout|internal_spread|external_forwarding|large_external_send|reply_to_suspect|lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "unusual behaviour",
+     "weight": 2,
+     "what": "sig"
+    }
+   ],
+   "any_of": [
+    {
+     "arg": "tpl_variety",
+     "text": "varied subjects in its history",
+     "value": 0.6,
+     "weight": 1.5,
+     "what": "f"
+    },
+    {
+     "arg": "n_tpls",
+     "text": "{v:.0f} subjects",
+     "value": 3,
+     "what": "f"
+    }
+   ],
+   "catalogue": [],
+   "family": "benign",
+   "id": "person_to_person",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [],
+   "name": "Person-to-person mail",
+   "note": "",
+   "require": [
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "what": "f"
+    },
+    {
+     "arg": "rcpts_per_msg",
+     "op": "<=",
+     "text": "{v:.0f} recipients per message",
+     "value": 4,
+     "what": "f"
+    },
+    {
+     "arg": "max_10m",
+     "op": "<=",
+     "text": "{v:.0f} messages in ten minutes",
+     "value": 10,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "tpl_variety",
+     "text": "varied subjects in its history",
+     "value": 0.6,
+     "weight": 1.5,
+     "what": "f"
+    },
+    {
+     "arg": "reply_share",
+     "text": "{v:.0%} replies",
+     "value": 0.2,
+     "weight": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "tpl_top_share",
+     "op": "<=",
+     "text": "varied subjects",
+     "value": 0.7,
+     "weight": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} delivered",
+     "value": 0.8,
+     "weight": 0.5,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "novel_source_net|recipient_fanout|internal_spread|external_forwarding|large_external_send|reply_to_suspect|lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "unusual behaviour",
+     "weight": 2,
+     "what": "sig"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [],
+   "family": "benign",
+   "id": "internal_broadcast",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [],
+   "name": "Internal announcement",
+   "note": "",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "own mailbox",
+     "what": "f"
+    },
+    {
+     "arg": "n_own_rcpts",
+     "text": "{v:.0f} own recipients",
+     "value": 30,
+     "what": "f"
+    },
+    {
+     "arg": "n_ext_rcpts",
+     "op": "<=",
+     "text": "no external recipients",
+     "value": 0,
+     "what": "f"
+    },
+    {
+     "arg": "messages",
+     "op": "<=",
+     "text": "{v:.0f} messages",
+     "value": 10,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} delivered",
+     "value": 0.9,
+     "what": "f"
+    },
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "novel_source_net|recipient_fanout|internal_spread|external_forwarding|large_external_send|reply_to_suspect|lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "unusual behaviour",
+     "weight": 2,
+     "what": "sig"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [],
+   "family": "benign",
+   "id": "group_expansion",
+   "kinds": [
+    "snd"
+   ],
+   "max_confidence": "high",
+   "mitre": [],
+   "name": "Mail to a distribution group",
+   "note": "",
+   "require": [
+    {
+     "arg": "group_share",
+     "text": "{v:.0%} of the messages went to a group",
+     "value": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "max_10m",
+     "op": "<=",
+     "text": "at most {v:.0f} messages in ten minutes",
+     "value": 10,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} delivered",
+     "value": 0.9,
+     "what": "f"
+    },
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "novel_source_net|recipient_fanout|internal_spread|external_forwarding|large_external_send|reply_to_suspect|lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "unusual behaviour",
+     "weight": 2,
+     "what": "sig"
+    }
+   ],
+   "any_of": [],
+   "catalogue": [],
+   "family": "benign",
+   "id": "transactional_mail",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "high",
+   "mitre": [],
+   "name": "Transactional mail",
+   "note": "",
+   "require": [
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "what": "f"
+    },
+    {
+     "arg": "n_rcpts",
+     "text": "{v:.0f} recipients",
+     "value": 5,
+     "what": "f"
+    },
+    {
+     "arg": "rcpts_per_msg",
+     "op": "<=",
+     "text": "one recipient per message",
+     "value": 1.2,
+     "what": "f"
+    },
+    {
+     "arg": "reply_share",
+     "op": "<=",
+     "text": "no replies",
+     "value": 0.05,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} delivered",
+     "value": 0.9,
+     "what": "f"
+    },
+    {
+     "arg": "n_tpls",
+     "op": "<=",
+     "text": "{v:.0f} subjects",
+     "value": 10,
+     "what": "f"
+    }
+   ],
+   "timing": "any"
+  }
+ ],
+ "top_k": 3,
+ "version": "479f5ba44999"
+}

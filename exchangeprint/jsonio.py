@@ -21,8 +21,25 @@ from pathlib import Path
 from typing import Any, BinaryIO, Iterator
 
 _BUF = 1 << 20
+MAX_STATE = 1 << 29        # bytes of JSON in a state file: a small gzip file can unpack to anything
 GZ_LEVEL = 6
 BOM = b"\xef\xbb\xbf"
+
+
+class Truncated(ValueError):
+    """The input ends in the middle of a value."""
+
+
+def whole(x: float) -> str:
+    """A number of 0 or more for a text, as a whole number, halves rounded up. Not Python's own
+    formatting: that rounds halves to even, JavaScript's rounds them up."""
+    return str(math.floor(x + 0.5))
+
+
+def fixed2(x: float) -> str:
+    """A number of 0 or more for a text, with two decimals, halves rounded up."""
+    n = math.floor(x * 100 + 0.5)
+    return f"{n // 100}.{n % 100:02d}"
 
 
 def loads(b: bytes | bytearray | str) -> Any:
@@ -86,10 +103,15 @@ def write_gz_json(path: str | Path, obj: Any) -> None:
 
 
 def read_gz_json(path: str | Path) -> Any:
-    """ValueError when the file is not gzip JSON."""
-    data = Path(path).read_bytes()
+    """ValueError when the file is not gzip JSON, or unpacks to more than MAX_STATE bytes."""
     try:
-        return loads(gzip.decompress(data))
+        with gzip.open(path, "rb") as fp:
+            data = fp.read(MAX_STATE + 1)
+        if len(data) > MAX_STATE:
+            raise ValueError(f"{path}: larger than {MAX_STATE >> 20} MB when unpacked")
+        return loads(data)
+    except FileNotFoundError:
+        raise
     except (EOFError, OSError, zlib.error) as e:
         raise ValueError(f"{path}: not a gzip JSON file ({e})") from None
 
@@ -107,7 +129,7 @@ _TOKENS = re.compile(rb'"(?:[^"\\]|\\.)*"|"|[\[\]{},]', re.S)
 
 def iter_array(fp: BinaryIO, block: int = _BUF) -> Iterator[bytes]:
     """Raw bytes of each element of a top-level JSON array. Memory is one element plus one
-    block. Malformed input ends the stream with whatever elements were complete."""
+    block. An array without an end raises Truncated after its complete elements."""
     buf = b""
     pos = 0          # scan position in buf
     start = -1       # start of the current element (after '[' or ',' at depth 1)
@@ -141,6 +163,8 @@ def iter_array(fp: BinaryIO, block: int = _BUF) -> Iterator[bytes]:
         else:
             pos = len(buf)
         if not more:
+            if depth >= 1:
+                raise Truncated("the array has no end")
             return
         keep = min(pos, start) if depth >= 1 else pos
         buf, pos, start = buf[keep:], pos - keep, start - keep

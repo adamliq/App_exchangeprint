@@ -53,6 +53,8 @@ _RULE_LIST: tuple[Rule, ...] = (
        "English word lists over the subject only"),
     _r("MSG-009", "Payment, payroll or gift-card wording in the subject", ("payment_lure",), "partial",
        "English word lists over the subject only"),
+    _r("MSG-015", "Document, voicemail, parcel or urgency wording in the subject", ("document_lure",), "partial",
+       "English word lists over the subject only"),
     _r("MSG-010", "Subject template never used by this sender", ("novel_template",)),
     _r("MSG-011", "Large volume of data sent outside", ("large_external_send",), "partial",
        "message sizes only: attachments are not in the trace"),

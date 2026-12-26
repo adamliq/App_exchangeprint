@@ -167,3 +167,24 @@ def test_a_single_reply_from_a_stranger_is_never_high_confidence(lab):
     x.detect(mail(8 * DAY, "sam@litware.example", STAFF[0], "RE: Invoice 17 payment overdue"))
     ms = match(LIBRARY, build_view(x.agg("snd:sam@litware.example"), x.fp("snd:sam@litware.example"), x.profiles))
     assert ms[0].id == "thread_hijack_lure" and ms[0].confidence == "medium"
+
+
+def test_a_hijacked_mailbox_is_recognised_without_a_new_network(lab):
+    """Exchange often leaves the address of outbound mail blank."""
+    x = lab().baseline(*(mail(d * DAY + 9 * HOUR + k * MIN, STAFF[1], f"pat{k}@fabrikam.com", f"{'abcdef'[d]} plan", ip="")
+                         for d in range(6) for k in range(2)))
+    x.detect(*(mail(8 * DAY + 9 * HOUR + i, STAFF[1], f"p@out{i}.example", "Shared file", ip="") for i in range(80)))
+    ms = match(LIBRARY, build_view(x.agg("snd:" + STAFF[1]), x.fp("snd:" + STAFF[1]), x.profiles))
+    assert ms[0].id == "compromised_mailbox_outbound" and ms[0].score >= 0.8
+
+
+def test_a_correspondent_that_suddenly_behaves_differently(lab):
+    x = lab().baseline(*(mail(d * DAY + 9 * HOUR, "pat@fabrikam.com", STAFF[d % 2], f"{'abcdef'[d]} plan", ip="198.51.100.7")
+                         for d in range(6)))
+    x.detect(*(mail(8 * DAY + 9 * HOUR + i, "pat@fabrikam.com", r, "Shared document for you", ip="198.51.100.7")
+               for i, r in enumerate(STAFF)))
+    assert top(x, "snd:pat@fabrikam.com") == "vendor_account_compromise"
+    x.detect(mail(9 * DAY, "pat@fabrikam.com", STAFF[0], "Our new bank details", ip="198.51.100.7"))
+    assert top(x, "snd:pat@fabrikam.com") == "vendor_account_compromise"
+    x.detect(mail(10 * DAY, "pat@fabrikam.com", STAFF[0], "Invoice for November", ip="198.51.100.7"))
+    assert top(x, "snd:pat@fabrikam.com") != "vendor_account_compromise"

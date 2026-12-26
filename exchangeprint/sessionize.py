@@ -43,7 +43,7 @@ def session_id(entity: str, start: float) -> str:
 
 def views(m: Message) -> list[View]:
     """The primary view first, then the copies."""
-    if m.bounce:
+    if not m.sender:
         out = [View(BOUNCE_ENTITY, m, m.rcpts)]
     else:
         out = [View("snd:" + m.sender_key, m, m.rcpts)]
@@ -51,7 +51,7 @@ def views(m: Message) -> list[View]:
             out.append(View("dom:" + m.sreg, m, m.rcpts))
     if m.direction != "inbound":
         return out
-    if m.ipc == "public" and not m.bounce:
+    if m.ipc == "public" and m.sender:
         out.append(View("net:" + subnet_of(m.ip), m, m.rcpts))
     for r in m.rcpts:
         if r[1] not in STRUCTURAL:

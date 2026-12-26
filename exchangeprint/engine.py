@@ -8,15 +8,17 @@ The state is one gzip JSON file that the browser engine reads and writes too.
 """
 from __future__ import annotations
 
+import math
+from bisect import bisect_right
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import Iterable, Mapping, Sequence
 
 from . import __version__, allowlist, analyst, campaigns, catalogue, entities
 from .aggregate import SessionAgg, build as build_sessions
 from .archetypes import Archetypes, SparseIndex, emerging, population_report
-from .baseline import Profiles
+from .baseline import MAXIMA, TABLES, Profiles
 from .config import Config, Context, domain_of, registrable
 from .embed import HashingEmbedder, dot, f32, percentile
 from .fingerprint import Fingerprint, fingerprint, fingerprint_in_order, known_sender, learn_stop_tokens
@@ -34,7 +36,10 @@ STATE_FORMAT = 1
 REPORT_SCHEMA = 1
 NEIGHBOURS = 5
 CLUSTER_ENTITIES = 50
+CLUSTER_MAX = 3000               # different vectors compared with one another
 TUNE_MIN_SESSIONS = 10
+TUNE_FLOOR, TUNE_CEILING = 0.6, 0.8
+LEARNED_GAP = 3600               # seconds without a row that a learned period may span
 MAX_CONFIDENCE = {d.id: d.max_confidence for d in LIBRARY}
 COMPLETENESS = ("sender", "subject", "size", "ip", "to_ip", "mid")
 
@@ -53,9 +58,32 @@ class State:
         self.archetypes = Archetypes()
         self.campaigns: list[dict] = []
         self.results_until: float | None = None      # end of the last window learned
+        self.learned: list[list[float]] = []         # periods whose rows were learned, in order
 
     def context(self) -> Context:
-        return Context(self.cfg, self.own_domains["domains"])
+        """`partners`: the domains that wrote to the organisation and were written to."""
+        sdoms, contacted = self.profiles.used["sdoms"], self.profiles.contacted
+        return Context(self.cfg, self.own_domains["domains"], [d for d in contacted if d in sdoms])
+
+    def has_learned(self, ts: float) -> bool:
+        i = bisect_right(self.learned, ts, key=lambda x: x[0])
+        return i > 0 and ts <= self.learned[i - 1][1]
+
+    def cover(self, times: Iterable[float]) -> None:
+        """Note the periods of these rows, joined with those already learned."""
+        new: list[list[float]] = []
+        for t in sorted(times):
+            if new and t - new[-1][1] <= LEARNED_GAP:
+                new[-1][1] = t
+            else:
+                new.append([t, t])
+        out: list[list[float]] = []
+        for lo, hi in sorted(self.learned + new):
+            if out and lo - out[-1][1] <= LEARNED_GAP:
+                out[-1][1] = max(out[-1][1], hi)
+            else:
+                out.append([lo, hi])
+        self.learned = out
 
     def embedder(self) -> HashingEmbedder:
         return HashingEmbedder(self.store.dim, self.stop_tokens)
@@ -72,13 +100,16 @@ class State:
                 "popularity": profiles.pop("used"), "profiles": profiles,
                 "stop_tokens": self.stop_tokens, "vectors": self.store.to_list(),
                 "archetypes": arch["leaders"], "days": arch["days"], "campaigns": self.campaigns,
-                "results_until": self.results_until}
+                "results_until": self.results_until, "learned": self.learned}
 
     @classmethod
     def from_json(cls, d) -> "State":
         """ValueError for anything that is not a state of this format."""
         if not isinstance(d, dict) or d.get("exchangeprint_state") != STATE_FORMAT:
             raise ValueError(f"not an exchangeprint state (format {STATE_FORMAT})")
+        bad = _misfit(d, STATE_SHAPE)
+        if bad:
+            raise ValueError(f"damaged exchangeprint state ({bad})")
         try:
             s = cls(Config.from_dict(d["config"]))
             s.own_domains = d["own_domains"]
@@ -88,7 +119,8 @@ class State:
             s.archetypes = Archetypes.from_dict({"leaders": d["archetypes"], "days": d["days"]})
             s.campaigns = list(d["campaigns"])
             s.results_until = d["results_until"]
-        except (KeyError, TypeError, AttributeError, IndexError) as e:
+            s.learned = [list(x) for x in d["learned"]]
+        except (KeyError, TypeError, AttributeError, IndexError, OverflowError, ValueError) as e:
             raise ValueError(f"damaged exchangeprint state ({type(e).__name__}: {e})") from None
         return s
 
@@ -104,6 +136,44 @@ class State:
         return cls.from_json(read_gz_json(_state_path(path)))
 
 
+NUMBER = (int, float)
+_PROFILE = {"sessions": int, "first_seen": NUMBER, "last_seen": NUMBER, **{k: NUMBER for k in MAXIMA},
+            "sets": {"*": list}}
+_LEADER = {"sid": str, "label": [str], "n": int, "entities": [str], "cols": [int], "vals": [NUMBER],
+           "days": {"*": int}}
+_CAMPAIGN = {"id": str, "patterns": {"*": int}, "signature": {"*": str}, "keys": [str], "attack": bool,
+             "first_seen": NUMBER, "last_seen": NUMBER, "days": [str], "sessions": int, "entities": [str],
+             "cluster_keys": [str], "sender_domains": [str], "networks": [str], "recipients": [str],
+             "delivered": int, "blocked": int, "max_risk": int, "spans": {"*": [NUMBER]},
+             "events": [{"stage": str, "ts": NUMBER, "session_id": str, "what": str, "suspect": str}]}
+STATE_SHAPE = {
+    "config": dict, "own_domains": {"domains": [str], "source": str}, "window": [NUMBER],
+    "popularity": {t: {"*": [int]} for t in TABLES},
+    "profiles": {"n_sessions": int, "window": [NUMBER], "entities": {"*": _PROFILE},
+                 "contacted": {"*": NUMBER}, "own_nets": {"*": NUMBER}},
+    "stop_tokens": [str], "vectors": [list], "archetypes": [_LEADER], "days": {"*": int},
+    "campaigns": [_CAMPAIGN], "results_until": NUMBER, "learned": [[NUMBER]]}
+
+
+def _misfit(x, shape, where: str = "state") -> str:
+    """Where a parsed state first differs from `shape`, or ''. A shape is a type, [shape of every
+    element] or {key: shape}, with "*" for any key."""
+    if isinstance(shape, dict):
+        if not isinstance(x, dict):
+            return f"{where}: expected an object"
+        if "*" in shape:
+            return next((bad for k in x if (bad := _misfit(x[k], shape["*"], f"{where}.{k}"))), "")
+        return next((bad for k, s in shape.items() if (bad := _misfit(x[k], s, f"{where}.{k}")
+                                                       if k in x else f"{where}.{k}: missing")), "")
+    if isinstance(shape, list):
+        if not isinstance(x, list):
+            return f"{where}: expected a list"
+        return next((bad for i, y in enumerate(x) if (bad := _misfit(y, shape[0], f"{where}[{i}]"))), "")
+    if not isinstance(x, shape) or isinstance(x, bool) and shape is not bool:
+        return f"{where}: unexpected {type(x).__name__}"
+    return "" if not isinstance(x, float) or math.isfinite(x) else f"{where}: not a number"
+
+
 def _state_path(path: str | Path) -> Path:
     path = Path(path)
     return path if path.name.endswith(".gz") else path / STATE_FILE
@@ -113,8 +183,8 @@ def _state_path(path: str | Path) -> Path:
 
 def build_baseline(rows: Sequence[Row], cfg: Config, state: State | None = None,
                    progress: Progress | None = None) -> State:
-    """Learn a baseline, or extend `state` in place with the sessions it does not have yet (its own
-    configuration and own domains then stay as they are). ValueError when there is no session."""
+    """Learn a baseline, or extend `state` in place with the rows of periods it has not learned (its
+    own configuration and own domains then stay as they are). ValueError when there is no session."""
     prog = progress or Progress()
     fresh = state is None
     if fresh:
@@ -122,11 +192,15 @@ def build_baseline(rows: Sequence[Row], cfg: Config, state: State | None = None,
         state.own_domains = own_domains(rows, cfg)
     ctx = state.context()
     prog.step("sessions")
+    given = len(rows)
+    rows = [r for r in rows if not state.has_learned(r.ts)]
     aggs = build_sessions(build_messages(rows, state.cfg, ctx.own), ctx, state.profiles)
     aggs = [a for a in aggs if a.session_id not in state.store.index]
     if not aggs:
         raise ValueError("no sessions: the files hold no usable message trace rows" if fresh else
-                         "no new sessions to add")
+                         f"no new sessions to add: {given - len(rows)} of {given} rows are from periods "
+                         "already learned")
+    state.cover(r.ts for r in rows)
     prog.step("fingerprint", len(aggs))
     fps = fingerprint_in_order(aggs, state.profiles, ctx)
     if fresh:
@@ -145,7 +219,8 @@ def build_baseline(rows: Sequence[Row], cfg: Config, state: State | None = None,
 
 
 def _remember(state: State, a: SessionAgg, fp: Fingerprint, row: Mapping[int, float]) -> None:
-    state.store.add(a.session_id, a.entity, a.start, row)
+    real = any(not analyst.is_churn(s.kind, s.severity) for s in fp.signals)
+    state.store.add(a.session_id, a.entity, a.start, row, real)
     state.archetypes.learn(a.session_id, a.entity, campaigns.day_of(a.start), row, fp.tokens)
 
 
@@ -175,23 +250,29 @@ def _evict(state: State) -> None:
 
 def tune(state: State, apply: bool = False, progress: Progress | None = None) -> dict:
     """Leave-one-out nearest-neighbour scores of the baseline, and the outlier threshold they
-    suggest: just below the 0.5th percentile."""
+    suggest: just below the score of one session in a thousand, from TUNE_FLOOR to TUNE_CEILING. A session with nothing
+    but everyday change is never an outlier, so it counts as 1. The warm-up days, when everything is
+    new, are left out."""
     n = len(state.store)
     if n < TUNE_MIN_SESSIONS:
         raise ValueError(f"tuning needs at least {TUNE_MIN_SESSIONS} baseline sessions, there are {n}")
     prog = progress or Progress()
-    count = min(n, state.cfg.tune_max_queries)
     rows = list(state.store.rows())
+    warm = state.window[0] + state.cfg.warmup_days * 86400
+    rows = [r for r in rows if r[2] >= warm] or rows
+    n = len(rows)
+    count = min(n, state.cfg.tune_max_queries)
     prog.step("tune", count)
     scores = []
     for i in range(count):
-        sid, _, _, row = rows[i * n // count]
-        hits, _ = state.store.search(row, 1, exclude=(sid,))
-        scores.append(hits[0][1])
+        sid, _, _, row, real = rows[i * n // count]
+        scores.append(state.store.search(row, 1, exclude=(sid,))[0][0][1] if real else 1.0)
         prog.tick(i + 1)
-    p = {q: percentile(scores, q) for q in (0.5, 1, 5, 50)}
-    out = {"sessions": n, "queries": count, "current": state.cfg.outlier_threshold,
-           "suggested": round(min(0.99, max(0.5, p[0.5] - 0.02)), 4),
+    p = {q: percentile(scores, q) for q in (0.1, 1, 5, 50)}
+    fit = p[0.1] - 0.02
+    suggested = min(TUNE_CEILING, max(TUNE_FLOOR, fit))
+    out = {"sessions": len(state.store), "queries": count, "current": state.cfg.outlier_threshold,
+           "suggested": round(suggested, 4), "limited": fit != suggested,
            "percentiles": {f"p{q}": round(v, 6) for q, v in p.items()}, "applied": apply}
     if apply:
         state.cfg.outlier_threshold = out["suggested"]
@@ -262,7 +343,7 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
     for a in aggs:
         fp = fingerprint(a, state.profiles, ctx)
         lives.append(_Live(a, fp, embedder.embed_one(fp.tokens)))
-        if known_sender(a, ctx):
+        if known_sender(a, fp.signals, ctx):
             lives[-1].suppressed = "known sender"
         prog.tick(len(lives))
     prog.step("neighbours", len(lives))
@@ -276,7 +357,7 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
         x.types = _types(x, cfg)
         prog.tick(i + 1)
     prog.step("clusters")
-    clusters = _clusters(lives, cfg)
+    clusters, not_compared = _clusters(lives, cfg)
     prog.step("archetypes")
     kinds, vanished, drift, new_kinds = _archetypes(lives, state)
     prog.step("campaigns")
@@ -285,8 +366,9 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
 
     prog.step("analyst")
     anomalies = [_anomaly(x, chains) for x in lives if x.types]
+    by_id = {c["id"]: c for c in found}
     for a in anomalies:
-        c = next((c for c in found if c["id"] == a["campaign"]), None)
+        c = by_id.get(a["campaign"])
         if c:
             c["max_risk"] = max(c["max_risk"], a["analysis"]["risk_score"])
     prog.step("tables")
@@ -301,7 +383,7 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
         "exchangeprint": __version__, "schema": REPORT_SCHEMA,
         "org": sorted({m.org for m in messages if m.org}), "own_domains": state.own_domains,
         "window": {"start": _iso(start), "end": _iso(end)}, "rows": len(rows),
-        "messages": len(messages), "sessions": len(lives), "parse_stats": dict(stats or {}),
+        "messages": sum(not m.again for m in messages), "sessions": len(lives), "parse_stats": dict(stats or {}),
         "completeness": _completeness(rows),
         "thresholds": {"outlier": cfg.outlier_threshold, "cluster": cfg.cluster_threshold},
         "baseline": {"sessions": len(state.store), "from": _iso(state.window[0]),
@@ -310,6 +392,7 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
         "status": dict(Counter(s for m in messages for _, s, _ in m.rcpts)),
         "directions": dict(Counter(m.direction for m in messages)),
         "series": _series(messages, anomalies, buckets), "clusters": clusters,
+        "cluster_skipped": not_compared,
         "anomalies": anomalies, "results": [_result(x) for x in lives],
         "patterns": _pattern_counts(lives), "archetypes": kinds, "emerging": new_kinds,
         "vanished": vanished, "drift": drift,
@@ -318,6 +401,7 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
         **tables, "mailboxes": boxes, "tables_total": totals}
     if learn:
         report["learned"] = _learn(lives, stored, state)
+        state.cover(r.ts for r in rows)
     allowlist.apply(report, allow)
     prog.finish()
     return _rounded(report)
@@ -336,16 +420,21 @@ def _types(x: _Live, cfg: Config) -> list[str]:
     return out
 
 
-def _clusters(lives: Sequence[_Live], cfg: Config) -> list[dict]:
+def _clusters(lives: Sequence[_Live], cfg: Config) -> tuple[list[dict], int]:
     """Near-identical sessions of several sources, each with a real signal: single linkage at the
     cluster threshold. Mail that is known to the baseline or was wholly blocked needs a strong
-    signal: spam runs look alike every day. Adds CLUSTER to the members."""
+    signal: spam runs look alike every day. Adds CLUSTER to the members. The work grows with the
+    square of the different vectors, so at most CLUSTER_MAX are compared, delivered mail and strong
+    signals first; the second value is the number of sessions left out."""
     elig = [x for x in lives if not x.suppressed and (x.fp.max_severity >= 3 or x.fp.max_severity == 2
             and x.nn < cfg.cluster_max_nn and x.outcome != "blocked")]
     same: dict[tuple, list[int]] = {}                # equal vectors are compared once
     for i, x in enumerate(elig):
         same.setdefault(tuple(x.row.items()), []).append(i)
-    kinds = list(same.values())
+    kinds = sorted(same.values(), key=lambda k: (elig[k[0]].outcome == "blocked",
+                                                 -elig[k[0]].fp.max_severity, k[0]))[:CLUSTER_MAX]
+    kinds.sort()
+    skipped = len(elig) - sum(map(len, kinds))
     index = SparseIndex()
     parent = list(range(len(kinds)))
     links = [len(k) - 1 for k in kinds]              # near-identical others of each member
@@ -386,7 +475,7 @@ def _clusters(lives: Sequence[_Live], cfg: Config) -> list[dict]:
         for i in ms:
             elig[i].cluster = (cluster, sims[i])
             elig[i].types.append("CLUSTER")
-    return out
+    return out, skipped
 
 
 def _archetypes(lives: Sequence[_Live], state: State):
@@ -470,7 +559,8 @@ def _anomaly(x: _Live, chains: Mapping[str, dict | None]) -> dict:
                     for s in x.fp.signals],
         "fingerprint": x.fp.text,
         "features": {**x.fp.features, "nets": [n for n in a.nets if n != campaigns.OTHER],
-                     "source_ips": ips[:entities.IPS_MAX], "n_ips": len(a.ips)},
+                     "source_ips": ips[:entities.IPS_MAX], "n_ips": a.n_ips,
+                     "no_ip": a.messages - sum(a.ips.values())},
         "edges": a.edges, "related": list(a.related), "marks": a.marks,
         "matched_patterns": [m.to_dict() for m in x.matches],
         "archetype": {"id": x.archetype[0], "sim": x.archetype[1]} if x.archetype else None,
@@ -512,7 +602,7 @@ def _pattern_counts(lives: Sequence[_Live]) -> dict:
 
 
 def _series(messages: Sequence, anomalies: Sequence[Mapping], b: entities.Buckets) -> dict:
-    """Rows by status, messages by direction and flagged sessions by start, per bucket."""
+    """Rows by status, messages by direction (one to own and external recipients has two) and flagged sessions by start, per bucket."""
     by_status: dict[str, list[int]] = {}
     by_direction: dict[str, list[int]] = {}
     flagged = b.zeros()

@@ -103,15 +103,16 @@ def test_bad_records_are_counted_not_raised():
 def test_senders():
     def s(raw):
         return parser.read_sender(raw)
-    for raw in ("<>", "", "Postmaster@contoso.com", "MAILER-DAEMON@x.test",
-                "MicrosoftExchange329e71ec88ae4615bbc36ab6ce41109e@contoso.onmicrosoft.com"):
+    for raw in ("<>", "", "MicrosoftExchange329e71ec88ae4615bbc36ab6ce41109e"):
         assert s(raw)[:2] == ("", True), raw
+    for raw in ("postmaster@contoso.com", "mailer-daemon@x.test"):         # messages.py drops the own ones
+        assert s(raw)[:2] == (raw, True), raw
     assert s("prvs=0123ab4567=Bob@x.test")[0] == "bob@x.test"
     assert s("john.work+SRS=44ldt=IX=fabrikam.com=bob@contoso.com") == (
-        "bob@fabrikam.com", False, True, "contoso.com", "john.work@contoso.com")
-    assert s("SRS0=HHH=TT=example.org=alice@fwd.test") == ("alice@example.org", False, True, "fwd.test", "")
-    assert s("SRS1=GG=one.test==HHH=TT=example.org=alice@two.test")[0] == "alice@example.org"
-    assert s("bounces+SRS=44ldt=IX@contoso.com") == ("", True, True, "contoso.com", "")
+        "srs=fabrikam.com=bob@contoso.com", False, True, "john.work@contoso.com")
+    assert s("SRS0=HHH=TT=example.org=alice@fwd.test") == ("srs=example.org=alice@fwd.test", False, True, "")
+    assert s("SRS1=GG=one.test==HHH=TT=example.org=alice@two.test")[0] == "srs=example.org=alice@two.test"
+    assert s("bounces+SRS=44ldt=IX@contoso.com") == ("bounces@contoso.com", True, True, "")
     assert s("  <\uff21lice@X.Test> ")[0] == "alice@x.test"
 
 
@@ -242,7 +243,7 @@ def test_broken_lines_are_counted():
     assert len(rows) == 1 and stats["bad_json"] == 1
     assert read("")[0] == [] and read("[]")[0] == []
     assert read("[" * 100_000)[0] == []
-    rows, _ = read(json.dumps([SAMPLE, SAMPLE])[:-40])                 # truncated array
+    rows, stats = read(json.dumps([SAMPLE, SAMPLE])[:-40])             # truncated array
     assert len(rows) == 1
 
 
@@ -264,3 +265,73 @@ def test_canonical_and_state_file(tmp_path):
     p.write_bytes(b"junk")
     with pytest.raises(ValueError):
         jsonio.read_gz_json(p)
+
+
+# --------------------------------------------------------- what the reviews found (each a bug once)
+
+@pytest.mark.parametrize("subject", ["Your p\u0430ssword expires", "Your pass\U000e0061word expires", "Your pass\u3164word expires",
+                                     "Your pass\u2800word expires", "Your \uff50\uff41\uff53\uff53word expires"])
+def test_disguised_lure_words(subject):
+    assert "credential" in parser.read_subject(subject).lures
+
+
+def test_words_of_other_scripts_are_left_alone():
+    assert parser.read_subject("\u0456nvoice 12").lures == ("payment",)              # a Cyrillic i in a Latin word
+    s = parser.read_subject("\u0420\u0430\u0445\u0443\u043d\u043e\u043a")
+    assert s.lures == () and s.tpl == "\u0440\u0430\u0445\u0443\u043d\u043e\u043a"
+
+
+def test_nothing_invisible_is_left():
+    s = parser.read_subject("a" + "".join(map(chr, (0xAD, 0x200B, 0x202E, 0x2066, 0xFE0F, 0xFEFF, 0xFFA0, 0xFFF9, 0xE0041))) + "b")
+    assert s.redacted == "ab" == s.tpl
+
+
+@pytest.mark.parametrize("raw,want", [
+    ("for bob@m\u00fcnchen.de now", "for @ now"), ("for bob@\u4f8b\u3048.jp", "for @"), ("for bob@localhost", "for @"),
+    ("code \u0661\u0662\u0663\u0664\u0665\u0666", "code #"), ("code \u0967\u0968\u0969\u096a", "code #"), ("3 @ 5", "3 @ 5")])
+def test_redaction_beyond_ascii(raw, want):
+    assert parser.redact_subject(raw) == want
+
+
+def test_wrong_dates_are_left_out():
+    days = [r for d in range(120) for r in mail(d * 3600, "a@x.test", "b@contoso.com")]
+    wrong = mail(400 * 86400, "a@x.test", "b@contoso.com") + [{**SAMPLE, "Received": "9999-12-31T00:00:00Z"}]
+    rows, stats = read(json.dumps(days + wrong))
+    assert (len(rows), stats["bad_time"], stats["rows"]) == (120, 2, 120)
+    two = [r for d in (0, 200) for h in range(9) for r in mail(d * 86400 + h, "a@x.test", "b@contoso.com")]
+    assert len(read(json.dumps(two))[0]) == 18                               # two real periods
+
+
+def test_a_cut_array_is_reported(tmp_path):
+    whole = json.dumps([SAMPLE] * 3, indent=1)
+    for name, text, cut in (("a.json", whole, 0), ("b.json", whole[:-300], 1), ("c.json", '{"value": ' + whole + "}", 0)):
+        (tmp_path / name).write_text(text)
+        stats = Counter()
+        parser.read_rows([tmp_path / name], CFG, stats)
+        assert (stats["truncated"], stats["records"] > 0) == (cut, True), name
+    with pytest.raises(jsonio.Truncated):
+        list(jsonio.iter_array(io.BytesIO(b'[{"a": 1}, {"a"')))
+
+
+def test_a_damaged_gzip_file_is_named(tmp_path):
+    p = tmp_path / "x.jsonl.gz"
+    p.write_bytes(gzip.compress("\n".join(json.dumps(SAMPLE) for _ in range(500)).encode())[:-30])
+    with pytest.raises(ValueError, match="x.jsonl.gz: damaged"):
+        parser.read_rows([p], CFG, Counter())
+
+
+def test_lists_in_lists_are_no_records():
+    rows, stats = read(json.dumps({"value": eval("[" * 50 + "]" * 50)}))
+    assert rows == [] and stats["bad_json"] == 1
+
+
+def test_a_state_that_unpacks_to_too_much(tmp_path, monkeypatch):
+    jsonio.write_gz_json(tmp_path / "s.gz", {"x": "a" * 5000})
+    monkeypatch.setattr(jsonio, "MAX_STATE", 1000)
+    with pytest.raises(ValueError, match="larger than"):
+        jsonio.read_gz_json(tmp_path / "s.gz")
+
+
+def test_numbers_in_texts_round_halves_up():
+    assert [jsonio.whole(x) for x in (0, 0.5, 12.5, 2.5, 37.5, 62.4)] == ["0", "1", "13", "3", "38", "62"]
+    assert [jsonio.fixed2(x) for x in (0, 0.125, 0.375, 0.98, 1, 0.004)] == ["0.00", "0.13", "0.38", "0.98", "1.00", "0.00"]

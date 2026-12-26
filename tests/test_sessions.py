@@ -128,7 +128,7 @@ def test_mark_forwarding(lab):
                 out += mail(i * HOUR + 5, "sam@contoso.com", to, f"FW: Topic {chr(97 + i)} news")
         return out
     a = lab().detect(day(6, 6)).agg("snd:sam@contoso.com")
-    assert a.marks["forwarding"] == {"to": "me@home.test", "count": 6, "share": 1.0}
+    assert a.marks["forwarding"] == {"to": "me@home.test", "count": 6, "exact": 0, "share": 1.0}
     assert not lab().detect(day(6, 4)).agg("snd:sam@contoso.com").marks
     replies = [mail(i * HOUR, "c@x.test", "sam@contoso.com", f"Topic {chr(97 + i)} news") +
                mail(i * HOUR + 5, "sam@contoso.com", "c@x.test", f"RE: Topic {chr(97 + i)} news") for i in range(6)]
@@ -173,3 +173,75 @@ def test_row_order_does_not_matter(lab):
 def test_context_is_reused_across_runs():
     ctx = Context(Config(), ["contoso.com"])
     assert ctx.is_own("mail.contoso.com") and not ctx.is_own("notcontoso.com")
+
+
+def test_a_message_to_both_sides_counts_once(lab):
+    x = lab().detect(*(mail(i * 60, "ann@contoso.com", ["bob@contoso.com", "joe@x.test"], size=1000) for i in range(3)))
+    a = x.agg("snd:ann@contoso.com")
+    assert (a.messages, a.recipients, a.max_10m, a.bytes, a.bytes_ext) == (3, 6, 3, 3000, 3000)
+    assert a.directions == {"internal": 3, "outbound": 3} and a.gap_median == 60
+    assert a.tpls == {"weekly planning notes": 3} and sum(a.senders.values()) == 3
+
+
+def test_answers_to_our_own_mail_are_no_campaign(lab):
+    out = [mail(0, "ann@contoso.com", f"c@d{i}.test", "Price list for spring") for i in range(8)]
+    back = [mail(HOUR + i, f"c@d{i}.test", "ann@contoso.com", "RE: Price list for spring") for i in range(8)]
+    assert not any("distributed" in a.marks for a in lab().detect(*out, *back).aggs)
+    # a colleague of the addressee, at another domain
+    other = [mail(HOUR + i, f"x@e{i}.test", "ann@contoso.com", "Automatic reply: Price list for spring") for i in range(8)]
+    assert not any("distributed" in a.marks for a in lab().detect(*out, *other).aggs)
+    assert any("distributed" in a.marks for a in lab().detect(*other).aggs)              # to mail nobody sent
+    # correspondents of the baseline, and calendar answers
+    x = lab().baseline(*(mail(0, "ann@contoso.com", f"c@d{i}.test") for i in range(8)))
+    assert not any("distributed" in a.marks for a in x.detect(
+        *(mail(DAY + i, f"c@d{i}.test", "ann@contoso.com", "Accepted: Price list for spring") for i in range(8))).aggs)
+
+
+def test_a_copy_to_oneself_is_not_forwarding(lab):
+    recs = [mail(i * HOUR, "sam@contoso.com", ["sam@contoso.com", "joe@x.test"], f"Topic {chr(97 + i)} news") for i in range(8)]
+    assert "forwarding" not in lab().detect(*recs).agg("snd:sam@contoso.com").marks
+
+
+def test_answering_everybody_is_not_forwarding(lab):
+    recs = []
+    for i in range(8):
+        t = f"Topic {chr(97 + i)} news"
+        recs += [mail(i * HOUR, "joe@x.test", "sam@contoso.com", t),
+                 mail(i * HOUR + 60, "sam@contoso.com", ["joe@x.test", "kim@y.test"], "RE: " + t)]
+    assert "forwarding" not in lab().detect(*recs).agg("snd:sam@contoso.com").marks
+
+
+def test_forwarding_of_a_quiet_mailbox_and_of_a_part(lab):
+    days = []
+    for d in range(6):
+        days += [mail(d * DAY, f"c{d}@x.test", "sam@contoso.com", f"Topic {chr(97 + d)} news", mid=f"<{d}@x>"),
+                 mail(d * DAY + 5, "sam@contoso.com", "me@home.test", f"Topic {chr(97 + d)} news", mid=f"<{d}@x>")]
+    marked = [a for a in lab().detect(*days).aggs if "forwarding" in a.marks]
+    assert [a.marks["forwarding"] for a in marked] == [{"to": "me@home.test", "count": 6, "exact": 6, "share": 1.0}]
+    noise = [mail(d * DAY + i * MIN, "n@y.test", "sam@contoso.com", f"Note {chr(97 + i)} here") for d in range(6) for i in range(9)]
+    x = lab().detect(*days, *noise)                         # the rule picks one message in ten
+    a = next(a for a in x.aggs if "forwarding" in a.marks)
+    assert a.marks["forwarding"]["share"] < 0.5
+    from exchangeprint.fingerprint import fingerprint
+    assert "external_forwarding" in [s.kind for s in fingerprint(a, x.profiles, x.ctx).signals]
+
+
+def test_a_first_invoice_is_not_suspect(lab):
+    def marks(subject):
+        return lab().detect(mail(0, "a@new.test", "bob@contoso.com", subject),
+                            mail(HOUR, "bob@contoso.com", "a@new.test", "RE: " + subject)).agg("snd:bob@contoso.com").marks
+    assert not marks("Invoice 1001 for loading ramps")
+    assert marks("Invoice 1001 overdue, action required") and marks("Your password expires")
+
+
+def test_forwarding_search_is_not_quadratic(lab):
+    import time
+    n = 4000
+    recs = [r for i in range(n) for r in (*mail(i * 0.1, "a@x.test", "sam@contoso.com", "Same subject here", mid="<m>"),
+                                          *mail(i * 0.1 + 0.05, "sam@contoso.com", "a@x.test", "Same subject here", mid="<m>"))]
+    x = lab()
+    ms = x.messages(recs)
+    aggs = [aggregate.aggregate(s, x.ctx) for s in sessionize(ms, x.cfg)]
+    t = time.perf_counter()
+    aggregate._mark_forwarding(aggs, ms, x.ctx)
+    assert time.perf_counter() - t < 2

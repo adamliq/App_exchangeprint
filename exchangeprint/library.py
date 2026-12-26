@@ -41,7 +41,7 @@ _ALL_BLOCKED = _f("blocked_share", ">=", 1, 1.0, "Exchange stopped every row")
 _ESTABLISHED = _f("established", "==", 1, 1.5, "a sender with history")
 _VARIED = _f("tpl_variety", ">=", 0.6, 1.5, "varied subjects in its history")
 _UNVARIED = _f("tpl_variety", "<=", 0.5, 1.0, "few different subjects in its history")
-_LURE = "credential_lure|payment_lure"
+_LURE = "credential_lure|payment_lure|document_lure"
 _IMITATION = "lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike"
 # What ordinary mail does not do: counts against every benign pattern.
 _NOT_BENIGN = Pred("sig", "novel_source_net|recipient_fanout|internal_spread|external_forwarding|"
@@ -64,8 +64,9 @@ LIBRARY: tuple[PatternDef, ...] = (
         mitre=(T1566,), catalogue=("MSG-008", "RCP-002"),
         note="One external source writes to many own mailboxes with a lure."),
     PatternDef(
-        "credential_phish", "Suspected credential phishing", "attack", SENDERS,
-        require=(_EXTERNAL, _sig("credential_lure", sev=2, text="credential wording in the subject")),
+        "credential_phish", "Suspected phishing for a sign-in", "attack", SENDERS,
+        require=(_EXTERNAL, _sig("credential_lure|document_lure", sev=2,
+                                 text="account or document wording in the subject")),
         any_of=(_sig(_IMITATION, sev=2, text="an imitated domain or name"),
                 _sig("blocked_mail", text="partly or wholly blocked"),
                 _sig("distributed_template|delivered_after_block", text="repeated sending"),
@@ -76,7 +77,7 @@ LIBRARY: tuple[PatternDef, ...] = (
                  _DELIVERED),
         against=(_ALL_BLOCKED, _sig("distributed_template", 0.5, text="part of a wider campaign")),
         mitre=(T1566,), catalogue=("MSG-008",),
-        note="An account or password lure from a sender without history."),
+        note="An account, password or shared-document lure from a sender without history."),
     PatternDef(
         "bec_payment_lure", "Suspected payment fraud (business e-mail compromise)", "attack", ("snd",),
         require=(_EXTERNAL, _sig("payment_lure", sev=2, text="payment wording in the subject"),
@@ -117,9 +118,10 @@ LIBRARY: tuple[PatternDef, ...] = (
     PatternDef(
         "own_domain_spoof", "Suspected spoofing of an own domain", "attack", ("snd",),
         require=(_sig("own_domain_spoof", sev=2, text="own domain from an outside network"),),
-        support=(_sig(_LURE, 1.0, text="a lure in the subject"),
-                 _sig("own_domain_spoof", 0.5, 3, "with a lure or a blocked row"),
-                 _f("history", "==", 0, 0.5, "an address without history"), _DELIVERED),
+        support=(_sig("own_domain_spoof", 2.0, 3, "with a lure, a blocked row or several own addresses"),
+                 _sig(_LURE, 0.5, text="a lure in the subject"),
+                 _f("history", "==", 0, 0.25, "an address without history"),
+                 _f("ok_share", ">=", 0.01, 0.25, "{v:.0%} of the rows delivered")),
         against=(_ALL_BLOCKED,),
         mitre=(SPOOFING, T1566), catalogue=("SND-005",),
         note="Suspected only: a new external service that sends for the organisation looks the same."),
@@ -133,12 +135,15 @@ LIBRARY: tuple[PatternDef, ...] = (
     PatternDef(
         "vendor_account_compromise", "Suspected compromise of a known correspondent", "attack", ("snd",),
         require=(_EXTERNAL, _f("established", "==", 1, text="a sender with history"),
-                 _sig("novel_source_net", text="a network this sender never used"),
-                 _sig("payment_lure", text="payment wording in the subject")),
-        support=(_sig("novel_template", 1.0, text="a subject this sender never used"),
-                 _DELIVERED, _f("lures", ">=", 2, 0.5, "{v:.0f} kinds of lure")),
+                 _sig(_LURE, text="a lure in the subject")),
+        any_of=(_sig("novel_source_net", text="a network this sender never used"),
+                _sig("recipient_fanout", text="far more recipients than ever"),
+                _sig("payment_lure:bank_details", text="new bank details")),
+        support=(_sig(_LURE, 1.5, 2, "new bank details, or a lure in a sudden blast"),
+                 _sig("novel_template", 0.5, text="a subject this sender never used"), _DELIVERED),
         mitre=(T1586, T1199, T1566, T1657), catalogue=("SND-007", "MSG-009"),
-        note="A real supplier address with new sending infrastructure and a payment request."),
+        note="A real correspondent's address that suddenly behaves differently. A genuine change of bank "
+             "details looks the same: confirm it by phone."),
     PatternDef(
         "snowshoe_campaign", "Distributed campaign (one subject, many domains)", "attack", SENDERS,
         require=(_EXTERNAL, _sig("distributed_template", sev=2, text="the same subject from many domains")),
@@ -180,12 +185,11 @@ LIBRARY: tuple[PatternDef, ...] = (
                  _sig("recipient_fanout|volume_spike|message_burst", text="far more mail than usual")),
         any_of=(_sig("novel_source_net", text="a network this mailbox never used"),
                 _sig("reply_to_suspect", text="wrote to a suspect sender"),
-                _sig("credential_lure|payment_lure", text="a lure in the subject"),
-                _sig("novel_recipients", sev=2, text="many new recipient domains"),
+                _sig("credential_lure", text="an account lure in the subject"),
+                _sig("novel_recipients", sev=2, text="many recipients nobody here ever wrote to"),
                 _sig("blocked_mail|delivery_failures", sev=2, text="blocked or failed mail")),
-        support=(_sig("novel_source_net", 1.0, text="a network this mailbox never used"),
-                 _sig("novel_recipients", 1.0, 2, "many new recipient domains"),
-                 _sig("credential_lure|payment_lure|blocked_mail|delivery_failures", 0.5,
+        support=(_sig("novel_source_net|novel_recipients", 2.0, 2, "a new network or unknown recipients"),
+                 _sig("credential_lure|document_lure|blocked_mail|delivery_failures", 0.5,
                       text="a lure, or blocked or failed mail"),
                  _f("tpl_top_share", ">=", 0.6, 0.5, "{v:.0%} of the messages share one subject")),
         mitre=(T1078, T1586, T1566), catalogue=("RCP-002", "SND-007")),

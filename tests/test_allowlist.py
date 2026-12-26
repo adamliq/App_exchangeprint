@@ -132,12 +132,13 @@ def test_an_entry_covers_a_sender_with_changing_digits():
 
 def anomaly(entity, risk, *kinds, ips=("203.0.113.7",), campaign=None, start=0.0, own=False):
     return {"session_id": entity + "@x", "entity": entity, "own": own, "start": start, "campaign": campaign,
-            "suppressed": None, "signals": [{"kind": k} for k in kinds], "analysis": {"risk_score": risk},
-            "features": {"source_ips": list(ips), "n_ips": len(ips), "nets": ["203.0.113.0/24"]}}
+            "suppressed": None, "signals": [{"kind": k, "severity": 2} for k in kinds], "analysis": {"risk_score": risk},
+            "features": {"source_ips": list(ips), "n_ips": len(ips), "no_ip": 0, "nets": ["203.0.113.0/24"]}}
 
 
 def row(key, n=1, risk=5, ips=("203.0.113.7",)):
-    return {"key": key, "anomalies": n, "messages": 1, "max_risk": risk, "source_ips": list(ips), "n_ips": len(ips)}
+    return {"key": key, "anomalies": n, "messages": 1, "max_risk": risk, "source_ips": list(ips), "n_ips": len(ips),
+            "no_ip": 0}
 
 
 def report():
@@ -174,6 +175,27 @@ def test_an_address_range_vouches_for_the_network_only():
     why = {a["entity"]: a["allowlisted"]["conflicts"] for a in r["anomalies"]}
     assert why == {"snd:a@one.example": [], "snd:b@0ne.example": ["lookalike_domain"], "snd:c@two.example": ["full_chain"]}
     assert r["networks"][0]["allowlisted"]["conflicts"] == ["full_chain", "lookalike_domain"]
+
+
+def test_an_address_entry_does_not_hide_a_strong_signal():
+    r = report()
+    r["anomalies"][0]["signals"].append({"kind": "distributed_template", "severity": 3})
+    why = {a["entity"]: a["allowlisted"]["conflicts"]
+           for a in AL.apply(copy.deepcopy(r), entries("one.example\n"))["anomalies"] if "allowlisted" in a}
+    assert why == {"snd:a@one.example": ["distributed_template"]}
+    r["anomalies"][0]["own"] = True                     # an own mailbox is no mere claim
+    assert AL.suppressed(AL.apply(copy.deepcopy(r), entries("a@one.example\n"))["anomalies"][-1])
+
+
+def test_a_range_needs_every_message_to_come_from_it():
+    m = AL.Matcher(entries("203.0.113.0/24\n"))
+    assert m.entity("snd:a@one.example", ["203.0.113.7"], 1, 0)
+    assert not m.entity("snd:a@one.example", ["203.0.113.7"], 1, 11)        # 11 messages without an address
+
+
+def test_own_addresses_with_digits_can_be_listed():
+    m = AL.Matcher(entries("u100234@contoso.com\n"))
+    assert m.entity("snd:u100234@contoso.com") and not m.entity("snd:u100235@contoso.com")
 
 
 def test_expired_entries_do_nothing_and_apply_is_reversible():

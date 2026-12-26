@@ -15,7 +15,7 @@ const REASON_MAX = 200;
 const add = (current, entry) => merge(current, [entry], "merge").entries;
 /** One typed item checked by the engine's file rules: {entry} or {error, warning}. */
 export function checkEntry({ item, reason, expires }) {
-  const r = parseText(JSON.stringify({ entries: [{ item: item.trim(), reason, ...(expires ? { expires } : {}), added: dayPlus(0) }] }), "json");
+  const r = parseText(JSON.stringify({ version: 1, entries: [{ item: item.trim(), reason, ...(expires ? { expires } : {}), added: dayPlus(0) }] }), "json");
   return { entry: r.errors.length ? null : r.entries[0], error: r.errors[0]?.message || (r.entries.length ? "" : MESSAGES.empty), warning: r.warnings[0]?.message || "" };
 }
 
