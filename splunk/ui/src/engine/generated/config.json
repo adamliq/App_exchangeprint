@@ -1,0 +1,235 @@
+{
+ "exchangeprint": "0.1.0",
+ "fields": [
+  {
+   "default": [],
+   "name": "own_domains",
+   "type": "list[str]"
+  },
+  {
+   "default": [],
+   "name": "partner_domains",
+   "type": "list[str]"
+  },
+  {
+   "default": [],
+   "name": "protected_domains",
+   "type": "list[str]"
+  },
+  {
+   "default": [],
+   "name": "vips",
+   "type": "list[str]"
+  },
+  {
+   "default": [],
+   "name": "known_senders",
+   "type": "list[str]"
+  },
+  {
+   "default": [],
+   "name": "threat_senders",
+   "type": "list[str]"
+  },
+  {
+   "default": "redacted",
+   "name": "subject_mode",
+   "type": "str"
+  },
+  {
+   "default": 7200,
+   "name": "idle_gap",
+   "type": "int"
+  },
+  {
+   "default": 86400,
+   "name": "max_session",
+   "type": "int"
+  },
+  {
+   "default": 10,
+   "name": "min_events_rcp",
+   "type": "int"
+  },
+  {
+   "default": 3,
+   "name": "min_history",
+   "type": "int"
+  },
+  {
+   "default": 2.0,
+   "name": "warmup_days",
+   "type": "float"
+  },
+  {
+   "default": 512,
+   "name": "profile_set_cap",
+   "type": "int"
+  },
+  {
+   "default": 30,
+   "name": "profile_ttl_days",
+   "type": "int"
+  },
+  {
+   "default": 600,
+   "name": "burst_window",
+   "type": "int"
+  },
+  {
+   "default": 30,
+   "name": "burst_messages",
+   "type": "int"
+  },
+  {
+   "default": 50,
+   "name": "fanout_external",
+   "type": "int"
+  },
+  {
+   "default": 20,
+   "name": "fanout_inbound",
+   "type": "int"
+  },
+  {
+   "default": 5,
+   "name": "volume_factor",
+   "type": "float"
+  },
+  {
+   "default": 50,
+   "name": "volume_min",
+   "type": "int"
+  },
+  {
+   "default": 6,
+   "name": "beacon_min",
+   "type": "int"
+  },
+  {
+   "default": 0.1,
+   "name": "beacon_cv",
+   "type": "float"
+  },
+  {
+   "default": 10,
+   "name": "failure_min",
+   "type": "int"
+  },
+  {
+   "default": 0.3,
+   "name": "failure_share",
+   "type": "float"
+  },
+  {
+   "default": 20,
+   "name": "harvest_recipients",
+   "type": "int"
+  },
+  {
+   "default": 0.5,
+   "name": "harvest_share",
+   "type": "float"
+  },
+  {
+   "default": 100,
+   "name": "bomb_messages",
+   "type": "int"
+  },
+  {
+   "default": 30,
+   "name": "bomb_domains",
+   "type": "int"
+  },
+  {
+   "default": 3600,
+   "name": "bomb_window",
+   "type": "int"
+  },
+  {
+   "default": 5,
+   "name": "forward_min",
+   "type": "int"
+  },
+  {
+   "default": 600,
+   "name": "forward_window",
+   "type": "int"
+  },
+  {
+   "default": 26214400,
+   "name": "large_send_bytes",
+   "type": "int"
+  },
+  {
+   "default": 6,
+   "name": "distributed_domains",
+   "type": "int"
+  },
+  {
+   "default": 86400,
+   "name": "distributed_window",
+   "type": "int"
+  },
+  {
+   "default": 86400,
+   "name": "after_block_window",
+   "type": "int"
+  },
+  {
+   "default": 259200,
+   "name": "reply_window",
+   "type": "int"
+  },
+  {
+   "default": 0.7,
+   "name": "outlier_threshold",
+   "type": "float"
+  },
+  {
+   "default": 0.97,
+   "name": "cluster_threshold",
+   "type": "float"
+  },
+  {
+   "default": 0.98,
+   "name": "cluster_max_nn",
+   "type": "float"
+  },
+  {
+   "default": 3,
+   "name": "cluster_min_entities",
+   "type": "int"
+  },
+  {
+   "default": 0.5,
+   "name": "stop_df",
+   "type": "float"
+  },
+  {
+   "default": 200,
+   "name": "stop_min_sessions",
+   "type": "int"
+  },
+  {
+   "default": 5000,
+   "name": "tune_max_queries",
+   "type": "int"
+  },
+  {
+   "default": 0.8,
+   "name": "pattern_flag_score",
+   "type": "float"
+  },
+  {
+   "default": 604800,
+   "name": "chain_window",
+   "type": "int"
+  },
+  {
+   "default": 90,
+   "name": "campaign_ttl_days",
+   "type": "int"
+  }
+ ]
+}

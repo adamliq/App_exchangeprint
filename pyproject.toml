@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "exchangeprint"
+version = "0.1.0"
+description = "Behaviour fingerprinting for Exchange Online message traces from Splunk (PLoB-style outlier/cluster hunting)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+exchangeprint = "exchangeprint.cli:main"
+
+[tool.setuptools]
+packages = ["exchangeprint"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

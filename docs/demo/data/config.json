@@ -1,0 +1,24 @@
+{
+ "known_senders": [
+  "phishsim.example"
+ ],
+ "own_domains": [
+  "contoso.com",
+  "contoso.onmicrosoft.com"
+ ],
+ "partner_domains": [
+  "fabrikam.com",
+  "adatum.example",
+  "northwind-traders.example",
+  "litware.example",
+  "proseware.example",
+  "wideworldprint.example"
+ ],
+ "threat_senders": [
+  "badactor.example"
+ ],
+ "vips": [
+  "margaret.holt",
+  "victor.lindqvist"
+ ]
+}

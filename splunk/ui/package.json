@@ -1,0 +1,33 @@
+{
+  "name": "exchangeprint-splunk-app",
+  "private": true,
+  "version": "0.1.1",
+  "type": "module",
+  "description": "Browser engine and UI of the exchangeprint Splunk app",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "node build.mjs",
+    "package": "node build.mjs && node package.mjs",
+    "check": "node tools/check_package.mjs",
+    "avscan": "node tools/av_scan.mjs",
+    "appinspect": "sh tools/appinspect.sh",
+    "gate": "npm run package && npm run check && npm run appinspect",
+    "demo": "node build.mjs --demo",
+    "release": "node tools/bump_version.mjs && npm run gate"
+  },
+  "dependencies": {
+    "echarts": "6.1.0",
+    "graphology": "0.26.0",
+    "graphology-layout-forceatlas2": "0.10.1",
+    "graphology-layout-noverlap": "0.4.2",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0"
+  }
+}

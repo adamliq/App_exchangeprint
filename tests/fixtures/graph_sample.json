@@ -1,0 +1,62 @@
+[
+  {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "senderAddress": "alice.johnson@contoso.com",
+    "recipientAddress": "bob.smith@fabrikam.com",
+    "messageId": "<BY5PR08MB62304A5BB7F9EE555B4CEA26DC1C2@BY5PR08MB6230.namprd08.prod.outlook.com>",
+    "receivedDateTime": "2025-12-20T14:22:18.421567Z",
+    "subject": "Q4 Project Status Update",
+    "size": 48291,
+    "fromIP": "52.96.45.123",
+    "toIP": "2607:f8b0:400e:c0d::1a",
+    "status": "delivered"
+  },
+  {
+    "id": "f9e8d7c6-b5a4-3210-9876-543210fedcba",
+    "senderAddress": "hr@contoso.com",
+    "recipientAddress": "former.employee@oldcompany.com",
+    "messageId": "<AAMkAGI2THQ9@contoso.com>",
+    "receivedDateTime": "2025-12-21T09:15:33.112048Z",
+    "subject": "Final Paystub and Benefits Information",
+    "size": 156742,
+    "fromIP": "40.92.18.55",
+    "toIP": "",
+    "status": "failed"
+  },
+  {
+    "id": "9c8b7a6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d",
+    "senderAddress": "security-alert@paypal-secure-login.com",
+    "recipientAddress": "finance@contoso.com",
+    "messageId": "<spam-campaign-88721@malicious-domain.ru>",
+    "receivedDateTime": "2025-12-22T03:47:09.887312Z",
+    "subject": "URGENT: Your account has been locked – verify now",
+    "size": 8743,
+    "fromIP": "185.220.101.45",
+    "toIP": "",
+    "status": "filteredAsSpam"
+  },
+  {
+    "id": "1a2b3c4d-5e6f-7890-abcd-ef0987654321",
+    "senderAddress": "invoice@trusted-supplier-online.com",
+    "recipientAddress": "accounts.payable@contoso.com",
+    "messageId": "<malware-attachment-99102@badactor.net>",
+    "receivedDateTime": "2025-12-23T16:08:44.556901Z",
+    "subject": "Invoice #INV-2025-88421 – Payment Required",
+    "size": 2456789,
+    "fromIP": "91.234.12.88",
+    "toIP": "",
+    "status": "quarantined"
+  },
+  {
+    "id": "7f6e5d4c-3b2a-1908-7654-3210fedcba98",
+    "senderAddress": "project.manager@contoso.com",
+    "recipientAddress": "team@contoso.com",
+    "messageId": "<internal-meeting-33421@contoso.com>",
+    "receivedDateTime": "2025-12-24T11:02:17.334221Z",
+    "subject": "Weekly Standup Notes – 24 Dec",
+    "size": 12845,
+    "fromIP": "10.10.5.42",
+    "toIP": "",
+    "status": "delivered"
+  }
+]

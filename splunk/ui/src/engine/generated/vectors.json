@@ -1,0 +1,5922 @@
+{
+ "address": [
+  [
+   "Jane.Doe@Contoso.com",
+   "jane.doe@contoso.com",
+   "contoso.com",
+   "jane.doe@contoso.com"
+  ],
+  [
+   " <news@fabrikam.com> ",
+   "news@fabrikam.com",
+   "fabrikam.com",
+   "news@fabrikam.com"
+  ],
+  [
+   "bounce-4711@mail.fabrikam.com",
+   "bounce-4711@mail.fabrikam.com",
+   "mail.fabrikam.com",
+   "bounce-#@mail.fabrikam.com"
+  ],
+  [
+   "SMTP:x@contoso.com",
+   "x@contoso.com",
+   "contoso.com",
+   "x@contoso.com"
+  ],
+  [
+   "jane+tag@contoso.com",
+   "jane+tag@contoso.com",
+   "contoso.com",
+   "jane+tag@contoso.com"
+  ],
+  [
+   "<>",
+   "",
+   "",
+   ""
+  ],
+  [
+   "",
+   "",
+   "",
+   ""
+  ],
+  [
+   "MicrosoftExchange329e71ec88ae4615bbc36ab6ce41109e",
+   "microsoftexchange329e71ec88ae4615bbc36ab6ce41109e",
+   "",
+   "microsoftexchang#"
+  ],
+  [
+   "user@xn--bcher-kva.example",
+   "user@xn--bcher-kva.example",
+   "xn--bcher-kva.example",
+   "user@xn--bcher-kva.example"
+  ],
+  [
+   "a@b@contoso.co.uk",
+   "a@b@contoso.co.uk",
+   "contoso.co.uk",
+   "a@b@contoso.co.uk"
+  ],
+  [
+   "bob_123456@gmail.com",
+   "bob_123456@gmail.com",
+   "gmail.com",
+   "bob_123456@gmail.com"
+  ],
+  [
+   "SRS0=ab12=CD=fabrikam.com=joe@contoso.com",
+   "srs0=ab12=cd=fabrikam.com=joe@contoso.com",
+   "contoso.com",
+   "srs0=ab12=cd=fabrikam.com=joe@contoso.com"
+  ],
+  [
+   "bounces+SRS=x1=Y2@contoso.onmicrosoft.com",
+   "bounces+srs=x1=y2@contoso.onmicrosoft.com",
+   "contoso.onmicrosoft.com",
+   "bounces+srs=x1=y2@contoso.onmicrosoft.com"
+  ],
+  [
+   "a+SRS=x1=Y2=contoso.com=jane4711@forward.example",
+   "a+srs=x1=y2=contoso.com=jane4711@forward.example",
+   "forward.example",
+   "a+srs=x1=y2=contoso.com=jan#@forward.example"
+  ],
+  [
+   "srs=contoso.com=jane4711@forward.example",
+   "srs=contoso.com=jane4711@forward.example",
+   "forward.example",
+   "srs=contoso.com=jan#@forward.example"
+  ],
+  [
+   "postmaster@fabrikam.com",
+   "postmaster@fabrikam.com",
+   "fabrikam.com",
+   "postmaster@fabrikam.com"
+  ],
+  [
+   "MAILER-DAEMON@example.net",
+   "mailer-daemon@example.net",
+   "example.net",
+   "mailer-daemon@example.net"
+  ],
+  [
+   "ja\u200bne\u3164@contoso.com",
+   "jane@contoso.com",
+   "contoso.com",
+   "jane@contoso.com"
+  ],
+  [
+   "u10234@contoso.com",
+   "u10234@contoso.com",
+   "contoso.com",
+   "u#@contoso.com"
+  ]
+ ],
+ "allowlist": [
+  {
+   "digest": "e652e0f9c4d87936175fc5f4600525d680048e01bcb0fdbccc35c20123b311b8",
+   "export": {
+    "csv": "item,kind,reason,expires\r\na@contoso.com,address,,\r\nfabrikam.com,domain,\"News, weekly\",2027-01-31\r\n203.0.113.7,ip,x,\r\n",
+    "json": "{\n \"digest\": \"e652e0f9c4d87936175fc5f4600525d680048e01bcb0fdbccc35c20123b311b8\",\n \"entries\": [\n  {\n   \"added\": null,\n   \"expires\": null,\n   \"item\": \"a@contoso.com\",\n   \"kind\": \"address\",\n   \"reason\": \"\"\n  },\n  {\n   \"added\": null,\n   \"expires\": \"2027-01-31\",\n   \"item\": \"fabrikam.com\",\n   \"kind\": \"domain\",\n   \"reason\": \"News, weekly\"\n  },\n  {\n   \"added\": null,\n   \"expires\": null,\n   \"item\": \"203.0.113.7\",\n   \"kind\": \"ip\",\n   \"reason\": \"x\"\n  }\n ],\n \"generator\": \"exchangeprint 0.1.0\",\n \"version\": 1\n}\n",
+    "txt": "# exchangeprint allow-list v1, 3 entries, sha256 e652e0f9c4d87936175fc5f4600525d680048e01bcb0fdbccc35c20123b311b8\na@contoso.com\nfabrikam.com  expires=2027-01-31  # News, weekly\n203.0.113.7  # x\n"
+   },
+   "format": "csv",
+   "result": {
+    "entries": [
+     {
+      "added": null,
+      "expires": null,
+      "item": "a@contoso.com",
+      "kind": "address",
+      "reason": ""
+     },
+     {
+      "added": null,
+      "expires": "2027-01-31",
+      "item": "fabrikam.com",
+      "kind": "domain",
+      "reason": "News, weekly"
+     },
+     {
+      "added": null,
+      "expires": null,
+      "item": "203.0.113.7/32",
+      "kind": "ip",
+      "reason": "x"
+     }
+    ],
+    "errors": [],
+    "errors_more": 0,
+    "format": "csv",
+    "lines": 4,
+    "warnings": [
+     {
+      "code": "no_reason",
+      "item": "A@Contoso.com",
+      "line": 4,
+      "message": "no reason given"
+     }
+    ],
+    "warnings_more": 0
+   },
+   "text": "item,reason,expires\r\nfabrikam.com,\"News, weekly\",2027-01-31\r\n203.0.113.7,x,\r\nA@Contoso.com,,\r\n"
+  },
+  {
+   "digest": null,
+   "export": {
+    "csv": "item,kind,reason,expires\r\n",
+    "json": "{\n \"digest\": null,\n \"entries\": [],\n \"generator\": \"exchangeprint 0.1.0\",\n \"version\": 1\n}\n",
+    "txt": "# exchangeprint allow-list v1, 0 entries\n"
+   },
+   "format": "csv",
+   "result": {
+    "entries": [],
+    "errors": [
+     {
+      "code": "header",
+      "item": "",
+      "line": 0,
+      "message": "no item, address, sender, domain, ip or cidr column in the CSV header (the file must be comma-separated, not semicolons)"
+     }
+    ],
+    "errors_more": 0,
+    "format": "csv",
+    "lines": 2,
+    "warnings": [],
+    "warnings_more": 0
+   },
+   "text": "sender;reason\nfabrikam.com;x\n"
+  },
+  {
+   "digest": null,
+   "export": {
+    "csv": "item,kind,reason,expires\r\n",
+    "json": "{\n \"digest\": null,\n \"entries\": [],\n \"generator\": \"exchangeprint 0.1.0\",\n \"version\": 1\n}\n",
+    "txt": "# exchangeprint allow-list v1, 0 entries\n"
+   },
+   "format": "csv",
+   "result": {
+    "entries": [],
+    "errors": [
+     {
+      "code": "columns",
+      "item": "fabrikam.com,a,b",
+      "line": 2,
+      "message": "more cells than the header"
+     },
+     {
+      "code": "host_bits",
+      "item": "203.0.113.9/24",
+      "line": 3,
+      "message": "host bits are set: did you mean 203.0.113.0/24?"
+     }
+    ],
+    "errors_more": 0,
+    "format": "csv",
+    "lines": 3,
+    "warnings": [],
+    "warnings_more": 0
+   },
+   "text": "item,reason\nfabrikam.com,a,b\n203.0.113.9/24,host bits\n"
+  },
+  {
+   "digest": "294694e7b173857ee504b115e8a2421a95835b781c9a517068c6a911ef872664",
+   "export": {
+    "csv": "item,kind,reason,expires\r\nfabrikam.com,domain,newsletter,2027-01-31\r\n198.51.100.0/24,ip,,\r\n",
+    "json": "{\n \"digest\": \"294694e7b173857ee504b115e8a2421a95835b781c9a517068c6a911ef872664\",\n \"entries\": [\n  {\n   \"added\": null,\n   \"expires\": \"2027-01-31\",\n   \"item\": \"fabrikam.com\",\n   \"kind\": \"domain\",\n   \"reason\": \"newsletter\"\n  },\n  {\n   \"added\": null,\n   \"expires\": null,\n   \"item\": \"198.51.100.0/24\",\n   \"kind\": \"ip\",\n   \"reason\": \"\"\n  }\n ],\n \"generator\": \"exchangeprint 0.1.0\",\n \"version\": 1\n}\n",
+    "txt": "# exchangeprint allow-list v1, 2 entries, sha256 294694e7b173857ee504b115e8a2421a95835b781c9a517068c6a911ef872664\nfabrikam.com  expires=2027-01-31  # newsletter\n198.51.100.0/24\n"
+   },
+   "format": "txt",
+   "result": {
+    "entries": [
+     {
+      "added": null,
+      "expires": "2027-01-31",
+      "item": "fabrikam.com",
+      "kind": "domain",
+      "reason": "newsletter"
+     },
+     {
+      "added": null,
+      "expires": null,
+      "item": "198.51.100.0/24",
+      "kind": "ip",
+      "reason": ""
+     }
+    ],
+    "errors": [
+     {
+      "code": "token",
+      "item": "an",
+      "line": 4,
+      "message": "unexpected text: a line is ITEM [expires=DATE] [# reason]"
+     }
+    ],
+    "errors_more": 0,
+    "format": "txt",
+    "lines": 4,
+    "warnings": [
+     {
+      "code": "no_reason",
+      "item": "198.51.100.0/24",
+      "line": 3,
+      "message": "no reason given"
+     }
+    ],
+    "warnings_more": 0
+   },
+   "text": "# list\nfabrikam.com  expires=2027-01-31  # newsletter\n198.51.100.0/24\nnot an item\n"
+  },
+  {
+   "digest": "12abd9c65753ac8d2c41cda262abf881d9559034c57d20525593d879ec9b4c0d",
+   "export": {
+    "csv": "item,kind,reason,expires\r\ngmail.com,domain,,\r\n",
+    "json": "{\n \"digest\": \"12abd9c65753ac8d2c41cda262abf881d9559034c57d20525593d879ec9b4c0d\",\n \"entries\": [\n  {\n   \"added\": null,\n   \"expires\": null,\n   \"item\": \"gmail.com\",\n   \"kind\": \"domain\",\n   \"reason\": \"\"\n  }\n ],\n \"generator\": \"exchangeprint 0.1.0\",\n \"version\": 1\n}\n",
+    "txt": "# exchangeprint allow-list v1, 1 entries, sha256 12abd9c65753ac8d2c41cda262abf881d9559034c57d20525593d879ec9b4c0d\ngmail.com\n"
+   },
+   "format": "txt",
+   "result": {
+    "entries": [
+     {
+      "added": null,
+      "expires": null,
+      "item": "gmail.com",
+      "kind": "domain",
+      "reason": ""
+     }
+    ],
+    "errors": [
+     {
+      "code": "too_broad",
+      "item": "co.uk",
+      "line": 1,
+      "message": "too broad: at least /16 (IPv4) or /48 (IPv6), or a domain below its public suffix"
+     },
+     {
+      "code": "domain",
+      "item": "*.fabrikam.com",
+      "line": 3,
+      "message": "not a domain name (at least two labels of ASCII letters, digits and hyphens)"
+     },
+     {
+      "code": "too_broad",
+      "item": "0.0.0.0/0",
+      "line": 4,
+      "message": "too broad: at least /16 (IPv4) or /48 (IPv6), or a domain below its public suffix"
+     }
+    ],
+    "errors_more": 0,
+    "format": "txt",
+    "lines": 4,
+    "warnings": [
+     {
+      "code": "no_reason",
+      "item": "gmail.com",
+      "line": 2,
+      "message": "no reason given"
+     },
+     {
+      "code": "broad",
+      "item": "gmail.com",
+      "line": 2,
+      "message": "a wide entry: a range wider than /24 (IPv4) or /64 (IPv6), or a free-mail domain"
+     }
+    ],
+    "warnings_more": 0
+   },
+   "text": "co.uk\ngmail.com\n*.fabrikam.com\n0.0.0.0/0\n"
+  },
+  {
+   "digest": "7bd71bd208f2cea6da5237b87dde6f739a3d77f76df35480630fd30770659e87",
+   "export": {
+    "csv": "item,kind,reason,expires\r\nfabrikam.com,domain,x,\r\n2001:db8::/48,ip,,\r\n",
+    "json": "{\n \"digest\": \"7bd71bd208f2cea6da5237b87dde6f739a3d77f76df35480630fd30770659e87\",\n \"entries\": [\n  {\n   \"added\": null,\n   \"expires\": null,\n   \"item\": \"fabrikam.com\",\n   \"kind\": \"domain\",\n   \"reason\": \"x\"\n  },\n  {\n   \"added\": null,\n   \"expires\": null,\n   \"item\": \"2001:db8::/48\",\n   \"kind\": \"ip\",\n   \"reason\": \"\"\n  }\n ],\n \"generator\": \"exchangeprint 0.1.0\",\n \"version\": 1\n}\n",
+    "txt": "# exchangeprint allow-list v1, 2 entries, sha256 7bd71bd208f2cea6da5237b87dde6f739a3d77f76df35480630fd30770659e87\nfabrikam.com  # x\n2001:db8::/48\n"
+   },
+   "format": "json",
+   "result": {
+    "entries": [
+     {
+      "added": null,
+      "expires": null,
+      "item": "fabrikam.com",
+      "kind": "domain",
+      "reason": "x"
+     },
+     {
+      "added": null,
+      "expires": null,
+      "item": "2001:db8::/48",
+      "kind": "ip",
+      "reason": ""
+     }
+    ],
+    "errors": [],
+    "errors_more": 0,
+    "format": "json",
+    "lines": 2,
+    "warnings": [
+     {
+      "code": "no_reason",
+      "item": "2001:db8::/48",
+      "line": 2,
+      "message": "no reason given",
+      "where": "entries[1]"
+     },
+     {
+      "code": "broad",
+      "item": "2001:db8::/48",
+      "line": 2,
+      "message": "a wide entry: a range wider than /24 (IPv4) or /64 (IPv6), or a free-mail domain",
+      "where": "entries[1]"
+     }
+    ],
+    "warnings_more": 0
+   },
+   "text": "{\"version\":1,\"entries\":[{\"item\":\"fabrikam.com\",\"reason\":\"x\"},{\"sender\":\"2001:db8::/48\"}]}"
+  },
+  {
+   "digest": null,
+   "export": {
+    "csv": "item,kind,reason,expires\r\n",
+    "json": "{\n \"digest\": null,\n \"entries\": [],\n \"generator\": \"exchangeprint 0.1.0\",\n \"version\": 1\n}\n",
+    "txt": "# exchangeprint allow-list v1, 0 entries\n"
+   },
+   "format": "json",
+   "result": {
+    "entries": [],
+    "errors": [
+     {
+      "code": "version",
+      "item": "",
+      "line": 0,
+      "message": "version must be 1"
+     }
+    ],
+    "errors_more": 0,
+    "format": "json",
+    "lines": 0,
+    "warnings": [],
+    "warnings_more": 0
+   },
+   "text": "{\"entries\":[]}"
+  },
+  {
+   "digest": null,
+   "export": {
+    "csv": "item,kind,reason,expires\r\n",
+    "json": "{\n \"digest\": null,\n \"entries\": [],\n \"generator\": \"exchangeprint 0.1.0\",\n \"version\": 1\n}\n",
+    "txt": "# exchangeprint allow-list v1, 0 entries\n"
+   },
+   "format": "json",
+   "result": {
+    "entries": [],
+    "errors": [
+     {
+      "code": "json",
+      "item": "",
+      "line": 0,
+      "message": "the top level must be an object {\"version\": 1, \"entries\": [...]}"
+     }
+    ],
+    "errors_more": 0,
+    "format": "json",
+    "lines": 0,
+    "warnings": [],
+    "warnings_more": 0
+   },
+   "text": "[1]"
+  },
+  {
+   "digest": null,
+   "export": {
+    "csv": "item,kind,reason,expires\r\n",
+    "json": "{\n \"digest\": null,\n \"entries\": [],\n \"generator\": \"exchangeprint 0.1.0\",\n \"version\": 1\n}\n",
+    "txt": "# exchangeprint allow-list v1, 0 entries\n"
+   },
+   "format": "json",
+   "result": {
+    "entries": [],
+    "errors": [
+     {
+      "code": "field_type",
+      "item": "",
+      "line": 1,
+      "message": "a field must be a string or null",
+      "where": "entries[0]"
+     }
+    ],
+    "errors_more": 0,
+    "format": "json",
+    "lines": 1,
+    "warnings": [],
+    "warnings_more": 0
+   },
+   "text": "{\"version\":1,\"entries\":[{\"item\":5}]}"
+  }
+ ],
+ "archetypes": {
+  "archetypes": [
+   {
+    "days": [
+     [
+      "2026-12-04",
+      2
+     ],
+     [
+      "2026-12-05",
+      1
+     ],
+     [
+      "2026-12-06",
+      1
+     ],
+     [
+      "2026-12-07",
+      2
+     ],
+     [
+      "2026-12-08",
+      1
+     ],
+     [
+      "2026-12-09",
+      1
+     ],
+     [
+      "2026-12-14",
+      17
+     ]
+    ],
+    "expected": 15.0,
+    "id": "A01",
+    "label": [
+     "tpl:kind 0",
+     "kind:snd",
+     "dir:0"
+    ],
+    "live_keys": 4,
+    "live_sessions": 17,
+    "sample_entities": [
+     "snd:a0@fabrikam.com",
+     "snd:a3@fabrikam.com",
+     "snd:a1@fabrikam.com",
+     "snd:a4@fabrikam.com",
+     "snd:a2@fabrikam.com"
+    ],
+    "share_base": 0.25,
+    "share_live": 0.283333,
+    "size": 8,
+    "status": "stable",
+    "z": 0.5
+   },
+   {
+    "days": [
+     [
+      "2026-12-04",
+      1
+     ],
+     [
+      "2026-12-05",
+      2
+     ],
+     [
+      "2026-12-06",
+      1
+     ],
+     [
+      "2026-12-07",
+      1
+     ],
+     [
+      "2026-12-08",
+      2
+     ],
+     [
+      "2026-12-09",
+      1
+     ],
+     [
+      "2026-12-14",
+      17
+     ]
+    ],
+    "expected": 15.0,
+    "id": "A02",
+    "label": [
+     "tpl:kind 1",
+     "kind:snd",
+     "dir:1"
+    ],
+    "live_keys": 4,
+    "live_sessions": 17,
+    "sample_entities": [
+     "snd:a1@fabrikam.com",
+     "snd:a4@fabrikam.com",
+     "snd:a2@fabrikam.com",
+     "snd:a0@fabrikam.com",
+     "snd:a3@fabrikam.com"
+    ],
+    "share_base": 0.25,
+    "share_live": 0.283333,
+    "size": 8,
+    "status": "stable",
+    "z": 0.5
+   },
+   {
+    "days": [
+     [
+      "2026-12-04",
+      1
+     ],
+     [
+      "2026-12-05",
+      1
+     ],
+     [
+      "2026-12-06",
+      2
+     ],
+     [
+      "2026-12-07",
+      1
+     ],
+     [
+      "2026-12-08",
+      1
+     ],
+     [
+      "2026-12-09",
+      2
+     ],
+     [
+      "2026-12-14",
+      17
+     ]
+    ],
+    "expected": 15.0,
+    "id": "A03",
+    "label": [
+     "tpl:kind 2",
+     "kind:snd",
+     "dir:0"
+    ],
+    "live_keys": 4,
+    "live_sessions": 17,
+    "sample_entities": [
+     "snd:a2@fabrikam.com",
+     "snd:a0@fabrikam.com",
+     "snd:a3@fabrikam.com",
+     "snd:a1@fabrikam.com",
+     "snd:a4@fabrikam.com"
+    ],
+    "share_base": 0.25,
+    "share_live": 0.283333,
+    "size": 8,
+    "status": "stable",
+    "z": 0.5
+   }
+  ],
+  "drift": [],
+  "emerging": [
+   {
+    "cluster_keys": 5,
+    "entities": [
+     "snd:n0@fabrikam.com",
+     "snd:n10@fabrikam.com",
+     "snd:n2@fabrikam.com",
+     "snd:n4@fabrikam.com",
+     "snd:n6@fabrikam.com",
+     "snd:n8@fabrikam.com"
+    ],
+    "id": "E1",
+    "label": [
+     "tpl:lure 0",
+     "sig:blocked_mail"
+    ],
+    "max_severity": 3,
+    "n_entities": 6,
+    "session_ids": [
+     "n0",
+     "n2",
+     "n4",
+     "n6",
+     "n8",
+     "n10"
+    ],
+    "sessions": 6,
+    "top_pattern": null
+   },
+   {
+    "cluster_keys": 5,
+    "entities": [
+     "snd:n11@fabrikam.com",
+     "snd:n1@fabrikam.com",
+     "snd:n3@fabrikam.com",
+     "snd:n5@fabrikam.com",
+     "snd:n7@fabrikam.com",
+     "snd:n9@fabrikam.com"
+    ],
+    "id": "E2",
+    "label": [
+     "tpl:lure 1",
+     "sig:blocked_mail"
+    ],
+    "max_severity": 3,
+    "n_entities": 6,
+    "session_ids": [
+     "n1",
+     "n3",
+     "n5",
+     "n7",
+     "n9",
+     "n11"
+    ],
+    "sessions": 6,
+    "top_pattern": "newsletter"
+   }
+  ],
+  "emerging_items": [
+   {
+    "entity": "snd:n0@fabrikam.com",
+    "key": "n0",
+    "pattern": null,
+    "severity": 1,
+    "sid": "n0",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 0": 5.0
+    }
+   },
+   {
+    "entity": "snd:n1@fabrikam.com",
+    "key": "n1",
+    "pattern": "newsletter",
+    "severity": 2,
+    "sid": "n1",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 1": 5.0
+    }
+   },
+   {
+    "entity": "snd:n2@fabrikam.com",
+    "key": "n2",
+    "pattern": null,
+    "severity": 3,
+    "sid": "n2",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 0": 5.0
+    }
+   },
+   {
+    "entity": "snd:n3@fabrikam.com",
+    "key": "n3",
+    "pattern": "newsletter",
+    "severity": 1,
+    "sid": "n3",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 1": 5.0
+    }
+   },
+   {
+    "entity": "snd:n4@fabrikam.com",
+    "key": "n4",
+    "pattern": null,
+    "severity": 2,
+    "sid": "n4",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 0": 5.0
+    }
+   },
+   {
+    "entity": "snd:n5@fabrikam.com",
+    "key": "n0",
+    "pattern": "newsletter",
+    "severity": 3,
+    "sid": "n5",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 1": 5.0
+    }
+   },
+   {
+    "entity": "snd:n6@fabrikam.com",
+    "key": "n1",
+    "pattern": null,
+    "severity": 1,
+    "sid": "n6",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 0": 5.0
+    }
+   },
+   {
+    "entity": "snd:n7@fabrikam.com",
+    "key": "n2",
+    "pattern": "newsletter",
+    "severity": 2,
+    "sid": "n7",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 1": 5.0
+    }
+   },
+   {
+    "entity": "snd:n8@fabrikam.com",
+    "key": "n3",
+    "pattern": null,
+    "severity": 3,
+    "sid": "n8",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 0": 5.0
+    }
+   },
+   {
+    "entity": "snd:n9@fabrikam.com",
+    "key": "n4",
+    "pattern": "newsletter",
+    "severity": 1,
+    "sid": "n9",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 1": 5.0
+    }
+   },
+   {
+    "entity": "snd:n10@fabrikam.com",
+    "key": "n0",
+    "pattern": null,
+    "severity": 2,
+    "sid": "n10",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 0": 5.0
+    }
+   },
+   {
+    "entity": "snd:n11@fabrikam.com",
+    "key": "n1",
+    "pattern": "newsletter",
+    "severity": 3,
+    "sid": "n11",
+    "tokens": {
+     "sig:blocked_mail": 4.0,
+     "tpl:lure 1": 5.0
+    }
+   }
+  ],
+  "live": [
+   [
+    -1,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    -1,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    -1,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    -1,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    -1,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    -1,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    -1,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    -1,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k3"
+   ],
+   [
+    -1,
+    "2026-12-14",
+    "k0"
+   ],
+   [
+    0,
+    "2026-12-14",
+    "k1"
+   ],
+   [
+    1,
+    "2026-12-14",
+    "k2"
+   ],
+   [
+    2,
+    "2026-12-14",
+    "k3"
+   ]
+  ],
+  "names": {
+   "0": "A01",
+   "1": "A02",
+   "2": "A03"
+  },
+  "state": {
+   "days": {
+    "2026-12-04": 4,
+    "2026-12-05": 4,
+    "2026-12-06": 4,
+    "2026-12-07": 4,
+    "2026-12-08": 4,
+    "2026-12-09": 4
+   },
+   "leaders": [
+    {
+     "cols": [
+      486,
+      1475,
+      1731,
+      2017
+     ],
+     "days": {
+      "2026-12-04": 2,
+      "2026-12-05": 1,
+      "2026-12-06": 1,
+      "2026-12-07": 2,
+      "2026-12-08": 1,
+      "2026-12-09": 1
+     },
+     "entities": [
+      "snd:a0@fabrikam.com",
+      "snd:a3@fabrikam.com",
+      "snd:a1@fabrikam.com",
+      "snd:a4@fabrikam.com",
+      "snd:a2@fabrikam.com"
+     ],
+     "label": [
+      "tpl:kind 0",
+      "kind:snd",
+      "dir:0"
+     ],
+     "n": 8,
+     "sid": "s0",
+     "vals": [
+      -0.213597372,
+      0.305139095,
+      -0.915417314,
+      0.152569547
+     ]
+    },
+    {
+     "cols": [
+      791,
+      1451,
+      1475,
+      2025
+     ],
+     "days": {
+      "2026-12-04": 1,
+      "2026-12-05": 2,
+      "2026-12-06": 1,
+      "2026-12-07": 1,
+      "2026-12-08": 2,
+      "2026-12-09": 1
+     },
+     "entities": [
+      "snd:a1@fabrikam.com",
+      "snd:a4@fabrikam.com",
+      "snd:a2@fabrikam.com",
+      "snd:a0@fabrikam.com",
+      "snd:a3@fabrikam.com"
+     ],
+     "label": [
+      "tpl:kind 1",
+      "kind:snd",
+      "dir:1"
+     ],
+     "n": 8,
+     "sid": "s1",
+     "vals": [
+      0.219410241,
+      -0.914209366,
+      0.304736465,
+      -0.152368233
+     ]
+    },
+    {
+     "cols": [
+      798,
+      877,
+      1475,
+      2017
+     ],
+     "days": {
+      "2026-12-04": 1,
+      "2026-12-05": 1,
+      "2026-12-06": 2,
+      "2026-12-07": 1,
+      "2026-12-08": 1,
+      "2026-12-09": 2
+     },
+     "entities": [
+      "snd:a2@fabrikam.com",
+      "snd:a0@fabrikam.com",
+      "snd:a3@fabrikam.com",
+      "snd:a1@fabrikam.com",
+      "snd:a4@fabrikam.com"
+     ],
+     "label": [
+      "tpl:kind 2",
+      "kind:snd",
+      "dir:0"
+     ],
+     "n": 8,
+     "sid": "s2",
+     "vals": [
+      0.912972391,
+      -0.225199848,
+      0.30432412,
+      0.15216206
+     ]
+    }
+   ]
+  },
+  "tokens": [
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 0": 3.0,
+    "x:0": 0.7
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 1": 3.0,
+    "x:1": 0.72
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 2": 3.0,
+    "x:2": 0.74
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 0": 3.0,
+    "x:3": 0.76
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 1": 3.0,
+    "x:4": 0.7799999999999999
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 2": 3.0,
+    "x:5": 0.7999999999999999
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 0": 3.0,
+    "x:6": 0.82
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 1": 3.0,
+    "x:7": 0.84
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 2": 3.0,
+    "x:8": 0.86
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 0": 3.0,
+    "x:9": 0.8799999999999999
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 1": 3.0,
+    "x:10": 0.8999999999999999
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 2": 3.0,
+    "x:11": 0.9199999999999999
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 0": 3.0,
+    "x:12": 0.94
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 1": 3.0,
+    "x:13": 0.96
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 2": 3.0,
+    "x:14": 0.98
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 0": 3.0,
+    "x:15": 1.0
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 1": 3.0,
+    "x:16": 1.02
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 2": 3.0,
+    "x:17": 1.04
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 0": 3.0,
+    "x:18": 1.06
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 1": 3.0,
+    "x:19": 1.08
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 2": 3.0,
+    "x:20": 1.1
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 0": 3.0,
+    "x:21": 1.1199999999999999
+   },
+   {
+    "dir:0": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 1": 3.0,
+    "x:22": 1.14
+   },
+   {
+    "dir:1": 0.5,
+    "kind:snd": 1.0,
+    "tpl:kind 2": 3.0,
+    "x:23": 1.16
+   }
+  ],
+  "vanished": []
+ },
+ "canonical": [
+  [
+   5e-07,
+   "5e-07"
+  ],
+  [
+   1.5e-06,
+   "1.5e-06"
+  ],
+  [
+   2.5e-06,
+   "2.5e-06"
+  ],
+  [
+   0.1234565,
+   "0.1234565"
+  ],
+  [
+   0.1234575,
+   "0.1234575"
+  ],
+  [
+   0.6666666666,
+   "0.6666666666"
+  ],
+  [
+   0.3333333333333333,
+   "0.3333333333333333"
+  ],
+  [
+   2.5,
+   "2.5"
+  ],
+  [
+   1e+21,
+   "1e+21"
+  ],
+  [
+   1e-07,
+   "1e-07"
+  ],
+  [
+   123456.7890125,
+   "123456.7890125"
+  ],
+  [
+   -5e-07,
+   "-5e-07"
+  ],
+  [
+   0.30000000000000004,
+   "0.30000000000000004"
+  ],
+  [
+   1e+16,
+   "1e+16"
+  ],
+  [
+   5e-324,
+   "5e-324"
+  ]
+ ],
+ "cut_array": {
+  "stats": {
+   "bad_json": 0,
+   "bad_record": 0,
+   "bad_time": 0,
+   "duplicates": 0,
+   "no_recipient": 0,
+   "no_time": 0,
+   "records": 1,
+   "rows": 1,
+   "status_upgraded": 0,
+   "truncated": 1,
+   "unknown_status": 0
+  },
+  "text": "[{\"MessageTraceId\": \"t1\", \"Received\": \"2026-12-14T08:15:30\", \"SenderAddress\": \"a@fabrikam.com\", \"RecipientAddress\": \"b@contoso.com\", \"Status\": \"Delivered\"}, {\"MessageTr"
+ },
+ "domain": [
+  [
+   "contoso.com",
+   "contoso.com",
+   [],
+   "",
+   []
+  ],
+  [
+   "mail.contoso.com",
+   "contoso.com",
+   [],
+   "",
+   []
+  ],
+  [
+   "shop.example.co.uk",
+   "example.co.uk",
+   [],
+   "",
+   []
+  ],
+  [
+   "co.uk",
+   "co.uk",
+   [],
+   "",
+   []
+  ],
+  [
+   "gmail.com",
+   "gmail.com",
+   [],
+   "",
+   []
+  ],
+  [
+   "cont0so.com",
+   "cont0so.com",
+   [
+    "contoso.com",
+    "confusable"
+   ],
+   "",
+   []
+  ],
+  [
+   "contoso-support.com",
+   "contoso-support.com",
+   [
+    "contoso.com",
+    "embedded"
+   ],
+   "",
+   []
+  ],
+  [
+   "contosso.com",
+   "contosso.com",
+   [
+    "contoso.com",
+    "near"
+   ],
+   "",
+   []
+  ],
+  [
+   "xn--cntoso-dfg.com",
+   "xn--cntoso-dfg.com",
+   [],
+   "",
+   []
+  ],
+  [
+   "fabrikam.net",
+   "fabrikam.net",
+   [],
+   "",
+   []
+  ],
+  [
+   "paypal-secure.example",
+   "paypal-secure.example",
+   [],
+   "paypal",
+   []
+  ],
+  [
+   "rnicrosoft.com",
+   "rnicrosoft.com",
+   [],
+   "microsoft",
+   []
+  ],
+  [
+   "northwindtraders.com",
+   "northwindtraders.com",
+   [],
+   "",
+   []
+  ],
+  [
+   "",
+   "",
+   [],
+   "",
+   []
+  ],
+  [
+   "contoso.uk.com",
+   "contoso.uk.com",
+   [
+    "contoso.com",
+    "same-name"
+   ],
+   "",
+   []
+  ],
+  [
+   "contoso.netlify.app",
+   "contoso.netlify.app",
+   [
+    "contoso.com",
+    "same-name"
+   ],
+   "",
+   []
+  ],
+  [
+   "contoso.login.example",
+   "login.example",
+   [
+    "contoso.com",
+    "embedded"
+   ],
+   "",
+   []
+  ],
+  [
+   "login.contoso.co",
+   "contoso.co",
+   [
+    "contoso.com",
+    "same-name"
+   ],
+   "",
+   []
+  ],
+  [
+   "contoso.com.sign-in.example",
+   "sign-in.example",
+   [
+    "contoso.com",
+    "embedded"
+   ],
+   "",
+   []
+  ],
+  [
+   "a.b.contoso.net",
+   "contoso.net",
+   [
+    "contoso.com",
+    "same-name"
+   ],
+   "",
+   []
+  ],
+  [
+   "c\u043entoso.com",
+   "c\u043entoso.com",
+   [
+    "contoso.com",
+    "confusable"
+   ],
+   "",
+   []
+  ],
+  [
+   "tailspintoys.net",
+   "tailspintoys.net",
+   [],
+   "",
+   [
+    "tailspintoys.com",
+    "same-name"
+   ]
+  ],
+  [
+   "tailsp1ntoys.com",
+   "tailsp1ntoys.com",
+   [],
+   "",
+   [
+    "tailspintoys.com",
+    "confusable"
+   ]
+  ],
+  [
+   "tailspintoy.com",
+   "tailspintoy.com",
+   [],
+   "",
+   [
+    "tailspintoys.com",
+    "near"
+   ]
+  ],
+  [
+   "tailspintoys.com",
+   "tailspintoys.com",
+   [],
+   "",
+   []
+  ],
+  [
+   "wingtip-toys.example",
+   "wingtip-toys.example",
+   [],
+   "",
+   [
+    "wingtiptoys.com",
+    "near"
+   ]
+  ]
+ ],
+ "embed": [
+  {
+   "cols": [
+    513,
+    1475,
+    1861
+   ],
+   "dots": [
+    1.0000001192092896,
+    0.2644357979297638,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tokens": {
+    "dir:inbound": 1.0,
+    "kind:snd": 2.0,
+    "sig:new_sender": 2.0
+   },
+   "vals": [
+    0.3333333432674408,
+    0.6666666865348816,
+    0.6666666865348816
+   ]
+  },
+  {
+   "cols": [
+    40,
+    452,
+    1475,
+    1843
+   ],
+   "dots": [
+    0.2644357979297638,
+    1.0000001192092896,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tokens": {
+    "kind:snd": 2.0,
+    "pillar:structure": 2.0,
+    "sig:blocked_mail": 4.0,
+    "status:spam": 1.193147
+   },
+   "vals": [
+    0.2366330623626709,
+    -0.793307363986969,
+    0.3966536819934845,
+    -0.3966536819934845
+   ]
+  },
+  {
+   "cols": [
+    400,
+    1078
+   ],
+   "dots": [
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   "tokens": {
+    "kind:rcp": 2.0,
+    "lure:payment": 1.0,
+    "tpl:invoice # due": 1.693147
+   },
+   "vals": [
+    -0.5085423588752747,
+    0.8610369563102722
+   ]
+  },
+  {
+   "cols": [
+    2,
+    86,
+    112,
+    131,
+    184,
+    234,
+    239,
+    274,
+    298,
+    307,
+    311,
+    360,
+    405,
+    419,
+    439,
+    479,
+    532,
+    622,
+    650,
+    658,
+    668,
+    748,
+    816,
+    866,
+    902,
+    1037,
+    1039,
+    1204,
+    1216,
+    1252,
+    1363,
+    1406,
+    1478,
+    1504,
+    1558,
+    1679,
+    1728,
+    1752,
+    1857,
+    2017
+   ],
+   "dots": [
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "tokens": {
+    "tpl:word 0": 1.0,
+    "tpl:word 1": 1.1428571428571428,
+    "tpl:word 10": 2.428571428571429,
+    "tpl:word 11": 2.571428571428571,
+    "tpl:word 12": 2.7142857142857144,
+    "tpl:word 13": 2.857142857142857,
+    "tpl:word 14": 3.0,
+    "tpl:word 15": 3.142857142857143,
+    "tpl:word 16": 3.2857142857142856,
+    "tpl:word 17": 3.4285714285714284,
+    "tpl:word 18": 3.5714285714285716,
+    "tpl:word 19": 3.7142857142857144,
+    "tpl:word 2": 1.2857142857142856,
+    "tpl:word 20": 3.857142857142857,
+    "tpl:word 21": 4.0,
+    "tpl:word 22": 4.142857142857142,
+    "tpl:word 23": 4.285714285714286,
+    "tpl:word 24": 4.428571428571429,
+    "tpl:word 25": 4.571428571428571,
+    "tpl:word 26": 4.714285714285714,
+    "tpl:word 27": 4.857142857142858,
+    "tpl:word 28": 5.0,
+    "tpl:word 29": 5.142857142857143,
+    "tpl:word 3": 1.4285714285714286,
+    "tpl:word 30": 5.285714285714286,
+    "tpl:word 31": 5.428571428571429,
+    "tpl:word 32": 5.571428571428571,
+    "tpl:word 33": 5.714285714285714,
+    "tpl:word 34": 5.857142857142857,
+    "tpl:word 35": 6.0,
+    "tpl:word 36": 6.142857142857143,
+    "tpl:word 37": 6.285714285714286,
+    "tpl:word 38": 6.428571428571429,
+    "tpl:word 39": 6.571428571428571,
+    "tpl:word 4": 1.5714285714285714,
+    "tpl:word 5": 1.7142857142857144,
+    "tpl:word 6": 1.8571428571428572,
+    "tpl:word 7": 2.0,
+    "tpl:word 8": 2.142857142857143,
+    "tpl:word 9": 2.2857142857142856
+   },
+   "vals": [
+    -0.038290832191705704,
+    0.19145417213439941,
+    0.12581273913383484,
+    -0.1476932168006897,
+    -0.23521511256694794,
+    -0.04376095160841942,
+    0.08205178380012512,
+    0.14222308993339539,
+    -0.22974500060081482,
+    -0.08752190321683884,
+    0.05470119044184685,
+    -0.12034261971712112,
+    -0.2242748737335205,
+    -0.07658166438341141,
+    -0.15316332876682281,
+    0.16410356760025024,
+    -0.13128285109996796,
+    0.06017130985856056,
+    0.17504380643367767,
+    0.24068523943424225,
+    0.1859840452671051,
+    0.13675297796726227,
+    -0.11487250030040741,
+    -0.09846214205026627,
+    0.07111154496669769,
+    0.1094023808836937,
+    0.04923107102513313,
+    -0.2516254782676697,
+    -0.19692428410053253,
+    -0.21333464980125427,
+    -0.09299202263355255,
+    -0.2188047617673874,
+    0.16957369446754456,
+    0.15863345563411713,
+    0.06564142554998398,
+    0.20786452293395996,
+    0.24615535140037537,
+    -0.10393226146697998,
+    -0.18051393330097198,
+    0.20239441096782684
+   ]
+  },
+  {
+   "cols": [],
+   "dots": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tokens": {},
+   "vals": []
+  }
+ ],
+ "entry": [
+  [
+   "203.0.113.9",
+   "203.0.113.9",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "203.0.113.0/24",
+   "203.0.113.0/24",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "203.0.113.9:25",
+   "203.0.113.9",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "203.0.113.0/255.255.255.0",
+   "203.0.113.0/255.255.255.0",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "[203.0.113.9]",
+   "203.0.113.9",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "[203.0.113.9]:25",
+   "203.0.113.9",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "[203.0.113.0]/24",
+   "203.0.113.0/24",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "::ffff:203.0.113.9",
+   "203.0.113.9",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "::ffff:203.0.113.0/120",
+   "203.0.113.0/24",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "[::ffff:203.0.113.0]/120",
+   "203.0.113.0/24",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "::ffff:cb00:7100/120",
+   "203.0.113.0/24",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "::ffff:203.0.113.9/128",
+   "203.0.113.9/32",
+   [
+    true,
+    false
+   ]
+  ],
+  [
+   "2001:DB8:7::/48",
+   "2001:db8:7::/48",
+   [
+    false,
+    true
+   ]
+  ],
+  [
+   "[2001:db8:7::]/48",
+   "2001:db8:7::/48",
+   [
+    false,
+    true
+   ]
+  ],
+  [
+   "[2001:db8:7::1]",
+   "2001:db8:7::1",
+   [
+    false,
+    true
+   ]
+  ],
+  [
+   "[2001:db8:7::1]:25",
+   "2001:db8:7::1",
+   [
+    false,
+    true
+   ]
+  ],
+  [
+   "::/0",
+   "::/0",
+   [
+    false,
+    true
+   ]
+  ],
+  [
+   "::ffff:203.0.113.0/95",
+   "203.0.113.0/-1",
+   "not an address or CIDR: '::ffff:203.0.113.0/95'"
+  ],
+  [
+   "::ffff:203.0.113.0/x",
+   "203.0.113.0/-",
+   "not an address or CIDR: '::ffff:203.0.113.0/x'"
+  ],
+  [
+   "[2001:db8:7::]:25/48",
+   "[2001:db8:7::]:25/48",
+   "not an address or CIDR: '[2001:db8:7::]:25/48'"
+  ],
+  [
+   "[2001:db8:7::]x",
+   "[2001:db8:7::]x",
+   "not an address or CIDR: '[2001:db8:7::]x'"
+  ],
+  [
+   "[2001:db8:7::]/48/1",
+   "2001:db8:7::/48/1",
+   "not an address or CIDR: '[2001:db8:7::]/48/1'"
+  ],
+  [
+   "[2001:db8:7::",
+   "[2001:db8:7::",
+   "not an address or CIDR: '[2001:db8:7::'"
+  ],
+  [
+   "[2001:db8:7::/48]",
+   "[2001:db8:7::/48]",
+   "not an address or CIDR: '[2001:db8:7::/48]'"
+  ],
+  [
+   "[[2001:db8:7::]]",
+   "[[2001:db8:7::]]",
+   "not an address or CIDR: '[[2001:db8:7::]]'"
+  ],
+  [
+   "[203.0.113.0:25]/24",
+   "[203.0.113.0:25]/24",
+   "not an address or CIDR: '[203.0.113.0:25]/24'"
+  ],
+  [
+   "203.0.113.9:25/24",
+   "203.0.113.9:25/24",
+   "not an address or CIDR: '203.0.113.9:25/24'"
+  ],
+  [
+   "203.0.113.0/24:25",
+   "203.0.113.0/24:25",
+   "not an address or CIDR: '203.0.113.0/24:25'"
+  ],
+  [
+   "203.0.113.0/",
+   "203.0.113.0/",
+   "not an address or CIDR: '203.0.113.0/'"
+  ],
+  [
+   "203.0.113.0/33",
+   "203.0.113.0/33",
+   "not an address or CIDR: '203.0.113.0/33'"
+  ],
+  [
+   "[2001:db8:7::]/129",
+   "2001:db8:7::/129",
+   "not an address or CIDR: '[2001:db8:7::]/129'"
+  ],
+  [
+   "[bad.example]",
+   "[bad.example]",
+   "not an address or CIDR: '[bad.example]'"
+  ],
+  [
+   "[]",
+   "[]",
+   "not an address or CIDR: '[]'"
+  ]
+ ],
+ "eta": [
+  [
+   0,
+   100,
+   10,
+   null
+  ],
+  [
+   4,
+   100,
+   10,
+   null
+  ],
+  [
+   10,
+   100,
+   10,
+   120
+  ],
+  [
+   90,
+   100,
+   10,
+   5
+  ],
+  [
+   100,
+   100,
+   10,
+   null
+  ],
+  [
+   50,
+   null,
+   10,
+   null
+  ],
+  [
+   50,
+   100,
+   2,
+   null
+  ]
+ ],
+ "halves": [
+  [
+   0.0,
+   "0",
+   "0.00"
+  ],
+  [
+   0.004,
+   "0",
+   "0.00"
+  ],
+  [
+   0.125,
+   "0",
+   "0.13"
+  ],
+  [
+   0.375,
+   "0",
+   "0.38"
+  ],
+  [
+   0.5,
+   "1",
+   "0.50"
+  ],
+  [
+   0.625,
+   "1",
+   "0.63"
+  ],
+  [
+   0.98,
+   "1",
+   "0.98"
+  ],
+  [
+   1.0,
+   "1",
+   "1.00"
+  ],
+  [
+   1.5,
+   "2",
+   "1.50"
+  ],
+  [
+   2.5,
+   "3",
+   "2.50"
+  ],
+  [
+   12.5,
+   "13",
+   "12.50"
+  ],
+  [
+   37.5,
+   "38",
+   "37.50"
+  ],
+  [
+   62.4,
+   "62",
+   "62.40"
+  ]
+ ],
+ "ip": [
+  [
+   "203.0.113.7",
+   "203.0.113.7",
+   "203.0.113.0/24",
+   "public"
+  ],
+  [
+   "::ffff:198.51.100.9",
+   "198.51.100.9",
+   "198.51.100.0/24",
+   "public"
+  ],
+  [
+   "2001:db8:1:2::3",
+   "2001:db8:1:2::3",
+   "2001:db8:1:2::/64",
+   "public"
+  ],
+  [
+   "10.1.2.3",
+   "10.1.2.3",
+   "10.1.2.0/24",
+   "private"
+  ],
+  [
+   "127.0.0.1",
+   "127.0.0.1",
+   "127.0.0.0/24",
+   "private"
+  ],
+  [
+   "",
+   "",
+   "",
+   "none"
+  ],
+  [
+   "None",
+   "",
+   "",
+   "none"
+  ],
+  [
+   "300.1.1.1",
+   "",
+   "",
+   "none"
+  ],
+  [
+   "2001:DB8::1",
+   "2001:db8::1",
+   "2001:db8::/64",
+   "public"
+  ],
+  [
+   "fe80::1",
+   "fe80::1",
+   "fe80::/64",
+   "private"
+  ],
+  [
+   "192.0.2.255",
+   "192.0.2.255",
+   "192.0.2.0/24",
+   "public"
+  ],
+  [
+   "203.0.113.7:25",
+   "203.0.113.7",
+   "203.0.113.0/24",
+   "public"
+  ]
+ ],
+ "kill_chain": [
+  {
+   "chain": null,
+   "events": [
+    {
+     "session_id": "a",
+     "stage": "attempt",
+     "suspect": "",
+     "ts": 100.0,
+     "what": "attempt in a"
+    }
+   ]
+  },
+  {
+   "chain": {
+    "caveat": "Inferred from mail flow alone: a message trace shows no sign-in, no click and no mailbox rule. Check the mailbox before you act on it.",
+    "elapsed_s": 60.5,
+    "full_chain": false,
+    "missing": [
+     "recon",
+     "engagement",
+     "account_misuse",
+     "internal_spread",
+     "exfil_or_fraud"
+    ],
+    "stages": [
+     {
+      "basis": "attempt",
+      "session_id": "a",
+      "stage": "attempt",
+      "ts": 100.0,
+      "what": "attempt in a"
+     },
+     {
+      "basis": "inferred",
+      "session_id": "a",
+      "stage": "delivery",
+      "ts": 160.5,
+      "what": "delivery in a"
+     }
+    ]
+   },
+   "events": [
+    {
+     "session_id": "a",
+     "stage": "attempt",
+     "suspect": "",
+     "ts": 100.0,
+     "what": "attempt in a"
+    },
+    {
+     "session_id": "a",
+     "stage": "delivery",
+     "suspect": "",
+     "ts": 160.5,
+     "what": "delivery in a"
+    }
+   ]
+  },
+  {
+   "chain": {
+    "caveat": "Inferred from mail flow alone: a message trace shows no sign-in, no click and no mailbox rule. Check the mailbox before you act on it.",
+    "elapsed_s": 750.0,
+    "full_chain": true,
+    "missing": [
+     "recon",
+     "attempt",
+     "exfil_or_fraud"
+    ],
+    "stages": [
+     {
+      "basis": "inferred",
+      "session_id": "a",
+      "stage": "delivery",
+      "ts": 200.0,
+      "what": "delivery in a"
+     },
+     {
+      "basis": "inferred",
+      "session_id": "v",
+      "stage": "engagement",
+      "ts": 300.0,
+      "what": "engagement in v"
+     },
+     {
+      "basis": "inferred",
+      "session_id": "v",
+      "stage": "account_misuse",
+      "ts": 900.0,
+      "what": "account_misuse in v"
+     },
+     {
+      "basis": "inferred",
+      "session_id": "v",
+      "stage": "internal_spread",
+      "ts": 950.0,
+      "what": "internal_spread in v"
+     }
+    ]
+   },
+   "events": [
+    {
+     "session_id": "b",
+     "stage": "delivery",
+     "suspect": "",
+     "ts": 50.0,
+     "what": "delivery in b"
+    },
+    {
+     "session_id": "a",
+     "stage": "delivery",
+     "suspect": "",
+     "ts": 200.0,
+     "what": "delivery in a"
+    },
+    {
+     "session_id": "v",
+     "stage": "engagement",
+     "suspect": "a",
+     "ts": 300.0,
+     "what": "engagement in v"
+    },
+    {
+     "session_id": "v",
+     "stage": "account_misuse",
+     "suspect": "",
+     "ts": 250.0,
+     "what": "account_misuse in v"
+    },
+    {
+     "session_id": "v",
+     "stage": "account_misuse",
+     "suspect": "",
+     "ts": 900.0,
+     "what": "account_misuse in v"
+    },
+    {
+     "session_id": "v",
+     "stage": "internal_spread",
+     "suspect": "",
+     "ts": 950.0,
+     "what": "internal_spread in v"
+    }
+   ]
+  },
+  {
+   "chain": {
+    "caveat": "Inferred from mail flow alone: a message trace shows no sign-in, no click and no mailbox rule. Check the mailbox before you act on it.",
+    "elapsed_s": 899800.0,
+    "full_chain": false,
+    "missing": [
+     "recon",
+     "attempt",
+     "account_misuse",
+     "internal_spread"
+    ],
+    "stages": [
+     {
+      "basis": "inferred",
+      "session_id": "a",
+      "stage": "delivery",
+      "ts": 200.0,
+      "what": "delivery in a"
+     },
+     {
+      "basis": "inferred",
+      "session_id": "v",
+      "stage": "engagement",
+      "ts": 300.0,
+      "what": "engagement in v"
+     },
+     {
+      "basis": "inferred",
+      "session_id": "v",
+      "stage": "exfil_or_fraud",
+      "ts": 900000.0,
+      "what": "exfil_or_fraud in v"
+     }
+    ]
+   },
+   "events": [
+    {
+     "session_id": "a",
+     "stage": "delivery",
+     "suspect": "",
+     "ts": 200.0,
+     "what": "delivery in a"
+    },
+    {
+     "session_id": "v",
+     "stage": "engagement",
+     "suspect": "a",
+     "ts": 300.0,
+     "what": "engagement in v"
+    },
+    {
+     "session_id": "v",
+     "stage": "exfil_or_fraud",
+     "suspect": "",
+     "ts": 900000.0,
+     "what": "exfil_or_fraud in v"
+    }
+   ]
+  },
+  {
+   "chain": {
+    "caveat": "Inferred from mail flow alone: a message trace shows no sign-in, no click and no mailbox rule. Check the mailbox before you act on it.",
+    "elapsed_s": 0.0,
+    "full_chain": false,
+    "missing": [
+     "recon",
+     "attempt",
+     "delivery",
+     "internal_spread",
+     "exfil_or_fraud"
+    ],
+    "stages": [
+     {
+      "basis": "inferred",
+      "session_id": "v",
+      "stage": "engagement",
+      "ts": 100.0,
+      "what": "engagement in v"
+     },
+     {
+      "basis": "inferred",
+      "session_id": "v",
+      "stage": "account_misuse",
+      "ts": 100.0,
+      "what": "account_misuse in v"
+     }
+    ]
+   },
+   "events": [
+    {
+     "session_id": "v",
+     "stage": "engagement",
+     "suspect": "z",
+     "ts": 100.0,
+     "what": "engagement in v"
+    },
+    {
+     "session_id": "v",
+     "stage": "account_misuse",
+     "suspect": "",
+     "ts": 100.0,
+     "what": "account_misuse in v"
+    }
+   ]
+  }
+ ],
+ "numbers": [
+  0.0,
+  0.14285714285714285,
+  0.2857142857142857,
+  0.42857142857142855,
+  0.5714285714285714,
+  0.7142857142857143,
+  0.8571428571428571,
+  1.0,
+  1.1428571428571428,
+  1.2857142857142858,
+  1.4285714285714286,
+  1.5714285714285714,
+  1.7142857142857142,
+  1.8571428571428572,
+  2.0,
+  2.142857142857143,
+  2.2857142857142856,
+  2.4285714285714284,
+  2.5714285714285716,
+  2.7142857142857144,
+  2.857142857142857,
+  3.0,
+  3.142857142857143
+ ],
+ "own_domains": [
+  [
+   [
+    [
+     [
+      "contoso.com",
+      "x0.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x1.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x2.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x3.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x4.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x5.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x6.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x7.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x8.example"
+     ],
+     40
+    ],
+    [
+     [
+      "gmail.com",
+      "contoso.com"
+     ],
+     90
+    ]
+   ],
+   [],
+   [
+    "contoso.com"
+   ]
+  ],
+  [
+   [
+    [
+     [
+      "contoso.com",
+      "x0.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x1.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x2.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x3.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x4.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x5.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x6.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x7.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x8.example"
+     ],
+     40
+    ],
+    [
+     [
+      "gmail.com",
+      "contoso.com"
+     ],
+     90
+    ],
+    [
+     [
+      "shop.contoso.example",
+      "y0.example"
+     ],
+     2
+    ],
+    [
+     [
+      "shop.contoso.example",
+      "y1.example"
+     ],
+     2
+    ],
+    [
+     [
+      "shop.contoso.example",
+      "y2.example"
+     ],
+     2
+    ],
+    [
+     [
+      "shop.contoso.example",
+      "y3.example"
+     ],
+     2
+    ]
+   ],
+   [],
+   [
+    "contoso.com",
+    "shop.contoso.example"
+   ]
+  ],
+  [
+   [
+    [
+     [
+      "contoso.com",
+      "x0.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x1.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x2.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x3.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x4.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x5.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x6.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x7.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x8.example"
+     ],
+     40
+    ],
+    [
+     [
+      "gmail.com",
+      "contoso.com"
+     ],
+     90
+    ],
+    [
+     [
+      "fabrikam.com",
+      "x1.example"
+     ],
+     9
+    ]
+   ],
+   [],
+   [
+    "contoso.com"
+   ]
+  ],
+  [
+   [
+    [
+     [
+      "contoso.com",
+      "x0.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x1.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x2.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x3.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x4.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x5.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x6.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x7.example"
+     ],
+     40
+    ],
+    [
+     [
+      "contoso.com",
+      "x8.example"
+     ],
+     40
+    ],
+    [
+     [
+      "gmail.com",
+      "contoso.com"
+     ],
+     90
+    ]
+   ],
+   [
+    "contoso.com"
+   ],
+   [
+    "contoso.com"
+   ]
+  ],
+  [
+   [
+    [
+     [
+      "gmail.com"
+     ],
+     9
+    ]
+   ],
+   [],
+   []
+  ]
+ ],
+ "patterns": [
+  {
+   "all": [
+    "credential_phish",
+    "phishing_blast",
+    "unsolicited_bulk"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 1.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 1.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 20.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "account or document wording in the subject",
+      "partly or wholly blocked",
+      "no earlier mail from this sender",
+      "20 own recipients",
+      "an imitated name or blocked mail"
+     ],
+     "catalogue": [
+      "MSG-008"
+     ],
+     "confidence": "high",
+     "coverage": 1.0,
+     "family": "attack",
+     "id": "credential_phish",
+     "margin": 0.889,
+     "missing": [
+      "not 0% of the rows delivered"
+     ],
+     "mitre": [
+      "T1566 Phishing"
+     ],
+     "name": "Suspected phishing for a sign-in",
+     "score": 0.889
+    },
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "20 own recipients",
+      "a lure in the subject",
+      "a lure in the subject",
+      "no earlier mail from this sender",
+      "partly blocked"
+     ],
+     "catalogue": [
+      "MSG-008",
+      "RCP-002"
+     ],
+     "confidence": "medium",
+     "coverage": 1.0,
+     "family": "attack",
+     "id": "phishing_blast",
+     "margin": 0.727,
+     "missing": [
+      "no fan-out to many recipients",
+      "not 0% of the messages share one subject"
+     ],
+     "mitre": [
+      "T1566 Phishing"
+     ],
+     "name": "Suspected phishing blast",
+     "score": 0.727
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {
+    "blocked_mail": 1,
+    "credential_lure": 2
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "credential_phish",
+    "lookalike_domain_sender"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 1.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "account or document wording in the subject",
+      "an imitated domain or name",
+      "no earlier mail from this sender",
+      "an imitated name or blocked mail"
+     ],
+     "catalogue": [
+      "MSG-008"
+     ],
+     "confidence": "medium",
+     "coverage": 0.895,
+     "family": "attack",
+     "id": "credential_phish",
+     "margin": 0.667,
+     "missing": [
+      "not 0 own recipients",
+      "not 0% of the rows delivered"
+     ],
+     "mitre": [
+      "T1566 Phishing"
+     ],
+     "name": "Suspected phishing for a sign-in",
+     "score": 0.667
+    },
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "a domain that imitates a known one",
+      "no earlier mail from this sender",
+      "a lure or a claimed conversation"
+     ],
+     "catalogue": [
+      "SND-003"
+     ],
+     "confidence": "medium",
+     "coverage": 0.9,
+     "family": "attack",
+     "id": "lookalike_domain_sender",
+     "margin": 0.625,
+     "missing": [
+      "no a close imitation",
+      "not 0% of the rows delivered"
+     ],
+     "mitre": [
+      "T1583.001 Acquire Infrastructure: Domains",
+      "T1684.001 Impersonation",
+      "T1566 Phishing"
+     ],
+     "name": "Look-alike domain sender",
+     "score": 0.625
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {
+    "credential_lure": 2,
+    "lookalike_domain": 2
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "bec_payment_lure"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 2.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 5.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "payment wording in the subject",
+      "5 recipients",
+      "an imitated name or domain",
+      "an imitated name or domain",
+      "2 kinds of lure"
+     ],
+     "catalogue": [
+      "MSG-009",
+      "SND-006"
+     ],
+     "confidence": "medium",
+     "coverage": 0.737,
+     "family": "attack",
+     "id": "bec_payment_lure",
+     "margin": 0.667,
+     "missing": [
+      "not no earlier mail from this sender",
+      "not 0% of the rows delivered"
+     ],
+     "mitre": [
+      "T1566 Phishing",
+      "T1684.001 Impersonation",
+      "T1657 Financial Theft"
+     ],
+     "name": "Suspected payment fraud (business e-mail compromise)",
+     "score": 0.667
+    }
+   ],
+   "obs": [],
+   "sigs": {
+    "payment_lure": 2,
+    "vip_lookalike": 1
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "payroll_diversion",
+    "bec_payment_lure"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 1.0,
+    "freemail": 1.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 5.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 5.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "payroll wording in the subject",
+      "5 recipients",
+      "a free-mail address",
+      "no earlier mail from this sender",
+      "5 messages"
+     ],
+     "catalogue": [
+      "MSG-009"
+     ],
+     "confidence": "medium",
+     "coverage": 1.0,
+     "family": "attack",
+     "id": "payroll_diversion",
+     "margin": 0.714,
+     "missing": [
+      "not 0% of the rows delivered",
+      "no an imitated name or domain"
+     ],
+     "mitre": [
+      "T1566 Phishing",
+      "T1684.001 Impersonation",
+      "T1657 Financial Theft"
+     ],
+     "name": "Suspected payroll diversion",
+     "score": 0.714
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {
+    "payment_lure": 2
+   },
+   "tags": [
+    "payment_lure:payroll"
+   ],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "lookalike_domain_sender"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 1.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "a domain that imitates a known one",
+      "no earlier mail from this sender",
+      "a lure or a claimed conversation"
+     ],
+     "catalogue": [
+      "SND-003"
+     ],
+     "confidence": "medium",
+     "coverage": 0.9,
+     "family": "attack",
+     "id": "lookalike_domain_sender",
+     "margin": 0.625,
+     "missing": [
+      "no a close imitation",
+      "not 0% of the rows delivered"
+     ],
+     "mitre": [
+      "T1583.001 Acquire Infrastructure: Domains",
+      "T1684.001 Impersonation",
+      "T1566 Phishing"
+     ],
+     "name": "Look-alike domain sender",
+     "score": 0.625
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {
+    "credential_lure": 1,
+    "lookalike_domain": 2
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "brand_impersonation"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 1.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.01,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "another company's brand in the domain",
+      "no earlier mail from this sender",
+      "1% of the rows delivered"
+     ],
+     "catalogue": [
+      "SND-004"
+     ],
+     "confidence": "medium",
+     "coverage": 0.778,
+     "family": "attack",
+     "id": "brand_impersonation",
+     "margin": 0.714,
+     "missing": [],
+     "mitre": [
+      "T1684.001 Impersonation",
+      "T1566 Phishing"
+     ],
+     "name": "Suspected brand impersonation",
+     "score": 0.714
+    }
+   ],
+   "obs": [],
+   "sigs": {
+    "brand_lookalike": 2
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "own_domain_spoof"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "own domain from an outside network",
+      "with a lure, a blocked row or several own addresses",
+      "an address without history"
+     ],
+     "catalogue": [
+      "SND-005"
+     ],
+     "confidence": "high",
+     "coverage": 1.0,
+     "family": "attack",
+     "id": "own_domain_spoof",
+     "margin": 0.812,
+     "missing": [
+      "no a lure in the subject",
+      "not 0% of the rows delivered"
+     ],
+     "mitre": [
+      "T1684.002 Email Spoofing",
+      "T1566 Phishing"
+     ],
+     "name": "Suspected spoofing of an own domain",
+     "score": 0.812
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {
+    "own_domain_spoof": 3
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "thread_hijack_lure"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 1.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.01,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "a reply that answers nothing, with a lure",
+      "no earlier mail from this sender",
+      "1% of the rows delivered"
+     ],
+     "catalogue": [
+      "SND-008"
+     ],
+     "confidence": "medium",
+     "coverage": 0.556,
+     "family": "attack",
+     "id": "thread_hijack_lure",
+     "margin": 0.714,
+     "missing": [],
+     "mitre": [
+      "T1566 Phishing",
+      "T1684.001 Impersonation"
+     ],
+     "name": "Suspected fake or hijacked conversation",
+     "score": 0.714
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {
+    "thread_claim": 2
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "vendor_account_compromise"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 1.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.01,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "a sender with history",
+      "a lure in the subject",
+      "a network this sender never used",
+      "new bank details, or a lure in a sudden blast",
+      "1% of the rows delivered"
+     ],
+     "catalogue": [
+      "SND-007",
+      "MSG-009"
+     ],
+     "confidence": "low",
+     "coverage": 0.471,
+     "family": "attack",
+     "id": "vendor_account_compromise",
+     "margin": 0.857,
+     "missing": [
+      "no a subject this sender never used"
+     ],
+     "mitre": [
+      "T1586.002 Compromise Accounts: Email Accounts",
+      "T1199 Trusted Relationship",
+      "T1566 Phishing",
+      "T1657 Financial Theft"
+     ],
+     "name": "Suspected compromise of a known correspondent",
+     "score": 0.857
+    }
+   ],
+   "obs": [],
+   "sigs": {
+    "credential_lure": 2,
+    "novel_source_net": 1
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "snowshoe_campaign",
+    "credential_phish"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "the same subject from many domains",
+      "a lure in the subject",
+      "partly blocked"
+     ],
+     "catalogue": [
+      "COR-001"
+     ],
+     "confidence": "medium",
+     "coverage": 1.0,
+     "family": "attack",
+     "id": "snowshoe_campaign",
+     "margin": 0.625,
+     "missing": [
+      "no a sender without history",
+      "not 0% of the rows delivered"
+     ],
+     "mitre": [
+      "T1583.001 Acquire Infrastructure: Domains",
+      "T1566 Phishing"
+     ],
+     "name": "Distributed campaign (one subject, many domains)",
+     "score": 0.625
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {
+    "blocked_mail": 1,
+    "credential_lure": 2,
+    "distributed_template": 2
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "filter_evasion_retry",
+    "credential_phish"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "delivered after a block",
+      "a lure or an imitated name",
+      "with a lure or an imitation"
+     ],
+     "catalogue": [
+      "COR-002"
+     ],
+     "confidence": "medium",
+     "coverage": 0.917,
+     "family": "attack",
+     "id": "filter_evasion_retry",
+     "margin": 0.7,
+     "missing": [
+      "not no earlier mail from this sender"
+     ],
+     "mitre": [
+      "T1566 Phishing"
+     ],
+     "name": "Delivered after an earlier copy was blocked",
+     "score": 0.7
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {
+    "credential_lure": 2,
+    "delivered_after_block": 3
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "recipient_harvest"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.7,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 5.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "many recipients that do not exist",
+      "70% of the rows failed",
+      "5 recipients per message"
+     ],
+     "catalogue": [
+      "RCP-001"
+     ],
+     "confidence": "high",
+     "coverage": 0.833,
+     "family": "attack",
+     "id": "recipient_harvest",
+     "margin": 0.833,
+     "missing": [],
+     "mitre": [
+      "T1589.002 Gather Victim Identity Information: Email Addresses"
+     ],
+     "name": "Recipient harvest",
+     "score": 0.833
+    }
+   ],
+   "obs": [],
+   "sigs": {
+    "recipient_harvest": 1
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "mail_bomb"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 30.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "rcp",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "a flood of mail to one mailbox",
+      "30 sender domains"
+     ],
+     "catalogue": [
+      "RCP-003"
+     ],
+     "confidence": "high",
+     "coverage": 1.0,
+     "family": "attack",
+     "id": "mail_bomb",
+     "margin": 0.8,
+     "missing": [
+      "not 0 messages in an hour"
+     ],
+     "mitre": [
+      "T1667 Email Bombing"
+     ],
+     "name": "Mailbox flooded with mail",
+     "score": 0.8
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {
+    "inbound_flood": 1
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "compromised_mailbox_outbound"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 10.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 1.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.6,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "own mailbox",
+      "10 external recipients",
+      "far more mail than usual",
+      "a network this mailbox never used",
+      "a new network or unknown recipients",
+      "60% of the messages share one subject"
+     ],
+     "catalogue": [
+      "RCP-002",
+      "SND-007"
+     ],
+     "confidence": "high",
+     "coverage": 0.864,
+     "family": "attack",
+     "id": "compromised_mailbox_outbound",
+     "margin": 0.875,
+     "missing": [
+      "no a lure, or blocked or failed mail"
+     ],
+     "mitre": [
+      "T1078.004 Valid Accounts: Cloud Accounts",
+      "T1586.002 Compromise Accounts: Email Accounts",
+      "T1566 Phishing"
+     ],
+     "name": "Suspected compromised mailbox sending outside",
+     "score": 0.875
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {
+    "novel_source_net": 2,
+    "recipient_fanout": 1
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "internal_phish_spread"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 1.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "own mailbox",
+      "one new subject to many colleagues",
+      "with a lure",
+      "other signs of misuse"
+     ],
+     "catalogue": [
+      "COR-005"
+     ],
+     "confidence": "high",
+     "coverage": 0.938,
+     "family": "attack",
+     "id": "internal_phish_spread",
+     "margin": 0.917,
+     "missing": [],
+     "mitre": [
+      "T1534 Internal Spearphishing",
+      "T1078.004 Valid Accounts: Cloud Accounts"
+     ],
+     "name": "Suspected internal phishing spread",
+     "score": 0.917
+    }
+   ],
+   "obs": [],
+   "sigs": {
+    "internal_spread": 3,
+    "recipient_fanout": 1
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "auto_forward_exfil"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 1.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "own mailbox",
+      "incoming mail sent on outside",
+      "to a free-mail or new address",
+      "0 external recipients"
+     ],
+     "catalogue": [
+      "COR-003"
+     ],
+     "confidence": "high",
+     "coverage": 1.0,
+     "family": "attack",
+     "id": "auto_forward_exfil",
+     "margin": 1.0,
+     "missing": [],
+     "mitre": [
+      "T1114.003 Email Collection: Email Forwarding Rule"
+     ],
+     "name": "Suspected automatic forwarding outside",
+     "score": 1.0
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {
+    "external_forwarding": 3
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "bulk_external_exfil"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 3.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 1.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "own mailbox",
+      "much more data sent outside than usual",
+      "3 external recipients",
+      "other unusual behaviour"
+     ],
+     "catalogue": [
+      "MSG-011"
+     ],
+     "confidence": "medium",
+     "coverage": 1.0,
+     "family": "attack",
+     "id": "bulk_external_exfil",
+     "margin": 0.714,
+     "missing": [
+      "no a free-mail or new recipient"
+     ],
+     "mitre": [
+      "T1048 Exfiltration Over Alternative Protocol"
+     ],
+     "name": "Suspected bulk data sent outside",
+     "score": 0.714
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {
+    "large_external_send": 2,
+    "unusual_hour": 1
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "engaged_with_lure"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 1.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.01,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "own mailbox",
+      "wrote to a suspect sender",
+      "1% replies"
+     ],
+     "catalogue": [
+      "COR-004"
+     ],
+     "confidence": "medium",
+     "coverage": 0.8,
+     "family": "attack",
+     "id": "engaged_with_lure",
+     "margin": 1.0,
+     "missing": [],
+     "mitre": [
+      "T1566 Phishing"
+     ],
+     "name": "Mailbox wrote to a suspect sender",
+     "score": 1.0
+    }
+   ],
+   "obs": [],
+   "sigs": {
+    "reply_to_suspect": 1
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "threat_list_hit"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "on the operator's threat list"
+     ],
+     "catalogue": [
+      "SND-009"
+     ],
+     "confidence": "high",
+     "coverage": 1.0,
+     "family": "attack",
+     "id": "threat_list_hit",
+     "margin": 1.0,
+     "missing": [],
+     "mitre": [
+      "T1566 Phishing"
+     ],
+     "name": "Sender on the threat list",
+     "score": 1.0
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {
+    "threat_list": 1
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "unsolicited_bulk"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 5.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.5,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "5 own recipients",
+      "a sender with little history",
+      "partly or wholly blocked",
+      "50% of the messages share one subject",
+      "no lure in the subject"
+     ],
+     "catalogue": [
+      "MSG-005",
+      "RCP-002"
+     ],
+     "confidence": "medium",
+     "coverage": 0.733,
+     "family": "abuse",
+     "id": "unsolicited_bulk",
+     "margin": 1.0,
+     "missing": [],
+     "mitre": [],
+     "name": "Unsolicited bulk mail",
+     "score": 1.0
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {
+    "blocked_mail": 1
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "backscatter"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.8,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "a flood of non-delivery reports",
+      "80% non-delivery reports"
+     ],
+     "catalogue": [
+      "MSG-007"
+     ],
+     "confidence": "high",
+     "coverage": 1.0,
+     "family": "abuse",
+     "id": "backscatter",
+     "margin": 1.0,
+     "missing": [],
+     "mitre": [
+      "T1684.002 Email Spoofing"
+     ],
+     "name": "Backscatter (bounces for mail never sent)",
+     "score": 1.0
+    }
+   ],
+   "obs": [],
+   "sigs": {
+    "bounce_flood": 1
+   },
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "misconfigured_sender"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 1.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.5,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "own mailbox",
+      "many failed deliveries",
+      "one repeated subject"
+     ],
+     "catalogue": [
+      "MSG-006"
+     ],
+     "confidence": "high",
+     "coverage": 1.0,
+     "family": "abuse",
+     "id": "misconfigured_sender",
+     "margin": 0.8,
+     "missing": [
+      "not 0% of the rows failed"
+     ],
+     "mitre": [],
+     "name": "Own system with failing mail",
+     "score": 0.8
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {
+    "delivery_failures": 1
+   },
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "newsletter"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 1.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 10.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 10.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.1,
+    "size_max": 0.0,
+    "tpl_top_share": 0.5,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "a sender with history",
+      "10 own recipients",
+      "no replies",
+      "50% of the messages share one subject",
+      "10 messages in ten minutes"
+     ],
+     "catalogue": [],
+     "confidence": "medium",
+     "coverage": 0.714,
+     "family": "benign",
+     "id": "newsletter",
+     "margin": 0.75,
+     "missing": [
+      "not 0% delivered"
+     ],
+     "mitre": [],
+     "name": "Newsletter",
+     "score": 0.75
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {},
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "automated_notifier",
+    "person_to_person"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 1.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 5.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 9.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 3.0,
+    "ok_share": 0.9,
+    "own": 0.0,
+    "rcpts_per_msg": 2.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.5
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "few different subjects in its history",
+      "a sender with history",
+      "3 subjects",
+      "no replies",
+      "2 recipients per message",
+      "5 messages"
+     ],
+     "catalogue": [],
+     "confidence": "medium",
+     "coverage": 0.667,
+     "family": "benign",
+     "id": "automated_notifier",
+     "margin": 0.75,
+     "missing": [],
+     "mitre": [],
+     "name": "Automated notifier",
+     "score": 0.75
+    },
+    {
+     "against": [],
+     "because": [
+      "a sender with history",
+      "2 recipients per message",
+      "0 messages in ten minutes",
+      "3 subjects",
+      "varied subjects",
+      "90% delivered"
+     ],
+     "catalogue": [],
+     "confidence": "low",
+     "coverage": 0.765,
+     "family": "benign",
+     "id": "person_to_person",
+     "margin": 0.5,
+     "missing": [
+      "not varied subjects in its history"
+     ],
+     "mitre": [],
+     "name": "Person-to-person mail",
+     "score": 0.5
+    }
+   ],
+   "obs": [],
+   "sigs": {},
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "scheduled_report"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 1.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 4.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 2.0,
+    "ok_share": 0.9,
+    "own": 0.0,
+    "rcpts_per_msg": 2.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.5
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "few different subjects in its history",
+      "a sender with history",
+      "2 subjects",
+      "4 messages",
+      "no replies",
+      "2 recipients per message"
+     ],
+     "catalogue": [],
+     "confidence": "high",
+     "coverage": 1.0,
+     "family": "benign",
+     "id": "scheduled_report",
+     "margin": 1.0,
+     "missing": [],
+     "mitre": [],
+     "name": "Scheduled report",
+     "score": 1.0
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {},
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "person_to_person"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 1.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 10.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 4.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.7,
+    "tpl_variety": 0.6
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "a sender with history",
+      "4 recipients per message",
+      "10 messages in ten minutes",
+      "varied subjects in its history",
+      "varied subjects in its history",
+      "varied subjects"
+     ],
+     "catalogue": [],
+     "confidence": "medium",
+     "coverage": 0.765,
+     "family": "benign",
+     "id": "person_to_person",
+     "margin": 0.75,
+     "missing": [
+      "not 0% delivered"
+     ],
+     "mitre": [],
+     "name": "Person-to-person mail",
+     "score": 0.75
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {},
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "internal_broadcast"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 10.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 30.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.9,
+    "own": 1.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "own mailbox",
+      "30 own recipients",
+      "no external recipients",
+      "10 messages",
+      "90% delivered"
+     ],
+     "catalogue": [],
+     "confidence": "medium",
+     "coverage": 1.0,
+     "family": "benign",
+     "id": "internal_broadcast",
+     "margin": 0.667,
+     "missing": [
+      "not a sender with history"
+     ],
+     "mitre": [],
+     "name": "Internal announcement",
+     "score": 0.667
+    }
+   ],
+   "obs": [],
+   "sigs": {},
+   "tags": [],
+   "timing": "burst"
+  },
+  {
+   "all": [
+    "group_expansion"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.5,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 10.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.9,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "50% of the messages went to a group",
+      "at most 10 messages in ten minutes",
+      "90% delivered"
+     ],
+     "catalogue": [],
+     "confidence": "medium",
+     "coverage": 1.0,
+     "family": "benign",
+     "id": "group_expansion",
+     "margin": 0.667,
+     "missing": [
+      "not a sender with history"
+     ],
+     "mitre": [],
+     "name": "Mail to a distribution group",
+     "score": 0.667
+    }
+   ],
+   "obs": [
+    "net",
+    "subject"
+   ],
+   "sigs": {},
+   "tags": [],
+   "timing": "steady"
+  },
+  {
+   "all": [
+    "transactional_mail"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 1.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 5.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.9,
+    "own": 0.0,
+    "rcpts_per_msg": 1.2,
+    "recipients": 0.0,
+    "reply_share": 0.05,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "a sender with history",
+      "5 recipients",
+      "one recipient per message",
+      "no replies",
+      "90% delivered",
+      "0 subjects"
+     ],
+     "catalogue": [],
+     "confidence": "medium",
+     "coverage": 0.667,
+     "family": "benign",
+     "id": "transactional_mail",
+     "margin": 1.0,
+     "missing": [],
+     "mitre": [],
+     "name": "Transactional mail",
+     "score": 1.0
+    }
+   ],
+   "obs": [
+    "net"
+   ],
+   "sigs": {},
+   "tags": [],
+   "timing": "burst"
+  }
+ ],
+ "percentile": [
+  [
+   0,
+   0.0
+  ],
+  [
+   0.5,
+   0.015714285714285712
+  ],
+  [
+   1,
+   0.031428571428571424
+  ],
+  [
+   5,
+   0.15714285714285714
+  ],
+  [
+   50,
+   1.5714285714285714
+  ],
+  [
+   77.7,
+   2.442
+  ],
+  [
+   99,
+   3.1114285714285717
+  ],
+  [
+   100,
+   3.142857142857143
+  ]
+ ],
+ "periods": [
+  [
+   [
+    0,
+    1000,
+    9000
+   ],
+   [
+    [
+     0,
+     1000
+    ],
+    [
+     9000,
+     9000
+    ]
+   ],
+   [
+    false,
+    true,
+    false,
+    false,
+    true,
+    false
+   ]
+  ],
+  [
+   [
+    4000,
+    5000
+   ],
+   [
+    [
+     0,
+     5000
+    ],
+    [
+     9000,
+     9000
+    ]
+   ],
+   [
+    false,
+    true,
+    true,
+    false,
+    true,
+    false
+   ]
+  ],
+  [
+   [
+    3000
+   ],
+   [
+    [
+     0,
+     5000
+    ],
+    [
+     9000,
+     9000
+    ]
+   ],
+   [
+    false,
+    true,
+    true,
+    false,
+    true,
+    false
+   ]
+  ],
+  [
+   [
+    20000,
+    23600,
+    27201
+   ],
+   [
+    [
+     0,
+     5000
+    ],
+    [
+     9000,
+     9000
+    ],
+    [
+     20000,
+     23600
+    ],
+    [
+     27201,
+     27201
+    ]
+   ],
+   [
+    false,
+    true,
+    true,
+    false,
+    true,
+    false
+   ]
+  ]
+ ],
+ "records": {
+  "rows": [
+   {
+    "bounce": false,
+    "forward": false,
+    "ip": "203.0.113.7",
+    "key": "t1",
+    "lures": [
+     "payment"
+    ],
+    "mid": "<1@fabrikam.com>",
+    "org": "contoso.onmicrosoft.com",
+    "recipient": "jane.doe@contoso.com",
+    "reply": false,
+    "sender": "news@fabrikam.com",
+    "sender_key": "news@fabrikam.com",
+    "size": 2048,
+    "srs": false,
+    "status": "delivered",
+    "subject": "Invoice #",
+    "to_ip": "",
+    "tpl": "invoice #",
+    "ts": 1797236130.123456,
+    "via_addr": ""
+   },
+   {
+    "bounce": true,
+    "forward": false,
+    "ip": "2001:db8::5",
+    "key": "t2",
+    "lures": [],
+    "mid": "",
+    "org": "",
+    "recipient": "jane.doe@contoso.com",
+    "reply": false,
+    "sender": "",
+    "sender_key": "",
+    "size": 10,
+    "srs": false,
+    "status": "spam",
+    "subject": "Undeliverable: hello",
+    "to_ip": "",
+    "tpl": "undeliverable hello",
+    "ts": 1797236160.0,
+    "via_addr": ""
+   }
+  ],
+  "stats": {
+   "bad_json": 0,
+   "bad_record": 0,
+   "bad_time": 0,
+   "duplicates": 0,
+   "no_recipient": 0,
+   "no_time": 1,
+   "records": 3,
+   "rows": 2,
+   "status_upgraded": 0,
+   "truncated": 0,
+   "unknown_status": 0
+  },
+  "text": "{\"Organization\": \"contoso.onmicrosoft.com\", \"MessageId\": \"<1@fabrikam.com>\", \"MessageTraceId\": \"t1\", \"Received\": \"2026-12-14T08:15:30.1234567\", \"SenderAddress\": \"News@fabrikam.com\", \"RecipientAddress\": \"jane.doe@contoso.com\", \"Subject\": \"Invoice 4711\", \"Status\": \"Delivered\", \"FromIP\": \"203.0.113.7\", \"ToIP\": null, \"Size\": \"2048\"}\n{\"id\": \"t2\", \"receivedDateTime\": \"2026-12-14T08:16:00Z\", \"senderAddress\": \"\", \"recipientAddress\": \"jane.doe@contoso.com\", \"subject\": \"Undeliverable: hello\", \"status\": \"filteredAsSpam\", \"fromIP\": \"2001:db8::5\", \"size\": 10}\n{\"MessageTraceId\": \"t3\", \"Received\": \"never\"}"
+ },
+ "round6": [
+  [
+   5e-07,
+   0.0
+  ],
+  [
+   1.5e-06,
+   2e-06
+  ],
+  [
+   2.5e-06,
+   3e-06
+  ],
+  [
+   0.1234565,
+   0.123456
+  ],
+  [
+   0.1234575,
+   0.123457
+  ],
+  [
+   0.6666666666,
+   0.666667
+  ],
+  [
+   0.3333333333333333,
+   0.333333
+  ],
+  [
+   2.5,
+   2.5
+  ],
+  [
+   1e+21,
+   1e+21
+  ],
+  [
+   1e-07,
+   0.0
+  ],
+  [
+   123456.7890125,
+   123456.789012
+  ],
+  [
+   -5e-07,
+   -0.0
+  ],
+  [
+   0.30000000000000004,
+   0.3
+  ],
+  [
+   1e+16,
+   1e+16
+  ],
+  [
+   5e-324,
+   0.0
+  ]
+ ],
+ "sender": [
+  [
+   "Jane.Doe@Contoso.com",
+   [
+    "jane.doe@contoso.com",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   " <news@fabrikam.com> ",
+   [
+    "news@fabrikam.com",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   "bounce-4711@mail.fabrikam.com",
+   [
+    "bounce-4711@mail.fabrikam.com",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   "SMTP:x@contoso.com",
+   [
+    "x@contoso.com",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   "jane+tag@contoso.com",
+   [
+    "jane+tag@contoso.com",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   "<>",
+   [
+    "",
+    true,
+    false,
+    ""
+   ]
+  ],
+  [
+   "",
+   [
+    "",
+    true,
+    false,
+    ""
+   ]
+  ],
+  [
+   "MicrosoftExchange329e71ec88ae4615bbc36ab6ce41109e",
+   [
+    "",
+    true,
+    false,
+    ""
+   ]
+  ],
+  [
+   "user@xn--bcher-kva.example",
+   [
+    "user@xn--bcher-kva.example",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   "a@b@contoso.co.uk",
+   [
+    "a@b@contoso.co.uk",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   "bob_123456@gmail.com",
+   [
+    "bob_123456@gmail.com",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   "SRS0=ab12=CD=fabrikam.com=joe@contoso.com",
+   [
+    "srs=fabrikam.com=joe@contoso.com",
+    false,
+    true,
+    ""
+   ]
+  ],
+  [
+   "bounces+SRS=x1=Y2@contoso.onmicrosoft.com",
+   [
+    "bounces@contoso.onmicrosoft.com",
+    true,
+    true,
+    ""
+   ]
+  ],
+  [
+   "a+SRS=x1=Y2=contoso.com=jane4711@forward.example",
+   [
+    "srs=contoso.com=jane4711@forward.example",
+    false,
+    true,
+    "a@forward.example"
+   ]
+  ],
+  [
+   "srs=contoso.com=jane4711@forward.example",
+   [
+    "srs=contoso.com=jane4711@forward.example",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   "postmaster@fabrikam.com",
+   [
+    "postmaster@fabrikam.com",
+    true,
+    false,
+    ""
+   ]
+  ],
+  [
+   "MAILER-DAEMON@example.net",
+   [
+    "mailer-daemon@example.net",
+    true,
+    false,
+    ""
+   ]
+  ],
+  [
+   "ja\u200bne\u3164@contoso.com",
+   [
+    "jane@contoso.com",
+    false,
+    false,
+    ""
+   ]
+  ],
+  [
+   "u10234@contoso.com",
+   [
+    "u10234@contoso.com",
+    false,
+    false,
+    ""
+   ]
+  ]
+ ],
+ "string_order": [
+  "",
+  "B",
+  "a",
+  "a#",
+  "a-",
+  "b",
+  "\u00e9",
+  "\uffee",
+  "\ud83d\ude00"
+ ],
+ "subject": [
+  [
+   "RE: Invoice 4711 due 2026-12-14",
+   {
+    "forward": false,
+    "lures": [
+     "payment"
+    ],
+    "redacted": "RE: Invoice # due #-12-14",
+    "reply": true,
+    "tpl": "invoice # due #"
+   }
+  ],
+  [
+   "FW: Fwd: Your password expires today",
+   {
+    "forward": true,
+    "lures": [
+     "credential"
+    ],
+    "redacted": "FW: Fwd: Your password expires today",
+    "reply": false,
+    "tpl": "your password expires today"
+   }
+  ],
+  [
+   "Ihre Rechnung Nr. 17",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "Ihre Rechnung Nr. 17",
+    "reply": false,
+    "tpl": "ihre rechnung nr #"
+   }
+  ],
+  [
+   "",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "",
+    "reply": false,
+    "tpl": ""
+   }
+  ],
+  [
+   "  ",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "",
+    "reply": false,
+    "tpl": ""
+   }
+  ],
+  [
+   "Action required: verify your account",
+   {
+    "forward": false,
+    "lures": [
+     "credential",
+     "urgency"
+    ],
+    "redacted": "Action required: verify your account",
+    "reply": false,
+    "tpl": "action required verify your account"
+   }
+  ],
+  [
+   "Gift cards for the team",
+   {
+    "forward": false,
+    "lures": [
+     "giftcard"
+    ],
+    "redacted": "Gift cards for the team",
+    "reply": false,
+    "tpl": "gift cards for the team"
+   }
+  ],
+  [
+   "Update my direct deposit",
+   {
+    "forward": false,
+    "lures": [
+     "payroll"
+    ],
+    "redacted": "Update my direct deposit",
+    "reply": false,
+    "tpl": "update my direct deposit"
+   }
+  ],
+  [
+   "[EXT] Re: Budget 2027",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "[EXT] Re: Budget #",
+    "reply": false,
+    "tpl": "ext re budget #"
+   }
+  ],
+  [
+   "Payroll change request",
+   {
+    "forward": false,
+    "lures": [
+     "payroll"
+    ],
+    "redacted": "Payroll change request",
+    "reply": false,
+    "tpl": "payroll change request"
+   }
+  ],
+  [
+   "caf\u00e9 menu \ud83c\udf7d",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "caf\u00e9 menu \ud83c\udf7d",
+    "reply": false,
+    "tpl": "caf\u00e9 menu \ud83c\udf7d"
+   }
+  ],
+  [
+   "123456",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "#",
+    "reply": false,
+    "tpl": "#"
+   }
+  ],
+  [
+   "Shared document: sign in with your password",
+   {
+    "forward": false,
+    "lures": [
+     "credential",
+     "document"
+    ],
+    "redacted": "Shared document: sign in with your password",
+    "reply": false,
+    "tpl": "shared document sign in with your password"
+   }
+  ],
+  [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "\u2026",
+    "reply": false,
+    "tpl": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  ],
+  [
+   "Order #A-17/3 shipped",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "Order #A-17/3 shipped",
+    "reply": false,
+    "tpl": "order # shipped"
+   }
+  ],
+  [
+   "Automatic reply: Budget",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "Automatic reply: Budget",
+    "reply": true,
+    "tpl": "budget"
+   }
+  ],
+  [
+   "Accepted: RE: Budget talk",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "Accepted: RE: Budget talk",
+    "reply": true,
+    "tpl": "budget talk"
+   }
+  ],
+  [
+   "Out of Office: x",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "Out of Office: x",
+    "reply": true,
+    "tpl": "x"
+   }
+  ],
+  [
+   "Automatische Antwort: Urlaub",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "Automatische Antwort: Urlaub",
+    "reply": true,
+    "tpl": "urlaub"
+   }
+  ],
+  [
+   "Your p\u0430ssw\u043erd expires",
+   {
+    "forward": false,
+    "lures": [
+     "credential"
+    ],
+    "redacted": "Your p\u0430ssw\u043erd expires",
+    "reply": false,
+    "tpl": "your p\u0430ssw\u043erd expires"
+   }
+  ],
+  [
+   "\u0420\u0430\u0445\u0443\u043d\u043e\u043a",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "\u0420\u0430\u0445\u0443\u043d\u043e\u043a",
+    "reply": false,
+    "tpl": "\u0440\u0430\u0445\u0443\u043d\u043e\u043a"
+   }
+  ],
+  [
+   "pass\udb40\udc61wo\u3164rd reset",
+   {
+    "forward": false,
+    "lures": [
+     "credential"
+    ],
+    "redacted": "password reset",
+    "reply": false,
+    "tpl": "password reset"
+   }
+  ],
+  [
+   "code \u0661\u0662\u0663\u0664 for bob@m\u00fcnchen.de",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "code # for @",
+    "reply": false,
+    "tpl": "code # for @"
+   }
+  ],
+  [
+   "New bank details for payment",
+   {
+    "forward": false,
+    "lures": [
+     "bank_details",
+     "payment"
+    ],
+    "redacted": "New bank details for payment",
+    "reply": false,
+    "tpl": "new bank details for payment"
+   }
+  ],
+  [
+   "You have a new voicemail",
+   {
+    "forward": false,
+    "lures": [
+     "document"
+    ],
+    "redacted": "You have a new voicemail",
+    "reply": false,
+    "tpl": "you have a new voicemail"
+   }
+  ],
+  [
+   "Your parcel could not be delivered",
+   {
+    "forward": false,
+    "lures": [
+     "delivery"
+    ],
+    "redacted": "Your parcel could not be delivered",
+    "reply": false,
+    "tpl": "your parcel could not be delivered"
+   }
+  ],
+  [
+   "3 @ 5",
+   {
+    "forward": false,
+    "lures": [],
+    "redacted": "3 @ 5",
+    "reply": false,
+    "tpl": "#"
+   }
+  ]
+ ],
+ "time": [
+  [
+   "2026-12-14T08:15:30.1234567",
+   1797236130.123456
+  ],
+  [
+   "2026-12-14T08:15:30Z",
+   1797236130.0
+  ],
+  [
+   "2026-12-14 08:15:30",
+   1797236130.0
+  ],
+  [
+   "2026-12-14T08:15:30+02:00",
+   1797228930.0
+  ],
+  [
+   "1797235200",
+   1797235200.0
+  ],
+  [
+   "1797235200.5",
+   1797235200.5
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "yesterday",
+   null
+  ],
+  [
+   "2026-02-30T00:00:00Z",
+   null
+  ],
+  [
+   "/Date(1797235200000)/",
+   null
+  ]
+ ],
+ "token_hash": [
+  [
+   "",
+   2872998923
+  ],
+  [
+   "a",
+   444641715
+  ],
+  [
+   "sig:new_sender",
+   2232977221
+  ],
+  [
+   "tpl:caf\u00e9 #",
+   667815593
+  ],
+  [
+   "\ud83d\ude00",
+   855877642
+  ]
+ ]
+}
