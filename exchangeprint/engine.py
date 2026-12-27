@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
-from . import __version__, allowlist, analyst, campaigns, catalogue, entities
+from . import __version__, allowlist, analyst, campaigns, catalogue, entities, target as targets
 from .aggregate import SessionAgg, build as build_sessions
 from .archetypes import Archetypes, SparseIndex, emerging, population_report
 from .baseline import MAXIMA, TABLES, Profiles
@@ -323,14 +323,30 @@ class _Live:
 
 
 def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequence[Mapping] | None = None,
-           *, stats: Mapping[str, int] | None = None, progress: Progress | None = None) -> dict:
+           *, stats: Mapping[str, int] | None = None, progress: Progress | None = None,
+           target: targets.Target | None = None, baseline: bool = True) -> dict:
     """The report on a live window. `allow` holds allow-list entries, `stats` the counters of the
     parser. The state changes only with `learn`: it then gains the campaigns and the sessions that
-    were not flagged."""
-    if not len(state.store):
+    were not flagged. `target`: only the mail of these source addresses (DESIGN.md section 16);
+    then `baseline=False` compares with nothing and takes the configuration of an empty state."""
+    if target and learn:
+        raise ValueError("a targeted run never learns")
+    if not baseline and (not target or len(state.store)):
+        raise ValueError("a run without a baseline needs a target and an empty state")
+    if baseline and not len(state.store):
         raise ValueError("the state holds no baseline")
+    cold = not baseline
     prog = progress or Progress()
+    if target:
+        rows = [r for r in rows if target.keep(r)]
+        if not rows:
+            raise targets.NoTargetMail(target.report(stats or {}, against=None if cold else _against(rows, state)),
+                                       targets.unusable(stats or {}))
+    if cold:
+        state = State(state.cfg)
+        state.own_domains = own_domains(rows, state.cfg, lone=True)
     cfg, ctx = state.cfg, state.context()
+    ctx.target, ctx.cold = target, cold
     prog.step("sessions")
     messages = build_messages(rows, cfg, ctx.own)
     aggs = build_sessions(messages, ctx, state.profiles)
@@ -347,25 +363,29 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
             lives[-1].suppressed = "known sender"
         prog.tick(len(lives))
     prog.step("neighbours", len(lives))
-    for i, x in enumerate(lives):
+    for i, x in enumerate(() if cold else lives):
         x.hits, x.own_best = state.store.search(x.row, NEIGHBOURS, entity=x.a.entity,
                                                 exclude=(x.a.session_id,))
         prog.tick(i + 1)
     prog.step("patterns", len(lives))
     for i, x in enumerate(lives):
         x.matches = match(LIBRARY, build_view(x.a, x.fp, state.profiles))
-        x.types = _types(x, cfg)
+        x.types = _types(x, cfg, cold)
         prog.tick(i + 1)
     prog.step("clusters")
-    clusters, not_compared = _clusters(lives, cfg)
+    clusters, not_compared = ([], 0) if target else _clusters(lives, cfg)
     prog.step("archetypes")
-    kinds, vanished, drift, new_kinds = _archetypes(lives, state)
+    kinds, vanished, drift, new_kinds = _archetypes(lives, state, target)
     prog.step("campaigns")
     found, stored = _campaigns(lives, state)
     chains = {c["id"]: campaigns.kill_chain(c["events"], cfg) for c in found}
+    if target:
+        for chain in filter(None, chains.values()):
+            chain["not_evaluated"] = [s for s in chain["missing"] if s in targets.UNSEEN_STAGES]
+            chain["missing"] = [s for s in chain["missing"] if s not in targets.UNSEEN_STAGES]
 
     prog.step("analyst")
-    anomalies = [_anomaly(x, chains) for x in lives if x.types]
+    anomalies = [_anomaly(x, chains, cold) for x in lives if x.types]
     by_id = {c["id"]: c for c in found}
     for a in anomalies:
         c = by_id.get(a["campaign"])
@@ -374,10 +394,10 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
     prog.step("tables")
     start, end = messages[0].ts, max(m.ts for m in messages)
     buckets = entities.Buckets(start, end)
-    tables, totals = entities.sender_tables(messages, anomalies, state.profiles, buckets)
+    tables, totals = entities.sender_tables(messages, anomalies, state.profiles, buckets, target, cold)
     flagged = [(a, x.a) for a, x in zip(anomalies, (x for x in lives if x.types))]
     tables["ips"], ip_totals, totals["ips"] = entities.ip_table(messages, flagged, state.profiles, ctx, buckets)
-    boxes, totals["mailboxes"] = entities.mailbox_table(messages, anomalies, state.profiles, buckets)
+    boxes, totals["mailboxes"] = entities.mailbox_table(messages, anomalies, state.profiles, buckets, target, cold)
     before = {c["id"] for c in state.campaigns}
     here = {x.a.session_id for x in lives}
     nn = [x.nn for x in lives]
@@ -388,19 +408,22 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
         "messages": sum(not m.again for m in messages), "sessions": len(lives), "parse_stats": dict(stats or {}),
         "completeness": _completeness(rows),
         "thresholds": {"outlier": cfg.outlier_threshold, "cluster": cfg.cluster_threshold},
-        "baseline": {"sessions": len(state.store), "from": _iso(state.window[0]),
-                     "to": _iso(state.window[1]), "days": len(state.archetypes.days)},
+        "baseline": None if cold else {
+            "sessions": len(state.store), "from": _iso(state.window[0]), "to": _iso(state.window[1]),
+            "days": len(state.archetypes.days)},
         "score_distribution": {"p1": percentile(nn, 1), "p50": percentile(nn, 50)},
         "status": dict(Counter(s for m in messages for _, s, _ in m.rcpts)),
         "directions": dict(Counter(m.direction for m in messages)),
         "series": _series(messages, anomalies, buckets), "clusters": clusters,
         "cluster_skipped": not_compared,
-        "anomalies": anomalies, "results": [_result(x) for x in lives],
+        "anomalies": anomalies, "results": [_result(x, cold) for x in lives],
         "patterns": _pattern_counts(lives), "archetypes": kinds, "emerging": new_kinds,
         "vanished": vanished, "drift": drift,
         "campaigns": sorted((campaigns.report_dict(c, here, before, chains[c["id"]]) for c in found),
                             key=lambda c: (-c["max_risk"], c["id"])),
         **tables, "ip_totals": ip_totals, "mailboxes": boxes, "tables_total": totals}
+    if target:
+        _as_targeted(report, target, stats or {}, None if cold else _against(rows, state), aggs, {r.ip for r in rows})
     if learn:
         report["learned"] = _learn(lives, stored, state)
         state.cover(r.ts for r in rows)
@@ -409,12 +432,34 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
     return _rounded(report)
 
 
-def _types(x: _Live, cfg: Config) -> list[str]:
+def _against(rows: Sequence[Row], state: State) -> dict[str, int]:
+    """The rows of a targeted run before, within and after the period of the baseline."""
+    lo, hi = state.window
+    before, after = sum(r.ts < lo for r in rows), sum(r.ts > hi for r in rows)
+    return {"before": before, "within": len(rows) - before - after, "after": after}
+
+
+def _as_targeted(report: dict, target: targets.Target, stats: Mapping[str, int], against: Mapping | None,
+                 aggs: Sequence[SessionAgg], ips: set[str]) -> None:
+    """The target block, and None for what the choice of the rows decides or no baseline can tell."""
+    report["target"] = target.report(stats, report["rows"], report["messages"], aggs, against,
+                                     report["own_domains"]["source"], ips)
+    report["parse_stats"] = targets.own_stats(stats)
+    report["completeness"]["ip"] = None
+    report["thresholds"]["cluster"] = None
+    if against is None:
+        report["thresholds"]["outlier"] = None
+        report["score_distribution"] = {"p1": None, "p50": None}
+        for c in report["campaigns"]:
+            c["new"] = None
+
+
+def _types(x: _Live, cfg: Config, cold: bool) -> list[str]:
     """OUTLIER (unlike the baseline, and more than everyday change) and PATTERN (a strong attack or
     abuse match, as sure as that pattern can be, and always a sender on the threat list, however
     ordinary its mail looks). Clusters and campaigns are added later."""
     out = []
-    if x.nn < cfg.outlier_threshold and not all(
+    if not cold and x.nn < cfg.outlier_threshold and not all(
             analyst.is_churn(k, n) for k, n in x.severities.items()):
         out.append("OUTLIER")
     m = x.malicious_top
@@ -482,7 +527,7 @@ def _clusters(lives: Sequence[_Live], cfg: Config) -> tuple[list[dict], int]:
     return out, skipped
 
 
-def _archetypes(lives: Sequence[_Live], state: State):
+def _archetypes(lives: Sequence[_Live], state: State, target=None):
     arch = state.archetypes
     names = arch.names()
     seen, strangers = [], []
@@ -495,6 +540,8 @@ def _archetypes(lives: Sequence[_Live], state: State):
                               "tokens": x.fp.tokens, "severity": x.fp.max_severity,
                               "pattern": x.top.id if x.top else None})
         seen.append((i, campaigns.day_of(x.a.start), x.key))
+    if target:                                       # the volumes of all mail are not known
+        return [], [], [], []
     hours = (max(x.a.end for x in lives) - min(x.a.start for x in lives)) / 3600
     return *population_report(arch, seen, hours), emerging(strangers)
 
@@ -548,14 +595,14 @@ def _learn(lives: Sequence[_Live], stored: list[dict], state: State) -> dict:
 
 # --------------------------------------------------------------------------- report pieces
 
-def _anomaly(x: _Live, chains: Mapping[str, dict | None]) -> dict:
+def _anomaly(x: _Live, chains: Mapping[str, dict | None], cold: bool) -> dict:
     a, c = x.a, x.campaign
     ips = [ip for ip, _ in sorted(a.ips.items(), key=lambda kv: (-kv[1], kv[0])) if ip != campaigns.OTHER]
     out = {
         "session_id": a.session_id, "entity": a.entity, "display": a.display, "kind": a.kind,
         "own": a.own, "start": a.start, "end": a.end, "messages": a.messages,
         "recipients": a.recipients, "status": dict(a.status), "directions": dict(a.directions),
-        "types": list(x.types), "nn_score": x.nn, "nn_session": x.hits[0][0] if x.hits else None,
+        "types": list(x.types), "nn_score": None if cold else x.nn, "nn_session": x.hits[0][0] if x.hits else None,
         "own_history_score": x.own_best[1] if x.own_best else None,
         "cluster": x.cluster[0] if x.cluster else None,
         "cluster_score": x.cluster[1] if x.cluster else None, "suppressed": x.suppressed,
@@ -575,11 +622,11 @@ def _anomaly(x: _Live, chains: Mapping[str, dict | None]) -> dict:
     return out
 
 
-def _result(x: _Live) -> dict:
+def _result(x: _Live, cold: bool) -> dict:
     a, m = x.a, x.top
     return {"session_id": a.session_id, "entity": a.entity, "kind": a.kind, "start": a.start,
             "end": a.end, "messages": a.messages, "recipients": a.recipients, "status": dict(a.status),
-            "types": list(x.types), "nn_score": x.nn, "nn_session": x.hits[0][0] if x.hits else None,
+            "types": list(x.types), "nn_score": None if cold else x.nn, "nn_session": x.hits[0][0] if x.hits else None,
             "signals": [s.kind for s in x.fp.signals], "top_pattern": m.id if m else None,
             "pattern_score": m.score if m else None,
             "archetype": x.archetype[0] if x.archetype else None,

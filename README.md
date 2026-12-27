@@ -21,7 +21,7 @@ and Detection*), applied to mail; the sibling project for Azure web logs is
 
 **Contents:** [Screenshots](#screenshots) · [What message trace can show](#what-message-trace-can-and-cannot-show) ·
 [Demo](#try-the-demo) · [Splunk Cloud](#quick-start-splunk-cloud) · [Command line](#quick-start-command-line) ·
-[How detection works](#how-detection-works) · [Threat IPs](#threat-ips) · [Signals](#signals) · [Settings](#settings) · [Privacy](#privacy) ·
+[How detection works](#how-detection-works) · [Investigate one IP](#investigate-one-ip) · [Threat IPs](#threat-ips) · [Signals](#signals) · [Settings](#settings) · [Privacy](#privacy) ·
 [Tests](#tests) · [Layout](#repository-layout) · [Known limits](#known-limits)
 
 ## Screenshots
@@ -41,12 +41,14 @@ people, companies or mail. Click an image for full size.
 | [![Threat IPs](screenshots/07-threat-ips.png)](screenshots/07-threat-ips.png) | [![Shared address](screenshots/08-threat-ips-shared.png)](screenshots/08-threat-ips-shared.png) |
 | **Graph**: who wrote to whom in one campaign | **Investigate**: everything the run holds on one address, domain, network or subject |
 | [![Graph](screenshots/10-graph.png)](screenshots/10-graph.png) | [![Investigate](screenshots/11-investigate.png)](screenshots/11-investigate.png) |
-| **Patterns**: the library and what matched | **Data**: build the baseline, analyse a window |
-| [![Patterns](screenshots/03-patterns.png)](screenshots/03-patterns.png) | [![Data](screenshots/12-data.png)](screenshots/12-data.png) |
+| **Analyse one IP**: an address or range, a window, with or without the baseline | **Its result**: only the mail from that address; the banner says what was not evaluated and leads back to the full run |
+| [![Analyse one IP](screenshots/12-analyse-one-ip.png)](screenshots/12-analyse-one-ip.png) | [![Result for one IP](screenshots/13-one-ip-result.png)](screenshots/13-one-ip-result.png) |
+| **Patterns**: the library and what matched | **Data**: build the baseline, analyse a window or one address |
+| [![Patterns](screenshots/03-patterns.png)](screenshots/03-patterns.png) | [![Data](screenshots/14-data.png)](screenshots/14-data.png) |
 | **Settings**: your domains, partners, VIPs, thresholds, and the threat list for senders, IPs and networks | **Allow-list**: trusted senders, each with a reason and an end date |
-| [![Settings](screenshots/13-settings.png)](screenshots/13-settings.png) | [![Allow-list](screenshots/14-allow-list.png)](screenshots/14-allow-list.png) |
+| [![Settings](screenshots/15-settings.png)](screenshots/15-settings.png) | [![Allow-list](screenshots/16-allow-list.png)](screenshots/16-allow-list.png) |
 | **Allow-list conflict**: a trusted entry never hides a look-alike domain or a full kill chain | **Light theme** |
-| [![Allow-list conflict](screenshots/15-allow-list-conflict.png)](screenshots/15-allow-list-conflict.png) | [![Light theme](screenshots/16-overview-light.png)](screenshots/16-overview-light.png) |
+| [![Allow-list conflict](screenshots/17-allow-list-conflict.png)](screenshots/17-allow-list-conflict.png) | [![Light theme](screenshots/18-overview-light.png)](screenshots/18-overview-light.png) |
 
 ## What message trace can and cannot show
 
@@ -99,7 +101,7 @@ or Chrome 120 or later. Installing the app and changing its macros needs `sc_adm
 7. **Analyse.** Keep the suggested window (yesterday) and press *Analyse*.
 
 **Daily use:** on **Data**, tick *Add its sessions that were not flagged to the baseline*, analyse yesterday, and read **Overview**
-and **Anomalies** from the highest risk down. Use **Campaigns** for the wider picture, **[Threat IPs](#threat-ips)** for the source addresses and **Investigate** for one address.
+and **Anomalies** from the highest risk down. Use **Campaigns** for the wider picture, **[Threat IPs](#threat-ips)** for the source addresses and **[Investigate](#investigate-one-ip)** for one address.
 Confirm in the sign-in and audit logs before you act. Put senders you have checked on the allow-list, with a reason.
 The baseline lives in your browser profile, so export it from **Data** now and then.
 
@@ -165,6 +167,58 @@ exchangeprint detect demo/live.jsonl --state state --learn          # also add t
 The full design is in [DESIGN.md](DESIGN.md). [docs/CATALOGUE.md](docs/CATALOGUE.md) lists what is covered, partly covered and
 **not** covered (19, 14 and 7 detections), and the pattern library.
 
+## Investigate one IP
+
+There are two ways to ask what is known about a source address:
+
+* **Search** looks it up in the open results. It computes nothing new.
+* **Analyse one IP** (a *targeted run*) reads only the mail that came from it, over any window, and compares that with the baseline you
+  already have. Splunk returns only the rows of that address, so the window can be weeks or months; how long that takes on a real index was not measured.
+
+**In the app**
+
+1. **Search.** Type an address or range (`198.51.100.23`, `198.51.100.0/24`, `2001:db8:5::/64`) into the search box at the top (`/` jumps to it) and press
+   *Enter*. **Investigate** shows its row, sessions, senders, campaigns and mailboxes in the open run.
+2. **Analyse one IP.** On **Data**, enter up to 16 addresses or ranges (IPv4 /16 or narrower, IPv6 /48 or narrower) and a window, then press *Analyse this address*.
+   *Use the baseline* is on when there is one. *Analyse this IP over a longer window*, in Investigate and in the panel of Threat IPs, fills the card in for you.
+   It also works on dropped files and in the demo.
+
+[![The analysis of 198.51.100.23, open in Investigate](screenshots/13-one-ip-result.png)](screenshots/13-one-ip-result.png)
+
+The result opens in Investigate and lists every session, flagged or not. A banner on every tab says what the run covers and leaves out; *Back to the full run* returns to the
+earlier results. An address without mail ends as *Nothing found*, and the open run stays.
+
+**On the command line**, add `--target-ip` to `detect`. It can be repeated and takes commas. With the files of the [quick start](#quick-start-command-line), over all eleven days:
+
+```sh
+exchangeprint detect demo/baseline.jsonl demo/live.jsonl --state state --target-ip 198.51.100.23 --report ip.json
+```
+
+This finds 52 messages in 2 sessions, both likely malicious. Without a baseline, with the settings from a file:
+
+```sh
+exchangeprint detect demo/baseline.jsonl demo/live.jsonl --no-baseline --config demo/config.json --target-ip 198.51.100.23 --report ip-cold.json
+```
+
+No mail from the address is an error (exit code 1), not a clean result.
+
+**What a targeted run cannot tell**
+
+* **Only `FromIP` is matched**, never `ToIP`. It is the last host that handed the mail over, perhaps a relay. Mail recorded without a source address cannot be found.
+* **Not evaluated**, because it needs everybody's mail: clusters, emerging and vanished habits, whole networks, floods to one mailbox, replies to suspect mail,
+  forwarding, and what the mailboxes did afterwards. The page says *not evaluated*, never 0. In the demo's full run, a mailbox answers the sender behind
+  `198.51.100.23` and then sends as if misused; the targeted run cannot show that.
+* **Partial:** campaigns, kill chains, one subject from many domains, and copies blocked at another address.
+* **A sender that uses several addresses appears only with its mail from this one**, and can look better or worse than it is.
+* **Without a baseline** nothing is compared with the past, so nothing is called new or unusual. Only strong patterns, campaigns and the threat list flag a session: 0 flagged
+  is possible, and is no all-clear. Enter your own domains first; guessed from the mail of one address, they are often wrong.
+* **Mail from the baseline's own period** is partly compared with itself and can look known. The banner counts it.
+* **It never learns**: the baseline stays as it is.
+* **A shared address stays shared.** See [before you block an address](#threat-ips).
+
+An IPv4 address or range is looked up in Splunk's index. An IPv6 range is too, unless its prefix is all zeros: the search then reads all mail of the window, which is slower, and the card says so.
+The rules are in [DESIGN.md, section 16](DESIGN.md#16-targeted-runs-the-mail-of-one-address-or-range-targetpy).
+
 ## Threat IPs
 
 The **Threat IPs** tab, right after *Threat senders*, has one row per source address (`FromIP`) of the window: when it was seen, how many
@@ -172,7 +226,7 @@ messages, recipients and senders, what Exchange did with the mail, the share of 
 techniques of those findings. The tiles above filter or sort the table. In the side panel, buttons open the address's anomalies, its graph and, in
 Splunk, its raw events. *Export CSV* saves the table. In the demo it shows 571 addresses: 73 with findings, 33 of them counted as likely malicious.
 
-To look up **one address**, type it in the search box: **Investigate** shows its row, its sessions and its senders. Only the open run is searched.
+To look up **one address**, or to analyse it over a longer window, see [Investigate one IP](#investigate-one-ip).
 
 **Add your own threat IPs and networks**
 
@@ -253,11 +307,11 @@ or domain entry, which trusts only a claimed sender, does not hide an external s
 ```sh
 pip install -e ".[dev]"
 cd splunk/ui && npm ci && cd ../..                # Node 22 or later, for the app and parity tests
-python -m pytest -q                               # 568 tests, about two minutes
+python -m pytest -q                               # 594 tests, two to three minutes
 cd splunk/ui
-npm test                                          # 146 tests
+npm test                                          # 164 tests
 node build.mjs --harness                          # the page that the browser tests load
-node --test test/browser/*.spec.cjs               # 35 tests; needs Playwright's Chromium
+node --test test/browser/*.spec.cjs               # 41 tests; needs Playwright's Chromium
 npm run gate                                      # build, package, check, AppInspect
 ```
 
@@ -294,6 +348,7 @@ python tests/test_end_to_end.py s3/expected.json s3/report.json
 
 * **Synthetic calibration, no live Splunk.** See the status note above. In particular, the app counts events with `tstats` and refuses a window
   when the rows it reads are fewer; whether the two always agree on a real index is unproven.
+  *Analyse one IP* has no such count per address, so a row that Splunk fails to return would go unnoticed.
 * **Subtle spoofing is missed.** Mail in a colleague's name from a new network, without a suspicious subject, raises a signal but is usually not flagged.
 * **An attack in the baseline becomes normal**, including the network it came from.
 * **Links across the window edge are lost**: a lure received on the last baseline day and answered in the live window is not joined up.

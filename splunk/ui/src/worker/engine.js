@@ -7,6 +7,8 @@
 //   tune(state, apply = false) → dict
 //   detect(chunks, state, learn = false, allow = null, onProgress?) → report
 //     onProgress({stage, done, total}) is optional to call; stage ids as in exchangeprint/progress.py
+//   Target.parse(textOrItems, window, prefiltered) → Target; detectTarget(chunks, target, {state, config, allow,
+//     onProgress}) → report: the mail of one source address (section 16). It never changes the state
 //   State.fromJSON(text), state.toJSON() → text; state.config
 //
 // Each may also be async. A state is treated as a value: it is copied before anything may change it.
@@ -22,6 +24,11 @@ export const buildBaseline = (chunks, config, state, { onProgress } = {}) =>
 export const tune = (state, apply) => engine.tune(state, apply);
 export const detect = (chunks, state, { learn = false, allow = null, onProgress } = {}) =>
   engine.detect(chunks, state, learn, allow, onProgress);
+
+export const parseTarget = (ips, window, prefiltered) => engine.Target.parse(ips, window, prefiltered);
+/** state: the baseline to compare with, or null for none: then config holds the settings */
+export const detectTarget = (chunks, target, { state = null, config = null, allow = null, onProgress } = {}) =>
+  engine.detectTarget(chunks, target, { state, config: state ? null : checked(config), allow, onProgress });
 
 export const stateToText = (state) => state.toJSON();
 export const stateFromText = (text) => engine.State.fromJSON(text);

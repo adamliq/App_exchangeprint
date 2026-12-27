@@ -12,6 +12,7 @@ import { loads } from "./jsonio.js";
 import { CONFUSABLES, DIGIT_ZEROS, INVISIBLE, LOOKS_LIKE_I, LURES } from "./lexicons.js";
 import { PyFloat } from "./pyjson.js";
 import { cmpStr, cpLen, cpSlice, isAscii, pyLstrip, rstripChars } from "./pystr.js";
+import { Sieve } from "./target.js";
 
 export const STATUSES = ["delivered", "failed", "spam", "quarantined", "expanded", "resolved", "pending",
   "getting_status", "none", "recalled", "other"];
@@ -292,8 +293,12 @@ function unwrap(rec) {
   return rec;
 }
 
-/** One record -> Row, or null with the reason counted in `stats`. Never throws. */
-export function parseRecord(rec, cfg, stats) {
+/** The message of a record: its trace id, or what stands in for one */
+const keyOf = (tid, mid, who, ts) => cpSlice(str(tid).toLowerCase(), 0, 64) || `${mid}|${who}|${Math.floor(ts * 1e6 + 0.5)}`;
+
+/** One record -> Row, or null with the reason counted in `stats`. Never throws. `sieve` (target.js):
+ * the records it does not take are counted there alone. */
+export function parseRecord(rec, cfg, stats, sieve = null) {
   rec = unwrap(rec);
   if (rec === null) { count(stats, "records"); count(stats, "bad_record"); return null; }
   const plan = planOf(rec);
@@ -307,13 +312,15 @@ export function parseRecord(rec, cfg, stats) {
   };
   const time = str(val("time"));
   if (time === SENTINEL) return null;
-  count(stats, "records");
-  if (!plan.time.length && !plan.recipient.length) { count(stats, "bad_record"); return null; }
+  if (!plan.time.length && !plan.recipient.length) { count(stats, "records"); count(stats, "bad_record"); return null; }
   let ts = parseTime(time);
   if (ts === null) {
     const v = val("time2");
     ts = parseTime(isFloat(v) ? String(Number(v)) : str(v));
   }
+  const ip = normIp(str(val("fromip")));
+  if (sieve && !sieve.takes(ts, ip, () => keyOf(val("tid"), cpSlice(str(val("mid")), 0, 320), readSender(str(val("sender")))[0], ts))) return null;
+  count(stats, "records");
   if (ts === null) { count(stats, "no_time"); return null; }
   const rcpt = normAddr(str(val("recipient")));
   if (!rcpt) { count(stats, "no_recipient"); return null; }
@@ -322,10 +329,10 @@ export function parseRecord(rec, cfg, stats) {
   const [who, bounce, srs, viaAddr] = readSender(str(val("sender")));
   const sub = readSubject(str(val("subject")), cfg.subject_mode);
   const mid = cpSlice(str(val("mid")), 0, 320);
-  return { key: cpSlice(str(val("tid")).toLowerCase(), 0, 64) || `${mid}|${who}|${Math.floor(ts * 1e6 + 0.5)}`,
+  return { key: keyOf(val("tid"), mid, who, ts),
     recipient: rcpt, ts, status, sender: who, sender_key: senderKey(who), bounce, srs, via_addr: viaAddr,
     tpl: sub.tpl, subject: sub.redacted, lures: sub.lures, reply: sub.reply, forward: sub.forward,
-    size: int(val("size")), ip: normIp(str(val("fromip"))), to_ip: normIp(str(val("toip"))), mid,
+    size: int(val("size")), ip, to_ip: normIp(str(val("toip"))), mid,
     org: cpSlice(str(val("org")).toLowerCase(), 0, 255) };
 }
 
@@ -477,8 +484,9 @@ function* csvRecords(text) {
 }
 
 /** One row per (message, recipient): the most final status wins, then the smaller row. The result
- * is sorted by (time, key, recipient), whatever the input order. */
-export function dedupe(rows, stats) {
+ * is sorted by (time, key, recipient), whatever the input order. `sparse`: the mail of one address,
+ * where a few rows after a long silence are no wrong dates. */
+export function dedupe(rows, stats, sparse = false) {
   const best = new Map(), lowest = new Map();               // lowest: keys seen in a transient status
   let n = 0;
   for (const r of rows) {
@@ -495,7 +503,7 @@ export function dedupe(rows, stats) {
   for (const [k, f] of lowest) upgraded += finality(best.get(k).status) > f;
   count(stats, "status_upgraded", upgraded);
   const out = inTime([...best.values()]
-    .sort((a, b) => a.ts - b.ts || cmpStr(a.key, b.key) || cmpStr(a.recipient, b.recipient)));
+    .sort((a, b) => a.ts - b.ts || cmpStr(a.key, b.key) || cmpStr(a.recipient, b.recipient)), (r) => r.ts, sparse);
   count(stats, "bad_time", best.size - out.length);
   count(stats, "rows", out.length);
   for (const k of STAT_KEYS) stats[k] ??= 0;
@@ -504,26 +512,28 @@ export function dedupe(rows, stats) {
 
 const STRAY_DAYS = 400, STRAY_GAP = 7 * 86400, STRAY_SHARE = 0.01;
 
-/** `rows` (in time order) without wrong dates, judged without a clock: one row dated years ahead
+/** `rows` (in order of their time at(row)) without wrong dates, judged without a clock: one row dated years ahead
  * would make the whole baseline look out of date. Dropped are rows more than STRAY_DAYS from the
- * middle row, and groups of under STRAY_SHARE of the rows with STRAY_GAP of silence around them. */
-function inTime(rows) {
+ * middle row and, unless `sparse`, groups of under STRAY_SHARE of the rows with STRAY_GAP of silence
+ * around them. */
+function inTime(rows, at, sparse = false) {
   if (!rows.length) return rows;
-  const middle = rows[Math.floor(rows.length / 2)].ts;
-  rows = rows.filter((r) => Math.abs(r.ts - middle) <= STRAY_DAYS * 86400);
+  const middle = at(rows[Math.floor(rows.length / 2)]);
+  rows = rows.filter((r) => Math.abs(at(r) - middle) <= STRAY_DAYS * 86400);
+  if (sparse) return rows;
   const groups = [[rows[0]]];
   for (let i = 1; i < rows.length; i++) {
-    if (rows[i].ts - rows[i - 1].ts >= STRAY_GAP) groups.push([]);
+    if (at(rows[i]) - at(rows[i - 1]) >= STRAY_GAP) groups.push([]);
     groups[groups.length - 1].push(rows[i]);
   }
   return groups.length === 1 ? rows : groups.filter((g) => g.length >= STRAY_SHARE * rows.length).flat();
 }
 
-function* rowsOf(docs, cfg, stats) {
+function* rowsOf(docs, cfg, stats, sieve) {
   for (const text of docs) {
     // Python encodes the text on the way: a lone surrogate becomes '?'
     for (const rec of iterRecords(isWellFormed(text) ? text : text.replace(LONE_SURROGATE, "?"), stats)) {
-      const r = parseRecord(rec, cfg, stats);
+      const r = parseRecord(rec, cfg, stats, sieve);
       if (r) yield r;
     }
   }
@@ -531,6 +541,11 @@ function* rowsOf(docs, cfg, stats) {
 const isWellFormed = (s) => (s.isWellFormed ? s.isWellFormed() : !LONE.test(s));
 const LONE = /[\ud800-\udfff]/u;
 
-/** De-duplicated, sorted rows of one text, or of several complete documents. */
-export const rowsFromText = (text, cfg, stats = {}) =>
-  dedupe(rowsOf(typeof text === "string" ? [text] : text, cfg, stats), stats);
+/** De-duplicated, sorted rows of one text, or of several complete documents; with a Target only its
+ * rows, the others counted as `target_*`. */
+export function rowsFromText(text, cfg, stats = {}, target = null) {
+  const sieve = target && new Sieve(target);
+  const rows = dedupe(rowsOf(typeof text === "string" ? [text] : text, cfg, stats, sieve), stats, !!target);
+  sieve?.count(rows, stats, inTime);
+  return rows;
+}

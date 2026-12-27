@@ -22,7 +22,7 @@ export async function runDemo(api, base, { entries = null, signal = null, onProg
     const text = await readText(await (await get(base + man.report.file)).arrayBuffer());
     const report = JSON.parse(text);
     const got = await sha256Hex(canonical(report));
-    return { run: api.open(report, { label: "demo", source: "python" }), badge: got === want
+    return { run: api.open(report, { label: "demo", source: "python", from: "demo" }), badge: got === want
       ? { ok: true, text: "Python report (verified)", detail: `The browser engine did not start, so the demo shows the Python engine's report. sha-256 ${got}` }
       : { ok: false, text: "report digest mismatch", detail: `got ${got}, manifest ${want}` } };
   }
@@ -33,7 +33,7 @@ export async function runDemo(api, base, { entries = null, signal = null, onProg
   const { report } = await api.detect({ source: "demo", learn: !!man.flow?.learn }, opts);
   onProgress({ stage: "verify" });
   const got = await sha256Hex(canonical(report));
-  return { run: api.open(report, { label: "demo", entries }), badge: got === want
+  return { run: api.open(report, { label: "demo", entries, from: "demo" }), badge: got === want
     ? { ok: true, text: "identical to the Python engine", detail: `sha-256 ${got}` }
     : { ok: false, text: "differs from the Python engine", detail: `browser ${got}, Python ${want}` } };
 }

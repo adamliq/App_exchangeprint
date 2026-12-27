@@ -42,7 +42,7 @@ function factorsOf(a, campaign, chain) {
   if (cluster) {
     f.push([2, `Near-identical behaviour from ${cluster.cluster_keys} senders (similarity ${share(cluster.min_similarity)} to ${share(cluster.max_similarity)})`]);
   }
-  if (a.nn_score < 0.5) f.push([1, `Little resemblance to any baseline session (${share(a.nn_score)})`]);
+  if (a.nn_score !== null && a.nn_score < 0.5) f.push([1, `Little resemblance to any baseline session (${share(a.nn_score)})`]);
   const top = a.matched_patterns[0] ?? null;
   const attack = top?.family === "attack", sure = top?.confidence === "high";
   if (attack && sure) f.push([1, `Matches the known pattern '${top.name}' (score ${fixed2(top.score)}, high confidence)`]);

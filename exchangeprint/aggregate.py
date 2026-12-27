@@ -281,7 +281,7 @@ def aggregate(s: Session, ctx: Context) -> SessionAgg:
 def build(messages: Sequence[Message], ctx: Context, profiles: "Profiles") -> list[SessionAgg]:
     """Messages -> marked session aggregates, ordered by (start, entity). `profiles` is the
     history before this batch (empty for a first baseline)."""
-    aggs = [aggregate(s, ctx) for s in sessionize(messages, ctx.cfg)]
+    aggs = [aggregate(s, ctx) for s in sessionize(messages, ctx.cfg, ctx.target and ctx.target.keep_entity)]
     _relate(aggs)
     mark(aggs, messages, profiles, ctx)
     return aggs
@@ -306,21 +306,24 @@ def _relate(aggs: list[SessionAgg]) -> None:
 def mark(aggs: list[SessionAgg], messages: Sequence[Message], profiles: "Profiles",
          ctx: Context) -> None:
     """Fill `known_contact`, `out_nets` and `marks`. Judged within the batch; `profiles` only says what is
-    usual."""
+    usual. In a targeted run the mail of own mailboxes is not here, so nothing is said about it."""
     first = _mark_contacts(aggs, messages)
-    usual = _usual_templates(messages, profiles)
+    usual = _usual_templates(messages, profiles, ctx)
     _mark_distributed(aggs, messages, usual, first, profiles, ctx)
     _mark_after_block(aggs, messages, usual, profiles, ctx)
     _mark_forged(aggs, messages, usual, profiles)
+    if ctx.target:
+        return
     _mark_forwarding(aggs, messages, ctx)
     _mark_replies(aggs, profiles, ctx)
 
 
-def _usual_templates(messages: Sequence[Message], profiles: "Profiles"):
+def _usual_templates(messages: Sequence[Message], profiles: "Profiles", ctx: Context):
     """-> a test for templates that say nothing about a campaign: blank or one word, popular in
-    the baseline or, when there is none yet, seen on ROUTINE_DAYS days of this batch."""
+    the baseline or, while the first one is built, seen on ROUTINE_DAYS days of this batch. A run
+    without a baseline learns nothing from its batch: an attacker can repeat a subject for days."""
     days: dict[str, set[int]] = {}
-    if not profiles.n_sessions:
+    if not profiles.n_sessions and not ctx.cold:
         for m in messages:
             days.setdefault(m.tpl, set()).add(int(m.ts // 86400))
 
@@ -357,7 +360,8 @@ def _wrote_to(first: dict[str, float], address: str, before: float) -> bool:
 
 def _mark_distributed(aggs, messages, usual, first, profiles, ctx: Context) -> None:
     """One subject template sent in from many registrable domains within the window. Only
-    strangers count: many people answer one mail of ours with one subject."""
+    strangers count: many people answer one mail of ours with one subject. That mail is not here in a
+    targeted run, so no reply counts there."""
     cfg = ctx.cfg
     by_tpl: dict[str, list[Message]] = {}
     sent: dict[str, float] = {}         # template -> first own mail with it to the outside
@@ -365,7 +369,7 @@ def _mark_distributed(aggs, messages, usual, first, profiles, ctx: Context) -> N
         if m.direction == "outbound":
             sent.setdefault(m.tpl, m.ts)
         elif (m.direction == "inbound" and m.sender and not m.bounce and m.tpl
-              and not (m.reply and sent.get(m.tpl, m.ts) < m.ts)
+              and not (m.reply and (ctx.target or sent.get(m.tpl, m.ts) < m.ts))
               and profiles.history("snd:" + m.sender_key) < cfg.min_history
               and not _wrote_to(first, m.sender, m.ts) and not profiles.was_contacted(m.sender)):
             by_tpl.setdefault(m.tpl, []).append(m)

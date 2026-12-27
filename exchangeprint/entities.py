@@ -102,7 +102,7 @@ def _rollup(found: Sequence[Mapping]) -> dict:
         "verdict": max((a["analysis"]["verdict"] for a in found), key=VERDICTS.index, default=None)}
 
 
-def _sender_row(kind: str, s: _Sender, found: Sequence[Mapping], new: bool) -> dict:
+def _sender_row(kind: str, s: _Sender, found: Sequence[Mapping], new: bool | None) -> dict:
     return {
         "key": s.key, "kind": kind, "own": s.own, "first_seen": s.first, "last_seen": s.last,
         "messages": s.messages, "recipients": len(s.rcpts), "delivered": s.delivered,
@@ -123,9 +123,10 @@ def _cut(rows: list, flagged: Callable, busy: Callable) -> list:
 
 
 def sender_tables(messages: Sequence, anomalies: Sequence[Mapping], profiles,
-                  b: Buckets) -> tuple[dict[str, list], dict[str, int]]:
+                  b: Buckets, target=None, cold: bool = False) -> tuple[dict[str, list], dict[str, int]]:
     """({senders, domains, networks}, their full sizes), unsorted (allowlist.apply sorts). Own
-    mailboxes are listed as senders only; networks are those of inbound mail."""
+    mailboxes are listed as senders only; networks are those of inbound mail, in a targeted run only
+    those that belong to the target as a whole. `new` is None without a baseline."""
     tables: dict[str, dict[str, _Sender]] = {"senders": {}, "domains": {}, "networks": {}}
 
     def add(table: str, key: str, own: bool, m) -> None:
@@ -134,11 +135,12 @@ def sender_tables(messages: Sequence, anomalies: Sequence[Mapping], profiles,
             s = tables[table][key] = _Sender(key, own, m.ts, b)
         s.add(m, b)
 
+    whole = target.covers_net if target else lambda net: True
     for m in messages:
         add("senders", m.sender_key or "<>", m.own, m)
         if not m.own and m.sreg:
             add("domains", m.sreg, False, m)
-        if m.direction == "inbound" and m.ipc == "public" and m.sender:
+        if m.direction == "inbound" and m.ipc == "public" and m.sender and whole(m.net):
             add("networks", m.net, False, m)
     found = _finding_index(anomalies)
     is_new = {
@@ -151,7 +153,10 @@ def sender_tables(messages: Sequence, anomalies: Sequence[Mapping], profiles,
         total[t] = len(rows)
         kept = _cut(list(rows.values()), lambda s, t=t: (t, s.key) in found,
                     lambda s: (-s.messages, s.key))
-        out[t] = [_sender_row(kinds[t], s, found.get((t, s.key), ()), is_new[t](s.key)) for s in kept]
+        out[t] = [_sender_row(kinds[t], s, found.get((t, s.key), ()), None if cold else is_new[t](s.key))
+                  for s in kept]
+    if target and not total["networks"] and not target.all_nets:
+        total["networks"] = None                    # not evaluated, which is not "none"
     return out, total
 
 
@@ -247,8 +252,10 @@ def _on_freemail(found: Sequence[Mapping]) -> bool:
     return bool(found) and all(is_freemail(domain_of(a["entity"])) for a in found if a["analysis"]["verdict"] == worst)
 
 
-def _ip_row(s: _Source, profiles) -> dict:
-    users = None if s.shared == "microsoft" else profiles.popularity("nets", s.net)
+def _ip_row(s: _Source, profiles, ctx) -> dict:
+    """Not compared with a baseline that is not there, nor with a network of which only this address
+    is known: None."""
+    users = None if s.shared == "microsoft" or ctx.cold else profiles.popularity("nets", s.net)
     return {
         "key": s.key, "kind": "ip", "network": s.net, "shared": s.shared, "freemail": s.freemail,
         "threat_list": s.listed or None, "new_net": None if users is None else not users,
@@ -263,14 +270,15 @@ def _ip_row(s: _Source, profiles) -> dict:
         "n_finding_senders": len(s.bad_senders), "first_block": s.first_block,
         "delivered_after_block": s.after,
         "time_to_block": None if s.bad_block is None else s.bad_block - s.bad_first,
-        "freemail_finding": _on_freemail(s.found), "network_findings": sum(a["kind"] == "net" for a in s.beside),
+        "freemail_finding": _on_freemail(s.found), "network_findings":
+            sum(a["kind"] == "net" for a in s.beside) if not ctx.target or ctx.target.covers_net(s.net) else None,
         "sessions": [a["session_id"] for a in s.found], "uncredited": [a["session_id"] for a in s.beside],
         **_rollup(s.found), "series": s.series}
 
 
 def _sum(rows: Sequence[Mapping]) -> dict:
     out = {"ips": len(rows), "flagged": sum(r["anomalies"] > 0 for r in rows),
-           "network_only": sum(not r["anomalies"] and r["network_findings"] > 0 for r in rows),
+           "network_only": sum(not r["anomalies"] and (r["network_findings"] or 0) > 0 for r in rows),
            "likely_malicious": sum(r["verdict"] == VERDICTS[2] for r in rows),
            "suspicious": sum(r["verdict"] == VERDICTS[1] for r in rows),
            "listed": sum(r["threat_list"] is not None for r in rows),
@@ -337,7 +345,7 @@ def ip_table(messages: Sequence, flagged: Sequence[tuple[Mapping, object]], prof
         s.beside = beside.get(s.key, [])
         if s.key in ctx.threat.cidrs:
             s.listed = "address"
-        r = _ip_row(s, profiles)
+        r = _ip_row(s, profiles, ctx)
         for i, n in enumerate(s.series):
             series["ips"][i] += n > 0
             series["messages"][i] += n
@@ -355,6 +363,13 @@ def ip_table(messages: Sequence, flagged: Sequence[tuple[Mapping, object]], prof
               "freemail": _sum([r for r in out if r["freemail_finding"] and not r["shared"]]),
               "rest": _sum([r for r in out if r["key"] not in keys]), "excluded": left,
               "findings_without_ip": lost, "shared_domains": SHARED_DOMAINS, "series": series}
+    if ctx.target:                                  # what the choice of the rows decides, or hides
+        left["no_ip_messages"] = left["inbound_no_ip"] = totals["findings_without_ip"] = None
+    for part in ("all", "shared", "freemail", "rest"):
+        if ctx.target and not ctx.target.all_nets:
+            totals[part]["network_only"] = None
+        if ctx.cold:
+            totals[part]["new_nets"] = None
     return kept, totals, len(out)
 
 
@@ -382,9 +397,10 @@ def _stage(row: Mapping, own: Sequence[Mapping]) -> str | None:
 
 
 def mailbox_table(messages: Sequence, anomalies: Sequence[Mapping], profiles,
-                  b: Buckets) -> tuple[list[dict], int]:
+                  b: Buckets, target=None, cold: bool = False) -> tuple[list[dict], int]:
     """(rows, full size) of the own mailboxes with inbound or outbound mail. Suspicious mail is
-    mail of an external sender with an unsuppressed anomaly that is not benign."""
+    mail of an external sender with an unsuppressed anomaly that is not benign. A targeted run lists
+    who got mail from the target; what the mailboxes sent themselves is None there."""
     bad = {a["entity"][4:]: a for a in anomalies
            if a["kind"] == "snd" and not a["own"] and not a["suppressed"] and a["entity"] != "snd:<>"
            and a["analysis"]["verdict"] != VERDICTS[0]}
@@ -402,6 +418,8 @@ def mailbox_table(messages: Sequence, anomalies: Sequence[Mapping], profiles,
     known: dict[str, bool] = {}
     for m in messages:
         if m.direction == "outbound" and m.sender:
+            if target:
+                continue
             r = box(m.sender)
             r["outbound"] += 1
             r["external_recipients"].update(x[0] for x in m.rcpts)
@@ -428,7 +446,7 @@ def mailbox_table(messages: Sequence, anomalies: Sequence[Mapping], profiles,
                         r["suspicious_senders"][sender] += 1
     own_found: dict[str, list] = {}
     for a in anomalies:
-        if a["own"] and not a["suppressed"]:
+        if a["own"] and not a["suppressed"] and not target:
             own_found.setdefault(a["entity"][4:], []).append(a)
     rows = _cut(list(boxes.values()), lambda r: r["address"] in own_found or r["suspicious_senders"],
                 lambda r: (-r["inbound"], -r["outbound"], r["address"]))
@@ -444,6 +462,10 @@ def mailbox_table(messages: Sequence, anomalies: Sequence[Mapping], profiles,
              "engaged": "reply_to_suspect" in kinds, "misuse": sorted(kinds & MISUSE_KINDS),
              "max_risk": max((a["analysis"]["risk_score"] for a in own), default=None)}
         r["stage"] = _stage(r, own)
+        if target:
+            r.update(dict.fromkeys(("outbound", "external_recipients", "engaged", "misuse", "stage")))
+        if cold:
+            r["first_contact"] = None
         out.append(r)
     out.sort(key=lambda r: (-(-1 if r["max_risk"] is None else r["max_risk"]), -r["suspicious_delivered"],
                             -r["inbound"], r["address"]))

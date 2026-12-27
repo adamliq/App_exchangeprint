@@ -8,19 +8,26 @@
 // Every search ends in a sentinel row. A slice without it, with fewer events than the census counted
 // for it, or whose job says that events are missing is fetched again, and after three tries the
 // whole request fails: a result that is known to be partial is never passed on.
+//
+// With a `target` (the CIDRs of a targeted run, DESIGN.md 16.7) Splunk returns only the rows of those
+// source addresses. The census still counts all events, so it sets the slices, but neither the row cap
+// nor the number of rows that must arrive.
 import { SplunkError, chunksOf, isTransient, sleep } from "./rest.js";
-import { CENSUS_SEARCH, ROWS_SEARCH, SENTINEL, CsvRecords, csvCells, epochOf, parseCensus } from "./spl.js";
+import { CENSUS_SEARCH, ROWS_SEARCH, SENTINEL, CsvRecords, csvCells, epochOf, parseCensus, targetSearch, targetTerms } from "./spl.js";
 
 export const DEFAULTS = Object.freeze({ cap: 1_000_000, dayRows: 200_000, pad: 3600, concurrency: 2, tries: 3, backoffMs: 1000,
-  minSplit: 600, chunkChars: 4 << 20, maxPad: 86400 });
+  minSplit: 600, chunkChars: 4 << 20, maxPad: 86400,
+  targetDays: 7, targetEvents: 2_000_000 });       // what one slice of a targeted run may read through
 const HOUR = 3600, DAY = 86400;
 const CUT = new Error("the result ended early");
 const WRONG_DATE = 400 * DAY;              // further off is a wrong date, which the engine drops (bad_time)
 
-/** The window holds more events than the row cap; detail is the plan with the choices. */
+/** The window holds more events than the row cap; detail is the plan with the choices. For a targeted run,
+ * which cannot count beforehand: more rows arrived than the cap allows. */
 export class RowCapError extends Error {
   constructor(plan) {
-    super(`This window holds ${plan.events} events, more than the limit of ${plan.cap}. Choose a shorter window or raise the limit.`);
+    super(plan.target ? `More than ${plan.cap} rows came from this source address in the window, the limit. Choose a shorter window or raise the limit.` :
+      `This window holds ${plan.events} events, more than the limit of ${plan.cap}. Choose a shorter window or raise the limit.`);
     this.name = "RowCapError";
     this.detail = plan;
   }
@@ -70,6 +77,28 @@ export function planSlices(census, { earliest, latest, cap = DEFAULTS.cap, dayRo
   return { window: [earliest, latest], pad, events, cap, over, hours, slices, choices, busiest: Math.max(0, ...perDay.values()) };
 }
 
+/**
+ * The plan of a targeted run: as planSlices, with {target, prefilter}. `events` is all mail that is read
+ * through, so it is never `over`; no slice has a `counted`. With `prefilter` (the index finds the address)
+ * a slice joins whole days; else it is as for a full run. The ends reach a whole day further, because
+ * the few rows of one address do not show how far _time is from Received.
+ */
+export function planTarget(census, target, opts) {
+  const o = { ...DEFAULTS, ...opts }, prefilter = targetTerms(target) !== "";
+  const plan = planSlices(census, { ...o, pad: o.maxPad, dayRows: prefilter ? Infinity : o.dayRows });
+  let slices = plan.slices.map(({ earliest, latest, counted }) => ({ earliest, latest, events: counted.events }));
+  if (prefilter) {
+    const days = slices;
+    slices = [];
+    for (const d of days) {
+      const last = slices.at(-1);
+      if (!last || last.days >= o.targetDays || last.events + d.events > o.targetEvents) slices.push({ ...d, days: 1 });
+      else Object.assign(last, { latest: d.latest, events: last.events + d.events, days: last.days + 1 });
+    }
+  }
+  return { ...plan, over: false, choices: null, target, prefilter, slices: slices.map(({ earliest, latest }) => ({ earliest, latest })) };
+}
+
 /** Reads one slice's CSV: keeps the rows of the window as self-contained CSV chunks. */
 export class SliceReader {
   /** counted {from, to}: the _time range whose events the census counted (`counted` counts them here) */
@@ -91,7 +120,7 @@ export class SliceReader {
       const cols = csvCells(r);
       this.received = cols.indexOf("received");
       this.time = cols.indexOf("time");
-      if (this.received < 0 || this.time < 0) throw new Error("The search did not return the expected columns: check the macro exchangeprint_rows");
+      if (this.received < 0 || this.time < 0) throw new Error("The search did not return the expected columns: check the macro exchangeprint_rows or exchangeprint_columns");
       this.header = r;
       return;
     }
@@ -127,8 +156,9 @@ export class SplunkSource {
     this.retries = 0;
   }
 
-  /** {earliest, latest: epoch seconds or Splunk time modifiers, cap?} → the plan of planSlices */
-  async plan({ earliest, latest, cap }, { signal } = {}) {
+  /** {earliest, latest: epoch seconds or Splunk time modifiers, cap?, target?: [CIDR]} → the plan of
+   * planSlices or planTarget */
+  async plan({ earliest, latest, cap, target = null }, { signal } = {}) {
     const given = [earliest, latest];
     const words = given.filter((t) => typeof t !== "number");
     if (words.some((t) => !t)) throw new Error("Choose a start and an end for the window");
@@ -139,7 +169,8 @@ export class SplunkSource {
       await this.stream(CENSUS_SEARCH, { earliest: a, latest: b }, reader, signal);
       return parseCensus(reader.text) ?? CUT;
     }, "The count of the events in this window", signal);
-    return planSlices(census, { ...this.opts, earliest: a, latest: b, cap: cap ?? this.opts.cap });
+    const opts = { ...this.opts, earliest: a, latest: b, cap: cap ?? this.opts.cap };
+    return target ? planTarget(census, target, opts) : planSlices(census, opts);
   }
 
   /** The result of `fetch`, tried again while it is an Error (what is missing) or throws a fault that may pass. */
@@ -190,20 +221,20 @@ export class SplunkSource {
   }
 
   /** A slice → [SliceReader]; a search that Splunk ended early is cut in half (two readers or more). */
-  async slice(s, window, signal, onJob) {
+  async slice(s, window, signal, onJob, search = ROWS_SEARCH) {
     const { minSplit, chunkChars } = this.opts;
     const at = `${new Date(s.earliest * 1000).toISOString().slice(0, 16)}Z`;
     return this.whole(async () => {
       const reader = new SliceReader(window, chunkChars, s.counted);
       let readers = [reader];
       try {
-        await this.stream(ROWS_SEARCH, s, reader, signal, onJob);
+        await this.stream(search, s, reader, signal, onJob);
         reader.end();
         if (!reader.complete) return CUT;
       } catch (e) {
         if (!e?.finalized || s.latest - s.earliest < 2 * minSplit) throw e;
         const mid = Math.floor((s.earliest + s.latest) / 2);
-        const half = (range) => this.slice({ ...s, ...range, ...(s.counted ? { counted: { ...s.counted, events: 0 } } : {}) }, window, signal, onJob);
+        const half = (range) => this.slice({ ...s, ...range, ...(s.counted ? { counted: { ...s.counted, events: 0 } } : {}) }, window, signal, onJob, search);
         readers = [...await half({ latest: mid }), ...await half({ earliest: mid })];
       }
       const got = readers.reduce((n, r) => n + r.counted, 0), want = s.counted?.events ?? 0;
@@ -211,7 +242,8 @@ export class SplunkSource {
     }, `The part of the window from ${at}`, signal);
   }
 
-  /** The rows of a window: {chunks: [CSV text], ingest: {source, window, events, rows, outside, slices, retries, mode}} */
+  /** The rows of a window: {chunks: [CSV text], ingest: {source, window, events, rows, outside, slices, retries, mode}}.
+   * With range.target the ingest also has {target, prefilter}, and `events` are those of all mail in the window. */
   async collect(range, { signal, onProgress = () => {} } = {}) {
     onProgress({ stage: "plan", done: 0, total: null });
     const plan = await this.plan(range, { signal });
@@ -220,6 +252,7 @@ export class SplunkSource {
 
     let next = 0, done = 0, rows = 0;
     const slices = [...plan.slices], results = [];
+    const search = plan.target ? targetSearch(plan.target) : ROWS_SEARCH;
     const stop = new AbortController();             // one failed slice stops the others
     const both = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
     const report = (detail) => onProgress({ stage: "fetch", done, total: slices.length, rows, ...(detail ? { detail } : {}) });
@@ -227,9 +260,10 @@ export class SplunkSource {
       while (next < slices.length) {
         const k = next++;
         results[k] = await this.slice(slices[k], plan.window, both,
-          (j) => report(`search job ${j.state || ""} ${Math.round(100 * (j.progress || 0))} %`));
+          (j) => report(`search job ${j.state || ""} ${Math.round(100 * (j.progress || 0))} %`), search);
         done++;
         rows += results[k].reduce((n, r) => n + r.rows, 0);
+        if (plan.target && rows > plan.cap) throw new RowCapError({ ...plan, over: true, rows, choices: { newest: null, cap: 2 * plan.cap } });
         report();
       }
     };
@@ -257,6 +291,7 @@ export class SplunkSource {
     const readers = results.flat();
     return { chunks: readers.flatMap((r) => r.chunks),
       ingest: { source: "splunk", window: plan.window, events: plan.events, rows, outside: readers.reduce((n, r) => n + r.outside, 0),
-        slices: slices.length, retries: this.retries, mode: this.mode } };
+        slices: slices.length, retries: this.retries, mode: this.mode,
+        ...(plan.target ? { target: plan.target, prefilter: plan.prefilter } : {}) } };
   }
 }

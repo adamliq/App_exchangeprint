@@ -17,7 +17,8 @@ export class Api {
     this.baseline = init?.state || null;        // {sessions, from, to, days, own_domains, thresholds, built_with} | null
     this.config = init?.config || null;
     this.defaults = init?.defaults || null;
-    this.runs = [];                             // reports opened in this tab, newest first: [{id, label, source, model}]
+    this.runs = [];                             // reports opened in this tab, newest first: [{id, label, source, from, model}]
+    this.current = null;                        // the run on screen (app.jsx)
     this.seq = 0;
     // a restarted worker has what its storage kept, which is nothing when that is memory
     engine?.on?.("restarted", ({ init: i }) => { if (i) { this.baseline = i.state; this.config = i.config; } });
@@ -38,13 +39,17 @@ export class Api {
 
   /**
    * Open a report, marked with the analyst's allow-list (entries). A report that comes with marks
-   * of its own (command line with --allowlist) keeps them.
+   * of its own (command line with --allowlist) keeps them. from: "splunk" | "files" | "demo", the source
+   * of its mail, or null.
    */
-  open(report, { label, source = "engine", entries = null }) {
+  open(report, { label, source = "engine", entries = null, from = null }) {
     const ownMarks = !!report.allowlist;
     if (!ownMarks && entries?.length) apply(report, entries);
-    const run = { id: `run-${++this.seq}`, label, source, ownMarks, model: new ReportModel(report, { label, source }) };
-    this.runs = [run, ...this.runs].slice(0, 8);
+    const run = { id: `run-${++this.seq}`, label, source, from, ownMarks, model: new ReportModel(report, { label, source }), back: null };
+    // an analysis of one address knows the full run it was started from, which is kept as long as it
+    if (run.model.target) run.back = this.current?.model.target ? this.current.back : this.current?.id ?? null;
+    const all = [run, ...this.runs], needed = new Set(all.slice(0, 8).map((r) => r.back));
+    this.runs = all.filter((r, i) => i < 8 || needed.has(r.id) || r.id === all.find((x) => !x.model.target)?.id);
     return run;
   }
   openText(text, label, entries) { return this.open(parseReportText(text), { label, source: "imported", entries }); }
@@ -69,7 +74,7 @@ export class Api {
     }
     return r;
   }
-  /** → {report, ingest, state?}. The allow-list is applied by open(), so scores never depend on it. */
+  /** req also: learn, or target: {ips} with baseline: false for none. → {report, ingest, state?}. The allow-list is applied by open(), so scores never depend on it. */
   async detect(req, opts) { const r = await this.call("detect", req, opts); if (r.state) this.baseline = r.state; return r; }
   async setConfig(config, replace = true) {
     const r = await this.call("setConfig", { config, replace });

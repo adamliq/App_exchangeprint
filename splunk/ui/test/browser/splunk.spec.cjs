@@ -6,54 +6,10 @@ const { describe, test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const zlib = require("node:zlib");
 const { start, skip, tab, DEMO } = require("./_pw.cjs");
+const { demoEvents, splunkd, inSplunk, gz, EXPORT } = require("./_splunkd.cjs");
 
 const why = skip || (!fs.existsSync(path.join(DEMO, "manifest.json")) ? "no demo data: run python -m exchangeprint demo --out docs/demo/data" : false);
-const EXPORT = "search/v2/jobs/export";
-const gz = (name) => zlib.gunzipSync(fs.readFileSync(path.join(DEMO, name))).toString("utf8");
-const inSplunk = { fn: () => {
-  window.$C = { LOCALE: "en-US", USERNAME: "ana", APP: "exchangeprint", SPLUNKD_PATH: "/en-US/splunkd/__raw", MRSPARKLE_PORT_NUMBER: "8000" };
-  document.cookie = "splunkweb_csrf_token_8000=tok";
-} };
-
-/** The events of the demo's CSV files, with the _time that Splunk would have given them. */
-function demoEvents() {
-  let header;
-  const events = ["baseline.csv.gz", "live.csv.gz"].flatMap((f) => {
-    const [head, ...lines] = gz(f).trimEnd().split("\n");
-    header = head;
-    return lines.filter((l) => !l.startsWith("~end")).map((l) => {
-      const received = l.slice(0, l.indexOf(",")), time = Date.parse(`${received.slice(0, 23)}Z`) / 1000;
-      return { time, line: `${received},${time}${l.slice(received.length + 1)}` };
-    });
-  });
-  assert.ok(header.startsWith("received,time,org,"));
-  return { header, events };
-}
-
-/** routes of a splunkd with its export endpoint and search jobs; lose(event): rows a search leaves out. */
-function splunkd({ header, events }, calls, state) {
-  const jobs = [], send = (res, text, type = "application/json") => { res.writeHead(200, { "content-type": type }); res.end(text); return true; };
-  return (req, res, url, body) => {
-    if (!url.pathname.startsWith("/en-US/splunkd/__raw/")) return false;
-    const form = new URLSearchParams(body), search = form.get("search") || "", from = Number(form.get("earliest_time")), to = Number(form.get("latest_time"));
-    calls.push({ path: url.pathname, method: req.method, search, csrf: req.headers["x-splunk-form-key"] });
-    const [, sid, results] = /\/jobs\/(\d+)(\/results)?$/.exec(url.pathname) || [];
-    if (sid) {
-      const [head, ...rows] = jobs[sid], from = Number(url.searchParams.get("offset")), n = Number(url.searchParams.get("count"));
-      return results ? send(res, [head, ...rows.slice(from, from + n), ""].join("\n"), "text/csv")
-        : send(res, JSON.stringify({ entry: [{ content: { dispatchState: "DONE", isDone: true, resultCount: rows.length } }] }));
-    }
-    const hit = events.filter((e) => e.time >= from && e.time < to), out = [];
-    if (search.includes("`exchangeprint_census`")) {
-      const hours = new Map();
-      for (const e of hit) { const t = Math.floor(e.time / 3600) * 3600; hours.set(t, (hours.get(t) || 0) + 1); }
-      out.push("t,count", ...[...hours].map(([t, n]) => `${t},${n}`), "~end,");
-    } else out.push(header, ...hit.filter((e) => !state.lose(e)).map((e) => e.line), "~end,,,,,,,,,,,");
-    return url.pathname.endsWith(EXPORT) ? send(res, `${out.join("\n")}\n`, "text/csv") : send(res, JSON.stringify({ sid: String(jobs.push(out) - 1) }));
-  };
-}
 
 describe("the Data tab in Splunk", { skip: why }, () => {
   let s;

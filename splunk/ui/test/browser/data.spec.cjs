@@ -108,6 +108,40 @@ describe("data and settings", { skip }, () => {
     assert.equal(await page.getByRole("button", { name: "Analyse", exact: true }).isDisabled(), true);
   });
 
+  test("Splunk: one address, its row cap and a cancel; learning is never asked for", async () => {
+    const { page, errors } = await s.open("?source=splunk", { init: inSplunk }), card = page.getByTestId("target-card");
+    const go = card.getByRole("button", { name: "Analyse this address" });
+    assert.equal(await page.getByTestId("target-baseline").isDisabled(), true, "there is none yet");
+    assert.match(await page.getByTestId("target-nobaseline").innerText(), /no obstacle.*will be guessed/s);
+    await go.click();
+    assert.match(await page.getByTestId("target-error").innerText(), /Enter an IP address/);
+    await page.getByTestId("target-ips").fill("evil.example, 10.0.0.0/8 203.0.113.7");
+    await page.keyboard.press("Enter");
+    assert.match(await page.getByTestId("target-error").innerText(), /evil\.example: only an address.*10\.0\.0\.0\/8: too broad/s);
+    assert.equal((await recorded(page)).filter((c) => c.method === "detect").length, 0, "nothing was sent");
+    await page.getByTestId("target-ips").fill("::/48");
+    await page.getByTestId("target-slow").waitFor();
+    await page.getByTestId("target-ips").fill("[2001:DB8::1]:25");
+    assert.equal(await page.getByTestId("target-slow").count(), 0);
+    assert.match(await card.innerText(), /2001:db8::1\/128/);
+    await card.getByRole("button", { name: "90 days" }).click();
+    await go.click();
+    const over = page.getByTestId("target-over");
+    assert.match(await over.innerText(), /More than 1,000,000 rows.*nothing was analysed/s);
+    await page.getByTestId("target-ips").fill("198.51.100.99");
+    await go.click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await finished(page, "cancelled");
+    assert.match(await page.getByTestId("job-panel").innerText(), /Nothing was changed/);
+    await page.getByTestId("target-ips").fill("203.0.113.7:25");
+    await go.click();
+    await over.getByRole("button", { name: /Read up to 2,000,000/ }).click();
+    await finished(page);
+    const sent = (await recorded(page)).filter((c) => c.method === "detect").map((c) => c.args), last = sent.at(-1);
+    assert.deepEqual([last.target, last.baseline, last.learn, last.cap, last.latest - last.earliest], [{ ips: "203.0.113.7:25" }, false, undefined, 2000000, 90 * 86400]);
+    assert.deepEqual(errors, []);
+  });
+
   test("settings are checked by the engine and saved", async () => {
     const { page } = await s.open("?source=files");
     await tab(page, "Settings");

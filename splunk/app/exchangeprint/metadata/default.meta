@@ -22,3 +22,15 @@ export = none
 [macros/exchangeprint_rows]
 access = read : [ * ], write : [ admin, sc_admin ]
 export = none
+
+[macros/exchangeprint_source]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = none
+
+[macros/exchangeprint_columns]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = none
+
+[macros/exchangeprint_end]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = none

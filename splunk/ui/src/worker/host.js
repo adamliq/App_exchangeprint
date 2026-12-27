@@ -12,10 +12,13 @@
 //   getConfig    {} → {config, defaults}
 //   setConfig    {config, replace? (default true)} → {config, state: Summary | null}   an invalid key rejects,
 //                naming it; own_domains and subject_mode wait for the next baseline (engine.js withConfig)
-//   plan         {earliest, latest, cap?} → Plan (ingest/collect.js planSlices): events, slices, over, choices
+//   plan         {earliest, latest, cap?, target?} → Plan (ingest/collect.js planSlices, planTarget): events, slices, over, choices
 //   buildBaseline {source, earliest, latest, cap?, files?, append?} → {state: Summary, ingest}
 //   tune         {apply?} → the engine's tuning result
 //   detect       {source, earliest, latest, cap?, files?, learn?, allow?} → {report, ingest, state?: Summary (learn)}
+//                with target: {ips: text or [text]}, only the mail of these source addresses (DESIGN.md 16): never learns,
+//                baseline: false compares with none; files and the demo are read whole and the engine filters by
+//                address and, when both earliest and latest are given (epoch seconds), by time
 //   importState  {data: ArrayBuffer} → {state: Summary, config}
 //   exportState  {} → {name, data: ArrayBuffer}
 //   clear        {scope?: "state" | "all"} → {cleared}
@@ -25,7 +28,7 @@
 //
 // source is "splunk" (default), "files" (files: [{name, data: ArrayBuffer}]) or "demo". Times are
 // epoch seconds or Splunk time modifiers ("-7d@d"). A search above the row cap rejects with
-// name "RowCapError" and detail = the Plan. Summary = {sessions, from, to, days, own_domains, thresholds, built_with}.
+// name "RowCapError" and detail = the Plan; a bad target with "TargetError", an address without mail with "NoTargetMail". Summary = {sessions, from, to, days, own_domains, thresholds, built_with}.
 import * as browserEngine from "./engine.js";
 import { BASELINE_KEYS } from "./engine.js";
 import { openStore } from "./store.js";
@@ -133,7 +136,10 @@ export class EngineHost {
     return new SplunkSource(this.client, { warn: (m) => this.warn(m) });
   }
 
-  async plan({ earliest, latest, cap }, { signal }) { return this.splunk().plan({ earliest, latest, cap }, { signal }); }
+  async plan({ earliest, latest, cap, target = null }, { signal }) {
+    const cidrs = target ? this.engine.parseTarget(target.ips, null, true).cidrs : null;
+    return this.splunk().plan({ earliest, latest, cap, target: cidrs }, { signal });
+  }
 
   /** The rows of a request as text chunks the engine parses: {chunks, ingest}. */
   async rows({ source = "splunk", files = [], ...range }, purpose, opts) {
@@ -162,7 +168,23 @@ export class EngineHost {
     return result;
   }
 
+  /** The mail of one source address or range. Nothing that is kept changes. */
+  async detectTarget({ target, baseline = true, allow = null, learn = false, ...args }, { signal, onProgress }) {
+    if (learn) throw new Error("An analysis of one address never learns");
+    const { cidrs } = this.engine.parseTarget(target.ips, null, false);          // a bad item, before anything is read
+    const state = baseline ? this.needState() : null, fetched = (args.source ?? "splunk") === "splunk";
+    const given = [args.earliest, args.latest].map((t) => t ?? null), whole = given.every((t) => t === null);
+    if (!fetched && !whole && !(given.every(Number.isFinite) && given[1] > given[0])) throw new Error("Give both ends of the window, the start before the end");
+    const { chunks, ingest } = await this.rows(fetched ? { ...args, target: cidrs } : args, "all", { signal, onProgress });
+    onProgress({ stage: "sessions", done: 0, total: null });
+    const about = this.engine.parseTarget(target.ips, fetched ? ingest.window : whole ? null : given, fetched);
+    const report = await this.engine.detectTarget(chunks, about, { state, config: this.config, allow, onProgress });
+    await checkpoint(signal);
+    return { report, ingest };
+  }
+
   async detect(args, { signal, onProgress }) {
+    if (args.target) return this.detectTarget(args, { signal, onProgress });
     const learn = args.learn === true;
     // learning works on a copy, so a cancelled or failed run leaves the baseline as it was
     const state = learn ? this.engine.copyState(this.needState()) : this.needState();

@@ -29,7 +29,12 @@ const handlers = {
     return { state: summary, ingest: {} };
   },
   tune: ({ apply }) => { if (apply) config = { ...config, outlier_threshold: 0.623456 }; return { suggested: 0.623456, current: 0.7, applied: !!apply }; },
-  async detect() { return { report: await (await fetch("/fixture-report.json")).json(), ingest: {} }; },
+  async detect(args, progress, id) {
+    if (args.target?.ips.startsWith("198.51.100.99")) while (!cancelled.has(id)) { progress({ stage: "fetch", done: 1, total: 9, rows: 12 }); await new Promise((r) => setTimeout(r, 20)); }
+    if (cancelled.has(id)) fail("AbortError", "cancelled");
+    if (args.target && !args.cap && args.source === "splunk") fail("RowCapError", "More than 1000000 rows came from this source address", { over: true, cap: 1000000, rows: 1000250, choices: { newest: null, cap: 2000000 } });
+    return { report: await (await fetch("/fixture-report.json")).json(), ingest: {} };
+  },
   exportState: () => ({ name: "state.json.gz", data: new Uint8Array([0x1f, 0x8b]).buffer }),
   importState: () => { summary = base(77); return { state: summary, config }; },
   clear: () => { summary = null; config = { ...defaults }; return { cleared: "all" }; },

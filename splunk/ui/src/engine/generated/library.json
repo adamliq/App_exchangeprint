@@ -1,4 +1,10 @@
 {
+ "cold_text": {
+  "a free-mail or new recipient": "a free-mail recipient",
+  "far more mail than usual": "a burst of mail",
+  "much more data sent outside than usual": "a large amount of data sent outside",
+  "unusual behaviour": "behaviour that ordinary mail does not show"
+ },
  "confidences": [
   "low",
   "medium",

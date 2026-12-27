@@ -2,7 +2,7 @@
 // toasts, light and dark themes. Views get everything through Ctx.
 import { useState, useEffect, useCallback, useRef } from "preact/hooks";
 import { createContext } from "preact";
-import { fmtNum, fmtMinute } from "./format.js";
+import { fmtNum } from "./format.js";
 import { Progress } from "./components/Progress.jsx";
 import { SearchBox } from "./components/SearchBox.jsx";
 import { saveAllowlist } from "./model/allowlist.js";
@@ -18,6 +18,9 @@ import { InvestigateView } from "./views/investigate.jsx";
 import { DataView } from "./views/data.jsx";
 import { SettingsView } from "./views/settings.jsx";
 import { AllowDialog } from "./components/Allowlist.jsx";
+import { AnalyseButton, lookupOf, TargetBanner } from "./components/Target.jsx";
+import { longerWindow, targetOfSearch, windowText } from "./model/target.js";
+import { checkSearch } from "./model/lookup.js";
 
 export const Ctx = createContext(null);
 export const TABS = [
@@ -35,15 +38,18 @@ export const tabOfHash = (h) => { const k = String(h || "").replace(/^#/, "").sp
 export function App({ api, env, boot }) {
   const [run, setRunState] = useState(api.runs[0] || null);
   const [tab, setTabState] = useState(() => tabOfHash(location.hash) || (run ? "overview" : "data"));
-  const [focus, setFocus] = useState({ session: null, campaign: null, filter: null, row: null, graph: null, lookup: stored("sessionStorage", LOOKUP_KEY) || "" });
+  const [focus, setFocus] = useState({ session: null, campaign: null, filter: null, row: null, graph: null, target: null, lookup: stored("sessionStorage", LOOKUP_KEY) || "" });
   const [theme, setTheme] = useState(() => stored("localStorage", THEME_KEY) || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
   const [toasts, setToasts] = useState([]);
   const [job, setJob] = useState(null);
+  api.current = run;
   const [now, setNow] = useState(Date.now());
   const [badge, setBadge] = useState(boot.badge);
   const [allow, setAllow] = useState(boot.allowlist.entries);
   const [allowAsk, setAllowAsk] = useState(null);          // the item the "Allow-list" dialog is about
   const [showListed, setShowListed] = useState(false);
+  const [files, setFiles] = useState([]);                  // message-trace files waiting for a purpose on the Data tab
+  const [source, setSource] = useState(env.inSplunk ? "splunk" : env.source === "demo" ? "demo" : "files");       // where the Data tab reads events: chosen there, or by dropping files
   const [, refresh] = useState(0);                         // bumps when the baseline or configuration changed
   const logs = useRef([]);
   const top = useRef(null);
@@ -99,14 +105,22 @@ export function App({ api, env, boot }) {
       return true;
     } catch (e) {
       if (e?.name === "AbortError") finish("cancelled", changed() || "Nothing was changed.");
+      else if (e?.name === "NoTargetMail") finish(e.detail?.unusable ? "unusable" : "empty", e.message[0].toUpperCase() + e.message.slice(1));
       else { finish("failed", `${e?.message || String(e)} ${changed()}`.trim()); toast(e?.message || String(e), "error"); }
       return false;
     } finally { clearInterval(timer); ctl.current = null; refresh((x) => x + 1); }
   }, []);
 
-  const setRun = useCallback((r) => { setRunState(r); setFocus((f) => ({ ...f, session: null, campaign: null, row: null, filter: null, graph: null })); setTab("overview"); }, []);
+  /** Where the focus goes when the button that had it disappears */
+  const toPanel = () => document.getElementById("ep-panel")?.focus({ preventScroll: true });
+  const showRun = (r) => { setRunState(r); setFocus((f) => ({ ...f, session: null, campaign: null, row: null, filter: null, graph: null })); };
+  /** Open a run: on the Overview, or on its address when it is about one. */
+  const setRun = useCallback((r) => { showRun(r); if (r.model.target?.cidrs.length) investigate(lookupOf(r)); else setTab("overview"); }, []);
   const go = useCallback((t, patch) => { setFocus((f) => ({ ...f, ...patch })); setTab(t); }, []);
   const investigate = useCallback((q) => { const lookup = String(q ?? "").trim(); keep("sessionStorage", LOOKUP_KEY, lookup); go("investigate", { lookup, session: null }); }, []);
+  /** Open "Analyse one IP" for an address; its window: longerWindow(). It reads the source of the open run, not files that merely lie on the Data tab;
+   * after a run on files the choice made there stands. */
+  const analyseIp = useCallback((text) => { const { from = null } = api.current || {}; if (from && from !== "files") setSource(from); go("data", { target: { ...focus.target, text, all: true, window: longerWindow(api.current?.model) || undefined, jump: true } }); }, [focus.target]);
   /** Save the allow-list and mark the open reports with it (scores never change). */
   const changeAllow = useCallback(async (entries) => {
     await saveAllowlist(boot.allowlist.store, entries);
@@ -124,12 +138,13 @@ export function App({ api, env, boot }) {
     setTab(TABS[to][0]);
   };
   const cancel = () => { ctl.current?.abort(); setJob((j) => (j?.status === "running" ? { ...j, cancelling: true } : j)); };
+  const cold = !!run?.model.cold, back = api.runs.find((r) => r.id === run?.back) || null;
   const guess = run?.model.r.own_domains?.source === "inferred" ? run.model.r.own_domains.domains || [] : null;
   const named = api.config?.own_domains || [], waiting = api.waiting.includes("own_domains");
   const confirmed = named.length > 0 && guess?.length === named.length && guess.every((d) => named.includes(d));
   const summary = run ? run.model.summary() : null;
   const View = TABS.find(([k]) => k === tab)[2];
-  const ctx = { api, env, run, setRun, model: run?.model || null, summary, runOp, busy: job?.status === "running", toast, setTab, go, investigate, focus, setFocus, theme, setTheme, logs,
+  const ctx = { api, env, run, setRun, model: run?.model || null, summary, runOp, busy: job?.status === "running", toast, setTab, go, investigate, analyseIp, files, setFiles, source, setSource, focus, setFocus, theme, setTheme, logs,
     setBadge, allow, allowStorage: boot.allowlist.store.kind, changeAllow, askAllow: setAllowAsk, showListed, setShowListed, demoBase: boot.demoBase, refresh: () => refresh((x) => x + 1),
     openSession: (sid) => go("anomalies", { session: sid }), openCampaign: (id) => go("campaigns", { campaign: id }), showGraph: (graph) => go("graph", { graph }),
     openIp: (key) => go("ips", { row: key, filter: null }), openIps: (text) => go("ips", { row: null, filter: { text } }) };
@@ -142,8 +157,8 @@ export function App({ api, env, boot }) {
           <SearchBox onSearch={investigate} value={focus.lookup} />
           <div class="ep-pills" data-testid="pills">
             <span class="ep-pill" title="Where the data comes from">source <b>{SOURCE_LABEL[env.source] || env.source}</b></span>
-            {run && <span class="ep-pill" title={`The open analysis: ${run.label}`}>run <b>{run.label}</b>{run.source === "imported" ? " (read-only)" : ""}</span>}
-            {badge && <span class={`ep-pill ${badge.ok ? "ok" : "err"}`} data-testid="parity" title={badge.detail}><span aria-hidden="true">{badge.ok ? "\u2713" : "\u2715"} </span>{badge.text}</span>}
+            {run && <span class="ep-pill" title={`The open analysis: ${run.label}`} data-testid="run-pill">run <b>{run.label}</b>{run.source === "imported" ? " (read-only)" : ""}</span>}
+            {badge && !run?.model.target && <span class={`ep-pill ${badge.ok ? "ok" : "err"}`} data-testid="parity" title={badge.detail}><span aria-hidden="true">{badge.ok ? "\u2713" : "\u2715"} </span>{badge.text}</span>}
             <button class="ep-iconbtn" type="button" aria-label={`Switch to the ${theme === "dark" ? "light" : "dark"} theme`} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "Light" : "Dark"}</button>
             {env.inSplunk && <a class="ep-iconbtn" href={`${env.root}/${env.locale}/app/${env.app}/search`} title="Splunk search in this app">Search</a>}
           </div>
@@ -158,29 +173,32 @@ export function App({ api, env, boot }) {
       <div class="ep-banners">
         {boot.engineError && <div class="ep-banner error" role="alert">The browser engine did not start ({boot.engineError}). Reports still open read-only.</div>}
         {!boot.engineError && api.storage === "memory" && env.source !== "demo" && <div class="ep-banner">Browser storage is not available here (private window or policy): the baseline is lost when this tab closes. Export it from the Data tab to keep it.</div>}
-        {tab !== "settings" && (waiting ? <div class="ep-banner" data-testid="own-waiting">
+        <TargetBanner run={run} back={back} onBack={() => { showRun(back); toPanel(); }}
+          onInvestigate={tab === "investigate" && focus.lookup === (run?.model.target ? lookupOf(run) : null) ? null : () => { investigate(lookupOf(run)); toPanel(); }} />
+        {tab !== "settings" && (waiting && !cold ? <div class="ep-banner" data-testid="own-waiting">
           <span>You changed your own mail domains. The baseline still uses <b>{(api.baseline.own_domains?.domains || []).join(", ") || "none"}</b>, and so does every analysis until you{" "}
             <button class="ep-link" type="button" onClick={() => setTab("data")}>rebuild the baseline</button>.</span></div>
           : guess && !confirmed && <div class="ep-banner" data-testid="own-inferred">
-            <span>Your own mail domains were guessed from the traffic: <b>{guess.join(", ") || "none found"}</b>. Direction and look-alike checks depend on them.{" "}
+            <span>Your own mail domains were guessed from {cold ? "the mail of this address alone, which is a weak guess" : "the traffic"}: <b>{guess.join(", ") || "none found"}</b>. Direction and look-alike checks depend on them.{" "}
               {named.length ? "This analysis was made before you entered them: run it again to use yours."
                 : <button class="ep-link" type="button" onClick={() => setTab("settings")}>Confirm them in Settings</button>}</span></div>)}
       </div>
       <main class="ep-main" id="ep-panel" role="tabpanel" tabIndex={-1} aria-labelledby={`tab-${tab}`}>
-        {run || ["data", "settings"].includes(tab) ? <View key={`${tab}:${run?.id}`} /> : <NoRun setTab={setTab} />}
+        {run || ["data", "settings"].includes(tab) ? <View key={`${tab}:${run?.id}`} /> : <NoRun setTab={setTab} target={tab === "investigate" && focus.lookup ? targetOfSearch(checkSearch(focus.lookup)) : null} />}
       </main>
-      <Progress job={job} now={now} onCancel={cancel} onDismiss={() => { setJob(null); document.getElementById("ep-panel")?.focus({ preventScroll: true }); }} />
+      <Progress job={job} now={now} onCancel={cancel} onDismiss={() => { setJob(null); toPanel(); }} />
       {allowAsk && <AllowDialog item={allowAsk} onClose={() => setAllowAsk(null)} />}
       <div class="ep-toasts" onMouseEnter={() => { hover.current = true; }} onMouseLeave={() => { hover.current = false; }} onFocusIn={() => { hover.current = true; }} onFocusOut={() => { hover.current = false; }}>{toasts.map((t) => (
         <div key={t.id} class={`ep-toast ${t.level}`} role={t.level === "error" || t.level === "warn" ? "alert" : "status"}>
           <span>{t.message}</span><button class="ep-iconbtn x" type="button" aria-label="Dismiss notification" onClick={() => dropToast(t.id)}>{"\u2715"}</button>
         </div>))}</div>
-      <footer class="ep-small ep-muted ep-footer">exchangeprint {__EP_VERSION__} {"\u00b7"} {summary ? `window ${fmtMinute(summary.window?.start)} \u2013 ${fmtMinute(summary.window?.end)}` : "no run open"}</footer>
+      <footer class="ep-small ep-muted ep-footer">exchangeprint {__EP_VERSION__} {"\u00b7"} {summary ? `window ${windowText(run.model.target?.window || summary.window)}` : "no run open"}</footer>
     </Ctx.Provider>
   );
 }
 
-const NoRun = ({ setTab }) => (
+const NoRun = ({ setTab, target }) => (
   <div class="ep-empty"><h2>No analysis is open</h2>
-    <div>Build a baseline and analyse mail flow on the <button class="ep-link" type="button" onClick={() => setTab("data")}>Data</button> tab, or open a report file there.</div></div>
+    <div>Build a baseline and analyse mail flow on the <button class="ep-link" type="button" onClick={() => setTab("data")}>Data</button> tab, or open a report file there.</div>
+    {target?.text && <p>A single address can be analysed without either. <AnalyseButton target={target} /></p>}</div>
 );

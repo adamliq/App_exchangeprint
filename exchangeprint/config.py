@@ -451,6 +451,8 @@ class Context:
 
     def __init__(self, cfg: Config, own: Iterable[str], partners: Iterable[str] = ()) -> None:
         self.cfg = cfg
+        self.target = None              # target.Target: only the mail of these source addresses is here
+        self.cold = False               # no baseline: nothing is compared with the past
         self.own = frozenset(own)
         self.known = SenderMatcher(cfg.known_senders)
         self.threat = SenderMatcher(cfg.threat_senders)

@@ -1,6 +1,6 @@
 /* The app's one stylesheet, scoped under .ep-root so it never leaks into Splunk's own pages. */
-.ep-root { color-scheme: light; --page: #f9f9f9; --surface-1: #ffffff; --surface-2: #f3f3f3; --surface-3: #ebebeb; --text-primary: #191919; --text-secondary: #666666; --text-tertiary: #757575; --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10); --border-strong: rgba(11,11,11,0.18); --accent: #1b64be; --accent-wash: rgba(37,125,224,0.10); --series-1: #257de0; --series-2: #b4532a; --series-3: #00b894; --series-4: #8a5cd1; --baseline-pt: #b9b9b9; --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --good-text: #006c10; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text-primary); background: var(--page); min-height: 100vh; box-sizing: border-box; }
-.ep-root[data-theme="dark"] { color-scheme: dark; --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222; --surface-3: #2c2c2c; --text-primary: #efefef; --text-secondary: #9c9c9c; --text-tertiary: #8c8c8c; --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --border-strong: rgba(255,255,255,0.18); --accent: #519ced; --accent-wash: rgba(51,140,237,0.16); --series-1: #338ced; --series-2: #c9733c; --series-3: #00a888; --series-4: #a27ee0; --baseline-pt: #5a5a5a; --good-text: #53c556; }
+.ep-root { color-scheme: light; --page: #f9f9f9; --surface-1: #ffffff; --surface-2: #f3f3f3; --surface-3: #ebebeb; --text-primary: #191919; --text-secondary: #666666; --text-tertiary: #757575; --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10); --border-strong: rgba(11,11,11,0.18); --accent: #1b64be; --accent-wash: rgba(37,125,224,0.10); --series-1: #257de0; --series-2: #b4532a; --series-3: #00b894; --series-4: #8a5cd1; --baseline-pt: #b9b9b9; --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --critical-text: #c22b2c; --good-text: #006c10; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text-primary); background: var(--page); min-height: 100vh; box-sizing: border-box; }
+.ep-root[data-theme="dark"] { color-scheme: dark; --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222; --surface-3: #2c2c2c; --text-primary: #efefef; --text-secondary: #9c9c9c; --text-tertiary: #8c8c8c; --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --border-strong: rgba(255,255,255,0.18); --accent: #519ced; --accent-wash: rgba(51,140,237,0.16); --series-1: #338ced; --series-2: #c9733c; --series-3: #00a888; --series-4: #a27ee0; --baseline-pt: #5a5a5a; --good-text: #53c556; --critical-text: #f27d7d; }
 .ep-root *, .ep-root *::before, .ep-root *::after { box-sizing: border-box; }
 .ep-root button, .ep-root input, .ep-root select, .ep-root textarea { font: inherit; color: inherit; }
 .ep-top { position: sticky; top: 0; z-index: 20; }
@@ -54,7 +54,7 @@
 .ep-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .ep-root[data-theme="dark"] .ep-btn.primary { color: #0b0b0b; }
 .ep-btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
-.ep-btn.danger { color: var(--critical); border-color: var(--critical); }
+.ep-btn.danger { color: var(--critical-text); border-color: var(--critical); }
 .ep-btn:disabled { opacity: .5; cursor: not-allowed; }
 .ep-btn.sm { padding: 3px 8px; font-size: 12px; }
 .ep-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -99,7 +99,7 @@
 .ep-progress .hd .el { flex: none; color: var(--text-secondary); }
 .ep-progress.done .track i { background: var(--good); }
 .ep-progress.failed .track i { background: var(--critical); }
-.ep-progress.cancelled .track i { background: var(--warning); }
+.ep-progress:is(.cancelled, .empty) .track i { background: var(--warning); }
 @media (prefers-reduced-motion: reduce) {
   .ep-progress .track.indeterminate i { animation: none; width: 100% !important; background: repeating-linear-gradient(45deg, var(--accent) 0 8px, transparent 8px 16px); }
   .ep-progress .track i { transition: none; }
@@ -147,6 +147,10 @@
 .ep-banners { display: grid; gap: 4px; padding: 6px 20px 0; }
 .ep-banner { border: 1px solid var(--border-strong); border-left: 4px solid var(--warning); border-radius: 8px; background: var(--surface-1); padding: 7px 12px; font-size: 12.5px; display: flex; gap: 10px; align-items: baseline; }
 .ep-banner.error { border-left-color: var(--critical); }
+.ep-banner.target { border-left-color: var(--series-4); }
+.ep-banner.target > div { flex: 1; min-width: 0; }
+.ep-banner.target .ep-details p { margin: 4px 0; }
+.ep-target-line { display: flex; gap: 6px 12px; flex-wrap: wrap; justify-content: space-between; align-items: baseline; }
 .ep-banner .x { margin-left: auto; }
 .ep-pill.ok { border-color: var(--good); }
 .ep-pill.err { border-color: var(--critical); }
@@ -214,7 +218,7 @@
 .ep-mixlegend .k { white-space: nowrap; }
 .ep-mixlegend b { color: var(--text-primary); font-weight: 600; }
 .ep-vt .c .ep-tag { vertical-align: middle; }
-.ep-err { color: var(--critical); }
+.ep-err { color: var(--critical-text); }
 .ep-vt-row.ep-al-dim { opacity: .6; }
 .ep-vt-row.ep-al-dim:focus, .ep-vt-row.ep-al-dim:hover { opacity: .85; }
 .ep-btn.on { background: var(--accent-wash); border-color: var(--accent); font-weight: 600; }
@@ -283,7 +287,7 @@
 .ep-fields .ep-field b { color: var(--text-primary); font-size: 12.5px; }
 .ep-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
 .ep-log { max-height: 220px; overflow: auto; font-family: var(--mono); font-size: 12px; }
-.ep-log .error { color: var(--critical); }
+.ep-log .error { color: var(--critical-text); }
 .ep-footer { padding: 0 20px 24px; }
 .ep-root :is(button, a, select, input, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ep-root .ep-link { text-align: left; overflow-wrap: anywhere; }

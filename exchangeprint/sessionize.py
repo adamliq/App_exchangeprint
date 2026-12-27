@@ -70,15 +70,15 @@ def _kept(s: Session, cfg: Config) -> bool:
     return True
 
 
-def sessionize(messages: Iterable[Message], cfg: Config) -> list[Session]:
+def sessionize(messages: Iterable[Message], cfg: Config, wanted=None) -> list[Session]:
     """Cut each entity's messages when idle for more than `idle_gap` or longer than
-    `max_session`. Sessions come out ordered by (start, entity)."""
+    `max_session`. Sessions come out ordered by (start, entity). `wanted(entity)`: leave out others."""
     by_entity: dict[str, list[View]] = {}
     for m in messages:
         for v in views(m):
             by_entity.setdefault(v.entity, []).append(v)
     out: list[Session] = []
-    for entity in sorted(by_entity):
+    for entity in sorted(filter(wanted, by_entity) if wanted else by_entity):
         cur: Session | None = None
         for v in sorted(by_entity[entity], key=lambda v: (v.message.ts, v.message.key)):
             ts = v.message.ts

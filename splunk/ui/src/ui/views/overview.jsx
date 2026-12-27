@@ -4,6 +4,7 @@ import { useContext, useMemo, useState } from "preact/hooks";
 import { Ctx } from "../app.jsx";
 import { Card, MixBar, Seg, Tile } from "../components/basic.jsx";
 import { AllowNote } from "../components/Allowlist.jsx";
+import { NoneText, NotEvaluated } from "../components/Target.jsx";
 import { Chart, DIRECTION_ORDER, heatmapOption, histogramOption, partsOf, rankedBarsOption, seriesOption, STATUS_ORDER, timelineOption } from "../charts.jsx";
 import { DASH, fmtNum, fmtPct } from "../format.js";
 import { directionLabel, fieldLabel, NOTE, readable, statusLabel } from "../labels.js";
@@ -27,26 +28,26 @@ export function OverviewView() {
     <div>
       <div class="ep-tiles" data-testid="tiles">
         <Tile label="Messages" value={fmtNum(s.messages)} note={`${fmtNum(s.rows)} recipient rows \u00b7 ${fmtNum(s.sessions)} sessions`} />
-        <Tile label="Anomalies" value={fmtNum(s.anomalies)} note={`outlier ${s.types.OUTLIER} \u00b7 cluster ${s.types.CLUSTER} \u00b7 pattern ${s.types.PATTERN} \u00b7 campaign ${s.types.CAMPAIGN}`} onClick={() => filter({})} />
+        <Tile label="Anomalies" value={fmtNum(s.anomalies)} note={`${model.cold ? "" : `outlier ${s.types.OUTLIER} \u00b7 `}${s.clusters === null ? "" : `cluster ${s.types.CLUSTER} \u00b7 `}pattern ${s.types.PATTERN} \u00b7 campaign ${s.types.CAMPAIGN}`} onClick={() => filter({})} />
         <Tile label="Likely malicious" value={fmtNum(s.verdicts.likely_malicious)} note={`${fmtNum(s.verdicts.suspicious)} suspicious${s.hidden ? ` \u00b7 ${fmtNum(s.hidden)} allow-listed hidden` : ""}`} onClick={() => filter({ verdict: "likely_malicious" })} />
-        <Tile label="Clusters" value={fmtNum(s.clusters)} note={`near-identical sessions from different senders${s.clusterSkipped ? ` \u00b7 ${fmtNum(s.clusterSkipped)} sessions not compared` : ""}`} onClick={() => filter({ type: "CLUSTER" })} />
-        <Tile label="Campaigns" value={fmtNum(s.campaigns.total)} note={`${fmtNum(s.campaigns.new)} new \u00b7 ${fmtNum(s.campaigns.full)} with a full chain (inferred)`} onClick={() => setTab("campaigns")} />
-        <Tile label="Emerging archetypes" value={fmtNum(s.emerging)} note={`${fmtNum(s.vanished)} vanished`} onClick={() => go("patterns", { section: "archetypes" })} />
+        <Tile label="Clusters" value={fmtNum(s.clusters)} note={s.clusters === null ? "not evaluated for one address" : `near-identical sessions from different senders${s.clusterSkipped ? ` \u00b7 ${fmtNum(s.clusterSkipped)} sessions not compared` : ""}`} onClick={s.clusters === null ? undefined : () => filter({ type: "CLUSTER" })} />
+        <Tile label="Campaigns" value={fmtNum(s.campaigns.total)} note={`${s.campaigns.new === null ? "not compared with earlier ones" : `${fmtNum(s.campaigns.new)} new`} \u00b7 ${s.campaigns.full === null ? "full chains not evaluated" : `${fmtNum(s.campaigns.full)} with a full chain (inferred)`}`} onClick={() => setTab("campaigns")} />
+        <Tile label="Emerging archetypes" value={fmtNum(s.emerging)} note={s.emerging === null ? "not evaluated for one address" : `${fmtNum(s.vanished)} vanished`} onClick={() => go("patterns", { section: "archetypes" })} />
       </div>
       <AllowNote />
       {s.clusterSkipped > 0 && <p class="ep-small ep-muted" data-testid="cluster-skipped">Clustering compares at most 3,000 different sessions, delivered mail and the strongest signals first. {fmtNum(s.clusterSkipped)} sessions were left out, so a cluster can be larger than shown. The other checks covered them.</p>}
       <div class="ep-grid cols-2" style={{ marginTop: "14px" }}>
         <Card title="Similarity to the baseline" sub="Each session's similarity to its nearest baseline session; the counts are on a log scale. A session left of the OUTLIER line is an outlier only if it also shows more than everyday change, such as a sender that is merely new.">
-          <Chart option={opts.hist} label="Histogram of nearest-neighbour similarity to the baseline" />
+          {model.cold ? <NotEvaluated title="Not compared">This run has no baseline, so there is no similarity to show.</NotEvaluated> : <Chart option={opts.hist} label="Histogram of nearest-neighbour similarity to the baseline" />}
         </Card>
         <Card title="Sessions over time" sub={`Session start against similarity, by triage verdict. Click a point to open it.${o.points.length < o.pointsTotal ? ` ${fmtNum(o.points.length)} of ${fmtNum(o.pointsTotal)} sessions drawn: every anomaly and an even sample of the rest.` : ""}`}>
-          <Chart option={opts.time} label="Sessions over time by verdict" onClick={(p) => { const x = o.points[p.value?.[2]]; if (x) openSession(x.sid); }} />
+          {model.cold ? <NotEvaluated title="Not compared">The chart needs the similarity to a baseline. All {fmtNum(s.sessions)} sessions are <button class="ep-link" type="button" onClick={() => filter({ scope: "all" })}>listed</button>.</NotEvaluated> : <Chart option={opts.time} label="Sessions over time by verdict" onClick={(p) => { const x = o.points[p.value?.[2]]; if (x) openSession(x.sid); }} />}
         </Card>
         <Card title="Top entities by risk" sub="The highest heuristic risk among each entity's anomalies. Click a bar to list them.">
-          {o.top.length ? <Chart option={opts.top} height={26 * o.top.length + 40} label="Top entities by risk" onClick={(p) => filter({ text: p.name })} /> : <p class="ep-muted">No anomalies.</p>}
+          {o.top.length ? <Chart option={opts.top} height={26 * o.top.length + 40} label="Top entities by risk" onClick={(p) => filter({ text: p.name })} /> : <NoneText>No anomalies.</NoneText>}
         </Card>
         <Card title="Signals by entity" sub="How many of each entity's anomalous sessions raised each signal.">
-          {opts.heat ? <Chart option={opts.heat} height={26 * o.heat.entities.length + 150} label="Signals by entity" /> : <p class="ep-muted">No anomalies.</p>}
+          {opts.heat ? <Chart option={opts.heat} height={26 * o.heat.entities.length + 150} label="Signals by entity" /> : <NoneText>No anomalies.</NoneText>}
         </Card>
       </div>
       <Card title="What Exchange did with the mail" sub={`${NOTE.delivered} ${NOTE.blocked}`} style={{ marginTop: "14px" }}
@@ -60,7 +61,8 @@ export function OverviewView() {
       </Card>
       <Card title="Field coverage" sub="The share of rows that carried each field. A signal that needs a missing field cannot fire." style={{ marginTop: "14px" }}>
         <div class="ep-cover" data-testid="coverage">{Object.entries(o.completeness).map(([k, v]) => (
-          <div key={k} title={FIELD_NOTE[k]}><span class="ep-small">{fieldLabel(k)}</span><span class="ep-meter" role="img" aria-label={`${fieldLabel(k)} ${fmtPct(v, 1)}`}><i style={{ width: `${100 * v}%` }} /></span><b class="ep-small">{fmtPct(v, v > 0.99 && v < 1 ? 1 : 0)}</b></div>))}</div>
+          <div key={k} title={FIELD_NOTE[k]}><span class="ep-small">{fieldLabel(k)}</span><span class="ep-meter" role="img" aria-label={v === null ? `${fieldLabel(k)}: not evaluated` : `${fieldLabel(k)} ${fmtPct(v, 1)}`}><i style={{ width: `${100 * (v || 0)}%` }} /></span><b class="ep-small">{fmtPct(v, v > 0.99 && v < 1 ? 1 : 0)}</b></div>))}</div>
+        {model.target && <p class="ep-small ep-muted">Only rows with the analysed source address are here, so the coverage of that field says nothing.{model.target.input.unreadable > 0 && ` ${fmtNum(model.target.input.unreadable)} more records of the input could not be read; whose they are is not known.`}</p>}
         <p class="ep-small ep-muted">{parse.length ? parse.map(([k, n]) => `${PARSE_LABEL[k] || readable(k).toLowerCase()}: ${fmtNum(n)}`).join(" \u00b7 ") : DASH}</p>
       </Card>
     </div>

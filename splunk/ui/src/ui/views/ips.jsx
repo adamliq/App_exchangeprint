@@ -5,12 +5,14 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Ctx } from "../app.jsx";
 import { AllowBadge, Card, Empty, EntityCell, MixBar, Risk, Seg, Sparkline, Tags, Tile, TypeChips, Verdict } from "../components/basic.jsx";
 import { AllowNote } from "../components/Allowlist.jsx";
+import { AnalyseButton } from "../components/Target.jsx";
 import { RawEvents, SideCard } from "../components/SessionPanel.jsx";
 import { VirtualTable } from "../components/VirtualTable.jsx";
 import { bucketOption, Chart, partColor } from "../charts.jsx";
 import { DASH, fmtBytes, fmtDur, fmtMinute, fmtNum, fmtShare, fmtTime, plural } from "../format.js";
 import { listedLabel, lureLabel, NOTE, sharedLabel, statusLabel, TYPE_LABEL, VERDICT_LABEL } from "../labels.js";
 import { download } from "../download.js";
+import { namesOf } from "../model/target.js";
 
 const addresses = (n) => plural(n, "address", "addresses");
 const FILTERS = [["all", "All"], ["anomalous", "With findings"], ["malicious", "Likely malicious"], ["new", "New network"], ["blocked", "Blocked mail"], ["after_block", "After a block"], ["listed", "Threat list"], ["shared", "Shared"]];
@@ -18,13 +20,13 @@ const FILTERS = [["all", "All"], ["anomalous", "With findings"], ["malicious", "
 const sharedWhy = (r, limit) => (r.shared === "microsoft" ? "It is in the published ranges of Exchange Online, which send the mail of every Microsoft 365 customer."
   : `At least ${limit} different sender domains wrote from it without a finding of their own${r.threat_list === "address" ? " (your threat-list entry for the address aside)" : ""}, so it looks like a mail service or a relay.`);
 /** Shared, perhaps shared (mail that claims a free-mail domain) or neither, in a table cell. */
-export const SharedCell = ({ r, none = DASH }) => (r.shared ? <span class="ep-tag">{sharedLabel(r.shared)}</span>
+export const SharedCell = ({ r, none = DASH }) => (r.shared ? <span class="ep-tag" style={{ whiteSpace: "nowrap" }}>{sharedLabel(r.shared)}</span>
   : r.freemail > 0 ? <span class="ep-tag" title={freemailText(r)}>Free-mail?</span> : none);
 const freemailText = (r) => `${fmtNum(r.freemail)} of ${plural(r.messages, "message")} ${r.freemail === 1 ? "claims" : "claim"} a free-mail domain: probably a server of the provider, which many people share`;
 /** The worst finding credited to an address, or that there is one on its network only. */
 export const WorstFinding = ({ r, model }) => (model.markOf(r) ? <AllowBadge mark={model.markOf(r)} conflicts={r.allowlisted.conflicts} />
   : r.verdict || !r.network_findings ? <Verdict verdict={r.verdict} /> : <span>Network finding</span>);
-const worstText = (r) => VERDICT_LABEL[r.verdict] || (r.network_findings ? "No finding on a sender is credited to this address, but one on its whole network includes its mail" : "No findings");
+const worstText = (r) => VERDICT_LABEL[r.verdict] || (r.network_findings ? "No finding on a sender is credited to this address, but one on its whole network includes its mail" : r.network_findings === null ? "No finding on a sender. Findings on the whole network are not evaluated for one address" : "No findings");
 /** Why a finding whose session holds mail from an address is not credited to it. */
 const notCredited = (a) => (a.kind === "net" ? "about all senders of the network" : a.kind === "rcp" ? "about the mailbox: many servers wrote to it" : a.entity === "snd:<>" ? "about bounces, which come from many servers"
   : a.own ? "about the own account, not this address" : "about other addresses of the sender");
@@ -61,7 +63,7 @@ function nextSteps(r) {
   else if (r.freemail > 0) out.push(`${plural(r.freemail, "message claims", "messages claim")} a free-mail domain. Such mail normally comes from the provider's servers, which many people share, so blocking this address could stop genuine mail.`);
   else if (r.anomalies && r.verdict !== "benign") {
     out.push(r.finding_messages < r.messages ? `${plural(r.messages - r.finding_messages, "message")} from here ${r.messages - r.finding_messages === 1 ? "belongs" : "belong"} to no finding. Check the other senders before you block the address.`
-      : "All its mail in this window belongs to findings. Look at a longer period in Splunk before you block it: others may use it on other days.");
+      : "All its mail in this window belongs to findings. Analyse it over a longer window before you block it: others may use it on other days.");
   }
   if (r.own_messages && r.anomalies) out.push("Own sender addresses were used from here. Check the sign-in log of those accounts, and whether the address is an own system or service.");
   if (r.finding_delivered > 0) out.push(`Find the ${plural(r.finding_delivered, "message")} of the findings that ${r.finding_delivered === 1 ? "was" : "were"} delivered, and remove ${r.finding_delivered === 1 ? "it if it proves" : "them if they prove"} malicious.`);
@@ -86,11 +88,12 @@ function IpPanel({ row, limit }) {
         <button class="ep-btn sm" type="button" onClick={() => investigate(row.key)}>Investigate</button>
         {row.anomalies > 0 && <button class="ep-btn sm" type="button" onClick={() => showGraph({ scope: "entity", value: entity })}>Show in graph</button>}
         <RawEvents entity={entity} start={row.first_seen} end={row.last_seen} />
+        <AnalyseButton target={{ text: row.key }} />
         <button class="ep-btn sm" type="button" onClick={() => askAllow(row.key)}>Allow-list{"\u2026"}</button>
       </div>
       {hidden && <p class="ep-small" data-testid="ip-row-hidden">This address is hidden by the allow-list. <button class="ep-link" type="button" onClick={() => setShowListed(true)}>Show allow-listed rows</button></p>}
       {open < row.anomalies && <p class="ep-small ep-muted" data-testid="ip-hidden">{fmtNum(row.anomalies - open)} of its {fmtNum(row.anomalies)} anomalies {row.anomalies - open === 1 ? "is" : "are"} hidden by the allow-list.</p>}
-      <div class="ep-row"><span class="ep-small ep-muted">Worst finding:</span>{row.verdict ? <><Verdict verdict={row.verdict} /><Risk score={row.max_risk} /></> : <span>{row.network_findings ? "none of its own, but one on its whole network" : "none"}</span>}<AllowBadge mark={model.markOf(row)} conflicts={row.allowlisted?.conflicts} /></div>
+      <div class="ep-row"><span class="ep-small ep-muted">Worst finding:</span>{row.verdict ? <><Verdict verdict={row.verdict} /><Risk score={row.max_risk} /></> : <span>{row.network_findings ? "none of its own, but one on its whole network" : row.network_findings === null ? "none on a sender; its whole network is not evaluated in this run" : "none"}</span>}<AllowBadge mark={model.markOf(row)} conflicts={row.allowlisted?.conflicts} /></div>
       {row.shared && <div class="ep-banner" data-testid="ip-shared" style={{ margin: "8px 0" }}><span><b>Shared address.</b> {sharedWhy(row, limit)}{" "}
         {row.finding_messages > 0 ? `${fmtNum(row.finding_messages)} of its ${plural(row.messages, "message")} belong${row.finding_messages === 1 ? "s" : ""} to findings. The finding is about the sender and says nothing about the others who use the address.` : row.network_findings > 0 ? `No finding on a sender is credited to it; ${plural(row.network_findings, "finding")} on its network ${row.network_findings === 1 ? "includes" : "include"} its mail.` : beside.length ? "No finding is credited to it." : "None of its messages belongs to a finding."}</span></div>}
       {beside.length > 0 && <div data-testid="ip-uncredited"><h3>Findings not credited to this address ({fmtNum(beside.length)})</h3><p class="ep-small ep-muted">They include mail from it, but do not count in its risk or in its messages in findings.</p>
@@ -102,7 +105,7 @@ function IpPanel({ row, limit }) {
       <MixBar label="Recipient rows by status" parts={[["delivered", "Delivered", row.delivered], ["quarantined", "Blocked", row.blocked], ["failed", statusLabel("failed"), row.failed], ["", "Other", row.other]].map(([k, label, value]) => ({ key: label, label, value, color: partColor(["delivered", "quarantined", "spam", "failed"], k) }))} />
       <dl class="ep-kv" style={{ margin: "8px 0" }}>
         <dt>Network</dt><dd><button class="ep-link ep-mono" type="button" onClick={() => investigate(row.network)}>{row.network}</button>{" "}
-          {row.new_net === null ? "is not compared: the baseline does not learn Microsoft networks" : row.new_net ? "had no delivered mail in the baseline, which does not keep mail that was always blocked" : `had delivered mail in the baseline${row.net_senders ? ` from ${row.net_senders >= 64 ? "64 or more senders" : plural(row.net_senders, "sender")}` : ""}`}.{" "}
+          {row.new_net === null ? (model.cold ? "is not compared: this run has no baseline" : "is not compared: the baseline does not learn Microsoft networks") : row.new_net ? "had no delivered mail in the baseline, which does not keep mail that was always blocked" : `had delivered mail in the baseline${row.net_senders ? ` from ${row.net_senders >= 64 ? "64 or more senders" : plural(row.net_senders, "sender")}` : ""}`}.{" "}
           {row.new_net !== null && <span class="ep-muted">The baseline does not keep single addresses.</span>}</dd>
         <dt>Volume</dt><dd>{plural(row.messages, "message")} to {plural(row.recipients, "recipient")}, {fmtBytes(row.bytes)}{row.own_messages ? `; ${fmtNum(row.own_messages)} with an own sender address` : ""}{row.bounces ? `; ${fmtNum(row.bounces)} without a sender (bounces)` : ""}{row.freemail ? `; ${fmtNum(row.freemail)} claiming a free-mail domain` : ""}</dd>
         <dt>Seen</dt><dd>{fmtMinute(row.first_seen)} {"\u2192"} {fmtMinute(row.last_seen)}</dd>
@@ -165,7 +168,7 @@ export function IpsView() {
       <div class="ep-tiles" data-testid="ip-tiles">
         <Tile label="Unique IPs" value={fmtNum(all.ips)} note={`${fmtNum(all.flagged)} with findings${all.network_only ? `, ${fmtNum(all.network_only)} more only on their network` : ""}`} onClick={() => pick("all")} />
         <Tile label="Likely malicious" value={fmtNum(t.malicious)} note={`by their worst finding${notCounted && `; ${notCounted} not counted`}`} onClick={() => pick("malicious")} />
-        <Tile label="In new networks" value={fmtNum(t.new)} note={`no delivered mail from the network in the baseline${unlisted(rest.new_nets)}`} onClick={() => pick("new")} />
+        <Tile label="In new networks" value={fmtNum(t.new)} note={t.new === null ? "not compared: this run has no baseline" : `no delivered mail from the network in the baseline${unlisted(rest.new_nets)}`} onClick={t.new === null ? undefined : () => pick("new")} />
         <Tile label="Messages" value={fmtNum(all.messages)} note={`${fmtNum(all.finding_messages)} in findings`} onClick={() => pick("all", { key: "messages", dir: "desc" })} />
         <Tile label="Blocked" value={fmtShare(all.blocked, rows)} note={`${fmtNum(all.blocked)} of ${fmtNum(rows)} recipient rows`} onClick={() => pick("blocked")} />
         <Tile label="Delivered after a block" value={fmtNum(t.after_block)} note={`${plural(all.delivered_after_block, "message")} from the same address, any sender${unlisted(rest.after_block_ips)}`} onClick={() => pick("after_block")} />
@@ -178,16 +181,17 @@ export function IpsView() {
         <div class="ep-side-box" ref={table}>
           <Card title={`Threat IPs (${fmtNum(s.rows.length)})`} sub={`${NOTE.ipRisk} Addresses with findings first.`} actions={<button class="ep-btn sm" type="button" onClick={save}>Export CSV</button>}>
             <div class="ep-row ep-filters">
-              <Seg value={filter} label="Filter" onChange={setFilter} options={FILTERS} />
+              <Seg value={filter} label="Filter" onChange={setFilter} options={model.cold ? FILTERS.filter(([k]) => k !== "new") : FILTERS} />
               <input class="ep-input" type="search" value={text} placeholder="Filter address, sender, subject, pattern or campaign" aria-label="Filter address, sender, subject, pattern or campaign" onInput={(e) => setText(e.target.value)} style={{ flex: "1 1 220px" }} />
             </div>
             {filter === "listed" && !t.listed && <p class="ep-small">No address of this window matches your threat list. You can paste IP addresses and networks, one per line, <button class="ep-link" type="button" onClick={() => setTab("settings")}>in Settings</button>.</p>}
+            {!s.listed && model.target && <p class="ep-small" data-testid="ip-norow">No row for the analysed address: it is private, or it sent only outgoing, relayed or own mail. Its {plural(model.target.sessions, "session")} {model.target.sessions === 1 ? "is" : "are"} in <button class="ep-link" type="button" onClick={() => investigate(namesOf(model.target.cidrs))}>Investigate</button>.</p>}
             <VirtualTable columns={columns} rows={s.rows} rowKey={(r) => r.key} sort={sort} onSort={setSort} height={600} freeze={2} selectedKey={sel} onRowClick={(r) => setSel(r.key)} label="Threat IPs" rowClass={(r) => (model.markOf(r) === "listed" ? "ep-al-dim" : "")} />
             {rest.ips > 0 && <p class="ep-small ep-muted" data-testid="ip-rest">The report lists every flagged address and the 500 busiest others: {fmtNum(s.listed)} of {fmtNum(s.total)}. The other {fmtNum(rest.ips)}, with {plural(rest.messages, "message")}, are in the totals and charts only.</p>}
             <div class="ep-small ep-muted" data-testid="ip-excluded">
               <p>{NOTE.ip}</p>
-              <p>Not in this table: {plural(x.own_messages, "message")} that {x.own_messages === 1 ? "is" : "are"} not inbound (from your own senders, relayed, or outgoing bounces) from {addresses(x.own_ips)} that no finding is about, {plural(x.private_messages, "message")} with a private address and {fmtNum(x.no_ip_messages)} without one.{" "}
-                {x.inbound_private + x.inbound_no_ip ? `${plural(x.inbound_private + x.inbound_no_ip, "of the last two was", "of the last two were")} inbound. ` : "None of the last two was inbound. "}
+              <p>Not in this table: {plural(x.own_messages, "message")} that {x.own_messages === 1 ? "is" : "are"} not inbound (from your own senders, relayed, or outgoing bounces) from {addresses(x.own_ips)} that no finding is about, {plural(x.private_messages, "message")} with a private address{x.no_ip_messages === null ? ". Mail without a source address cannot be part of this run. " : <> and {fmtNum(x.no_ip_messages)} without one.{" "}
+                {x.inbound_private + x.inbound_no_ip ? `${plural(x.inbound_private + x.inbound_no_ip, "of the last two was", "of the last two were")} inbound. ` : "None of the last two was inbound. "}</>}
                 {s.totals.findings_without_ip > 0 && `${plural(s.totals.findings_without_ip, "finding")} on external senders ${s.totals.findings_without_ip === 1 ? "has" : "have"} no usable address. `}</p>
               <p>Shared means a published Exchange Online address, or at least {s.totals.shared_domains} sender domains with mail outside findings (our default); findings that exist only because you listed the address do not count here. Free-mail? marks an address with mail that claims a free-mail domain: probably a shared server of the provider, so it is not counted as likely malicious when only such senders have that finding. Google and newsletter services are not recognised by name.</p>
             </div>

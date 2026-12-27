@@ -104,3 +104,35 @@ export const NOTE = {
   verdict: "The verdict is a heuristic first triage from the session's signals and patterns, not proof.",
   chain: "Inferred from mail flow alone. Sign-in and mailbox audit logs would confirm or refute it.",
 };
+
+/** Targeted runs (DESIGN.md 16): what the report was not made to show, in words that end a sentence */
+export const NOT_EVALUATED_LABEL = {
+  clusters: "clusters of near-identical sessions", population: "emerging, vanished and drifting archetypes", networks: "findings on the whole network (/24 or /64)",
+  mailbox_floods: "floods of mail to one mailbox", mailbox_activity: "what the mailboxes sent, and whether they behave unusually", replies: "replies to suspect mail",
+  forwarding: "forwarding to external addresses", thread_hijack: "answers to a thread that never existed", learn: "learning",
+};
+export const notEvaluatedLabel = labelOf(NOT_EVALUATED_LABEL);
+export const PARTIAL_LABEL = {
+  sender_sessions: "senders: one that uses several addresses appears only with its mail from here", campaigns: "campaigns: members at other addresses are missing",
+  kill_chain: "kill chains: stages that show only in other mail are missing", distributed: "one subject from many domains: only the domains that wrote from here count",
+  after_block: "delivered after a block: a blocked copy from another address is not known", allowlist: "allow-list: an IP entry covers a sender here, although it may have other addresses",
+  own_domains: "own domains: guessed from this little mail",
+};
+export const partialLabel = labelOf(PARTIAL_LABEL);
+export const OVERSTATE_LABEL = {
+  sender_sessions: "a sender that also uses other addresses (its ordinary mail from there is not counted, so shares and patterns can look stronger)",
+  first_contact: "first contact (your side may have written first)", own_domain_spoof: "own domain from an unknown network (the sender may have written outside from there)",
+  unknown_history: "every sender (one known for years is judged like a stranger)",
+};
+export const overstateLabel = labelOf(OVERSTATE_LABEL);
+export const WITHOUT_BASELINE_LABEL = {
+  outlier: "outliers", new_sender: "new senders and domains", source_network: "new source networks", subjects: "new subjects", recipients: "new recipient domains", usual_hours: "usual hours", usual_volume: "usual volume",
+  own_domain_spoof: "own domains from an unknown network", thread_claim: "claimed threads", internal_spread: "internal spread", correspondent_lookalike: "look-alikes of your correspondents", archetypes: "archetypes", campaign_history: "campaigns of earlier runs",
+};
+export const withoutBaselineLabel = labelOf(WITHOUT_BASELINE_LABEL);
+/** Why an item of the "Analyse one IP" field is refused; the codes are those of engine/target.js */
+export const TARGET_ERROR = {
+  empty: "Enter an IP address or a range.", too_long: "too long for an address", chars: "only an address or a range works here, such as 203.0.113.7, 203.0.113.0/24 or 2001:db8::/64",
+  address: "not an IPv4 or IPv6 address", prefix: "the number after the slash must be 0 to 32 (IPv4) or 0 to 128 (IPv6)", too_broad: "too broad: /16 or narrower for IPv4, /48 or narrower for IPv6",
+  too_many: "more than 16 different addresses or ranges", mapped: "write the IPv4 range itself instead of the ::ffff: form",
+};

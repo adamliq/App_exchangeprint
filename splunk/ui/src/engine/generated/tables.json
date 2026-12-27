@@ -513,6 +513,21 @@
   "payment",
   "payroll"
  ],
+ "PAST_SIGNALS": [
+  "new_sender",
+  "new_domain",
+  "novel_source_net",
+  "novel_template",
+  "novel_recipients",
+  "unusual_hour",
+  "volume_spike",
+  "thread_claim",
+  "internal_spread",
+  "own_domain_spoof",
+  "external_forwarding",
+  "reply_to_suspect",
+  "inbound_flood"
+ ],
  "PRIVATE_RANGES": [
   "0.0.0.0/8",
   "10.0.0.0/8",

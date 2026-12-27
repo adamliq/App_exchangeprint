@@ -5,7 +5,9 @@ import { epochOf } from "../format.js";
 import { sigLabel, stageLabel, VERDICT_LABEL, kindLabel } from "../labels.js";
 import { redactedPrompt } from "./prompt.js";
 import { overlaps, parseNet } from "./ip.js";
+import { readTarget } from "./target.js";
 import { rollupKeys } from "../../engine/allowlist.js";
+import { PAST_SIGNALS } from "../../engine/target.js";
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -57,11 +59,17 @@ export class ReportModel {
     this.r = report;
     this.label = label;
     this.source = source;                       // "engine" (this browser) | "python" (imported)
+    this.target = readTarget(report);           // the mail of one address or range only (DESIGN.md 16), or null
     this.anomalyOf = new Map(report.anomalies.map((a) => [a.session_id, a]));
     this.resultOf = new Map(report.results.map((x) => [x.session_id, x]));
     this.campaignOf = new Map(arr(report.campaigns).map((c) => [c.id, c]));
     this.patternOf = new Map(arr(report.patterns?.library).map((p) => [p.id, p]));
   }
+
+  /** Was this left out because the run is about one address? k: a code of report.target.not_evaluated */
+  skipped(k) { return !!this.target?.notEvaluated.includes(k); }
+  /** Nothing in this run was compared with a baseline */
+  get cold() { return !!this.target?.cold; }
 
   patternName(id) { return this.patternOf.get(id)?.name || String(id ?? "").replace(/_/g, " "); }
 
@@ -95,8 +103,8 @@ export class ReportModel {
       anomalies: an.length, hidden: r.anomalies.length - an.length,
       types: Object.fromEntries(["OUTLIER", "CLUSTER", "PATTERN", "CAMPAIGN"].map((t) => [t, count((a) => arr(a.types).includes(t))])),
       verdicts: Object.fromEntries(Object.keys(VERDICT_LABEL).map((v) => [v, count((a) => a.analysis?.verdict === v)])),
-      clusters: arr(r.clusters).length, clusterSkipped: r.cluster_skipped || 0, emerging: arr(r.emerging).length, vanished: arr(r.vanished).length,
-      campaigns: { total: arr(r.campaigns).length, new: arr(r.campaigns).filter((c) => c.new).length, full: arr(r.campaigns).filter((c) => c.kill_chain?.full_chain).length },
+      clusters: this.skipped("clusters") ? null : arr(r.clusters).length, clusterSkipped: r.cluster_skipped || 0, emerging: this.skipped("population") ? null : arr(r.emerging).length, vanished: this.skipped("population") ? null : arr(r.vanished).length,
+      campaigns: { total: arr(r.campaigns).length, new: this.cold ? null : arr(r.campaigns).filter((c) => c.new).length, full: this.skipped("replies") ? null : arr(r.campaigns).filter((c) => c.kill_chain?.full_chain).length },
     };
   }
 
@@ -173,9 +181,19 @@ export class ReportModel {
       signals: a ? arr(a.signals) : arr(x.signals).map((k) => ({ kind: k })), mark: this.markOf(a), known: (id) => this.resultOf.has(id) || this.anomalyOf.has(id) };
   }
 
+  /** Could no session of this run match the pattern? Then a run on one address, or one without a baseline, leaves out something it needs. */
+  outOfReach(pattern) {
+    if (!this.target) return false;
+    const signals = new Set([["forwarding", "external_forwarding"], ["replies", "reply_to_suspect"], ["mailbox_floods", "inbound_flood"]].filter(([k]) => this.skipped(k)).map((x) => x[1]).concat(this.cold ? PAST_SIGNALS : []));
+    const lost = (p) => (p.what === "f" ? this.cold && ["established", "history", "first_contact", "tpl_variety"].includes(p.arg)
+      : p.what === "sig" && String(p.arg).split("|").map((a) => a.split(":")[0]).every((k) => signals.has(k) || (k === "thread_claim" && p.value >= 2 && this.skipped("thread_hijack"))));
+    return arr(pattern.require).some(lost) || (arr(pattern.any_of).length > 0 && pattern.any_of.every(lost));
+  }
+
+  /** The pattern library with its matches; null for those that this run could not find */
   patterns() {
-    const p = obj(this.r.patterns), counts = obj(p.counts);
-    return { library: arr(p.library).map((x) => ({ ...x, sessions: 0, entities: 0, anomalies: 0, ...obj(counts[x.id]) })), version: p.library_version, unmatched: p.unmatched,
+    const p = obj(this.r.patterns), counts = obj(p.counts), none = (x) => { const n = this.outOfReach(x) && !counts[x.id] ? null : 0; return { sessions: n, entities: n, anomalies: n }; };
+    return { library: arr(p.library).map((x) => ({ ...x, ...none(x), ...obj(counts[x.id]) })), version: p.library_version, unmatched: p.unmatched,
       archetypes: arr(this.r.archetypes), emerging: arr(this.r.emerging), vanished: arr(this.r.vanished), drift: arr(this.r.drift) };
   }
 
@@ -205,7 +223,7 @@ export class ReportModel {
     const total = (f) => ext.reduce((n, s) => n + (Number(f(s)) || 0), 0);
     return { rows: sortRows(rows, sort, (s, k) => (k === "types" ? arr(s.types).length : s[k])), listed: all.length, total: this.r.tables_total?.[table] ?? all.length,
       marked: all.filter((s) => s.anomalies && this.markOf(s) === "listed").length,
-      tiles: { external: ext.length, malicious: shown.filter((s) => s.verdict === "likely_malicious").length, new: shown.filter((s) => s.new).length,
+      tiles: { external: ext.length, malicious: shown.filter((s) => s.verdict === "likely_malicious").length, new: this.cold ? null : shown.filter((s) => s.new).length,
         messages: total((s) => s.messages), delivered: total((s) => s.delivered), blocked: total((s) => s.blocked), failed: total((s) => s.failed), other: total((s) => s.other),
         after_block: shown.filter((s) => s.delivered_after_block).length } };
   }
@@ -230,7 +248,7 @@ export class ReportModel {
       (s, k) => (k === "types" || k === "campaigns" ? arr(s[k]).length : k === "finding_share" ? (s.messages ? s.finding_messages / s.messages : null) : k === "new_net" ? s.new_net === null ? null : Number(s.new_net) : s[k]));
     const last = (s) => this.markOf(s) === "listed";
     return { rows: [...sorted.filter((s) => !last(s)), ...sorted.filter(last)], listed: all.length, total: this.r.tables_total?.ips ?? all.length, marked: all.filter(hidden).length,
-      totals: this.r.ip_totals, tiles: Object.fromEntries(Object.keys(test).map((k) => [k, shown.filter(test[k]).length])) };
+      totals: this.r.ip_totals, tiles: { ...Object.fromEntries(Object.keys(test).map((k) => [k, shown.filter(test[k]).length])), ...(this.cold ? { new: null } : {}) } };
   }
 
   /** Mailboxes: filter "all" | "received" (suspicious mail delivered) | "misuse" (behaves unlike its history) | "engaged" */
@@ -241,8 +259,8 @@ export class ReportModel {
     const rows = all.filter((m) => test(m) && (!q || `${m.address} ${arr(m.suspicious_senders).join(" ")} ${arr(m.campaigns).join(" ")}`.toLowerCase().includes(q)));
     return { rows: sortRows(rows, sort, (m, k) => (k === "stage" ? stageLabel(m.stage || "") : k === "misuse" ? arr(m.misuse).length : m[k])), listed: all.length,
       total: this.r.tables_total?.mailboxes ?? all.length,
-      tiles: { mailboxes: this.r.tables_total?.mailboxes ?? all.length, received: all.filter((m) => m.suspicious_delivered > 0).length, engaged: all.filter((m) => m.engaged).length,
-        misuse: all.filter((m) => arr(m.misuse).length).length, blocked: all.reduce((n, m) => n + (m.suspicious_blocked || 0), 0) } };
+      tiles: { mailboxes: this.r.tables_total?.mailboxes ?? all.length, received: all.filter((m) => m.suspicious_delivered > 0).length, engaged: this.skipped("mailbox_activity") ? null : all.filter((m) => m.engaged).length,
+        misuse: this.skipped("mailbox_activity") ? null : all.filter((m) => arr(m.misuse).length).length, blocked: all.reduce((n, m) => n + (m.suspicious_blocked || 0), 0) } };
   }
 
   /**
@@ -299,7 +317,8 @@ export class ReportModel {
 
   /** {name, text, mime} of the report ("json"), its sessions ("jsonl"), the anomalies ("csv") or the listed source addresses ("ips"). */
   exportRun(format) {
-    const base = `exchangeprint-${String(this.r.window?.end || "report").slice(0, 10)}`;
+    const about = this.target ? `ip-${this.target.cidrs.slice(0, 2).join("-").replace(/[^0-9a-z.]+/gi, "_")}-` : "";
+    const base = `exchangeprint-${about}${String(this.r.window?.end || "report").slice(0, 10)}`;
     if (format === "json") return { name: `${base}.json`, text: JSON.stringify(this.r), mime: "application/json" };
     if (format === "jsonl") return { name: `${base}-sessions.jsonl`, text: this.r.results.map((x) => JSON.stringify(x)).join("\n") + "\n", mime: "application/x-ndjson" };
     const csv = (name, table) => ({ name: `${base}-${name}.csv`, text: table.map((l) => l.map(csvCell).join(",")).join("\r\n") + "\r\n", mime: "text/csv" });

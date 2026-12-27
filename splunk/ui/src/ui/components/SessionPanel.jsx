@@ -80,7 +80,7 @@ export function SessionPanel({ sid }) {
         <dt>Volume</dt><dd>{plural(d.messages, "message")}, {plural(d.recipients, "recipient row")}{d.directions ? ` (${Object.keys(d.directions).map(directionLabel).join(", ").toLowerCase()})` : ""}</dd>
         <dt>Result</dt><dd>{d.types?.length ? <span class="ep-ev">{d.types.map((t) => <TypeBadge type={t} key={t} />)}</span> : "Not flagged"} <AllowBadge mark={d.mark} conflicts={d.allowlisted?.conflicts} /></dd>
         <dt>Outcome</dt><dd data-testid="session-outcome">{outcomeLabel(d.outcome)}</dd>
-        <dt>Similarity</dt><dd>{fmtScore(d.nn_score)}{typeof d.own_history_score === "number" ? ` (own history ${fmtScore(d.own_history_score)})` : ""}{d.nn_session && <> to <Sid s={d.nn_session} /></>}</dd>
+        <dt>Similarity</dt><dd>{model.cold ? "Not compared: this run has no baseline" : fmtScore(d.nn_score)}{typeof d.own_history_score === "number" ? ` (own history ${fmtScore(d.own_history_score)})` : ""}{d.nn_session && <> to <Sid s={d.nn_session} /></>}</dd>
         <Sources x={d.features} />
         {d.timing && <><dt>Timing</dt><dd>{timingLabel(d.timing)}</dd></>}
         {d.sending && <><dt>Looks sent by</dt><dd title="Descriptive only: never changes the risk">{sendingLabel(d.sending.mode || d.sending)}{d.sending.reasons?.length ? `: ${d.sending.reasons.join("; ")}` : ""}</dd></>}
@@ -104,7 +104,7 @@ export function SessionPanel({ sid }) {
       {d.signals.length ? d.signals.map((s, i) => (
         <div class="ep-sig" key={i}><span class="sev">{s.severity ? `${s.pillar} \u00b7 sev ${s.severity}` : "signal"}</span><span class="ep-break"><b>{sigLabel(s.kind)}</b>{s.text ? `: ${s.text}` : ""}
           {s.details?.length > 0 && <span class="ep-sig-details">{s.details.slice(0, 6).map((x, j) => <span key={j}>{x}</span>)}{s.details.length > 6 && <span>{fmtNum(s.details.length - 6)} more</span>}</span>}</span></div>))
-        : <div class="ep-muted ep-small">None: the session matched the baseline.</div>}
+        : <div class="ep-muted ep-small">{model.cold ? "None. Nothing was compared with a baseline." : "None: the session matched the baseline."}</div>}
       {d.anomaly && <><h3>Matched patterns</h3>
         {d.matched_patterns?.length ? d.matched_patterns.map((m) => <PatternEvidence key={m.id} m={m} model={model} />) : <div class="ep-muted ep-small">No library pattern matched.</div>}</>}
       {d.marks && Object.keys(d.marks).length > 0 && <><h3>Links to other sessions</h3>

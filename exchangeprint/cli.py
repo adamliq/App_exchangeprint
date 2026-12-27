@@ -112,7 +112,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = command("detect", "Compare a live window with the baseline")
     p.add_argument("files", nargs="+", metavar="FILE")
-    with_state(p)
+    p.add_argument("--state", metavar="DIR", help="where the state is kept (needed unless --no-baseline)")
+    p.add_argument("--target-ip", action="append", default=[], metavar="A", help="only the mail that came from this source "
+                   "address or range (FromIP); may be repeated, or several with commas")
+    p.add_argument("--no-baseline", action="store_true", help="with --target-ip: compare with nothing")
+    p.add_argument("--config", metavar="FILE", help="with --no-baseline: JSON object of settings")
     p.add_argument("--partial", action="store_true", help="accept a JSON file that ends too early")
     p.add_argument("--report", metavar="FILE", help="write the full report as JSON")
     p.add_argument("--learn", action="store_true", help="add the unflagged sessions to the baseline")
@@ -165,18 +169,18 @@ def _read_config(path: str | None):
 SKIPPED = ("bad_json", "bad_record", "truncated", "no_time", "bad_time", "no_recipient")
 
 
-def _read_rows(files, cfg, prog: Progress, partial: bool = False):
+def _read_rows(files, cfg, prog: Progress, partial: bool = False, target=None):
     from .parser import read_rows
     stats: Counter = Counter()
     prog.step("read")
-    rows = read_rows(files, cfg, stats)
+    rows = read_rows(files, cfg, stats, target)
     if stats["truncated"] and not partial:
         raise ValueError(f"{stats['truncated']} JSON file(s) end in the middle: the export is incomplete. "
                          "Export again, or give --partial to use the records before the break")
     skipped = {k: stats[k] for k in SKIPPED if stats[k]}
     if skipped:
         _say("skipped records: " + ", ".join(f"{k} {n}" for k, n in skipped.items()), err=True)
-    if not rows:
+    if not rows and not target:
         raise ValueError(f"no message trace rows in {', '.join(map(str, files))}")
     return rows, stats
 
@@ -226,16 +230,41 @@ def _allow_entries(paths) -> list[dict]:
     return entries
 
 
+def _target(args):
+    """The Target of --target-ip, or None; what does not go together is a usage error."""
+    from .target import MESSAGES, Target, TargetError, split_items
+    if not args.target_ip:
+        if args.no_baseline:
+            raise UsageError("detect: --no-baseline needs --target-ip")
+    elif args.learn:
+        raise UsageError("detect: a targeted run never learns; do not give --learn with --target-ip")
+    if args.no_baseline and args.state:
+        raise UsageError("detect: --no-baseline reads no state; do not give --state")
+    if not args.no_baseline and not args.state:
+        raise UsageError("detect: --state is required (only --target-ip with --no-baseline goes without)")
+    if args.config and not args.no_baseline:
+        raise UsageError("detect: the settings are those of the state; --config goes with --no-baseline")
+    if not args.target_ip:
+        return None
+    try:
+        return Target.parse([x for v in args.target_ip for x in split_items(v)])
+    except TargetError as e:
+        raise UsageError("detect: --target-ip:\n  " + "\n  ".join(
+            (f"{x['item'][:80]}: " if x["item"] else "") + MESSAGES[x["code"]] for x in e.errors)) from None
+
+
 def cmd_detect(args) -> int:
     from . import engine
+    target = _target(args)
     allow = _allow_entries(args.allowlist)
     prog = _progress("detect")
-    state = engine.State.load(args.state)
+    state = engine.State(_read_config(args.config)) if args.no_baseline else engine.State.load(args.state)
     stored = state.cfg.outlier_threshold
     if args.outlier_threshold is not None:
         state.cfg.outlier_threshold = args.outlier_threshold
-    rows, stats = _read_rows(args.files, state.cfg, prog, args.partial)
-    report = engine.detect(rows, state, args.learn, allow, stats=stats, progress=prog)
+    rows, stats = _read_rows(args.files, state.cfg, prog, args.partial, target)
+    report = engine.detect(rows, state, args.learn, allow, stats=stats, progress=prog, target=target,
+                           baseline=not args.no_baseline)
     if args.report:
         jsonio.write_pretty(args.report, report)
     if args.learn:
@@ -259,8 +288,10 @@ def _alerts(report: dict, min_risk: int) -> list[dict]:
 def print_report(r: dict, min_risk: int = 0) -> None:
     """The report in short, for a terminal."""
     w = r["window"]
+    if r.get("target"):
+        _print_target(r)
     _say(f"{w['start']} to {w['end']}: {r['rows']} rows, {r['messages']} messages, {r['sessions']} sessions; "
-         f"baseline {r['baseline']['sessions']} sessions in {r['baseline']['days']} days")
+         + (f"baseline {r['baseline']['sessions']} sessions in {r['baseline']['days']} days" if r["baseline"] else "no baseline"))
     alerts = _alerts(r, min_risk)
     hidden = len(_alerts(r, 0)) - len(alerts)
     quiet = len(r["anomalies"]) - len(alerts) - hidden
@@ -285,8 +316,43 @@ def print_report(r: dict, min_risk: int = 0) -> None:
         _say()
         _say(f"{c['id']}: mail kill chain, inferred: " + " > ".join(s["stage"] for s in k["stages"]))
         _say(f"     {k['caveat']}")
+    if r.get("target"):
+        return
     for v in r["vanished"]:
         _say(f"gone quiet: {', '.join(v['sample_entities'])} (about {jsonio.whole(v['expected'])} sessions expected)")
+
+
+NOT_EVALUATED = {
+    "clusters": "clusters of look-alike sessions", "population": "archetypes that emerged, vanished or drifted",
+    "networks": "source networks as a whole", "mailbox_floods": "floods to one mailbox",
+    "mailbox_activity": "what the receiving mailboxes did afterwards", "replies": "replies to suspect mail",
+    "forwarding": "forwarding to the outside", "thread_hijack": "replies that answer nothing", "learn": "learning"}
+
+
+def _print_target(r: dict) -> None:
+    """What a targeted run is about, and what it cannot say."""
+    t = r["target"]
+    got, against = t["input"], t["against_baseline"]
+    _say(f"Only mail from {', '.join(t['cidrs'])} (FromIP)" + (", compared with no baseline" if t["baseline"] == "none" else ""))
+    if t["without_rows"]:
+        _say(f"  no usable message trace rows with this source address: {', '.join(t['without_rows'])}")
+    if got["records"] is not None:
+        span = got["window"]
+        _say("  the input" + (f" ({span['start']} to {span['end']})" if span else "") + f" also holds {got['messages']} messages from "
+             f"elsewhere; {got['no_ip']} rows have no source address and could not be matched"
+             + (f"; {got['unreadable']} records could not be read" if got["unreadable"] else ""))
+    _say("  not evaluated: " + ", ".join(NOT_EVALUATED[k] for k in t["not_evaluated"] if k != "learn")
+         + ". That none is listed here does not mean that there was none")
+    _say("  a sender that also uses other addresses appears only with its mail from here, so it can look worse than it is; campaigns, blocked copies and "
+         "distributed subjects are partial")
+    if against and against["before"] + against["within"]:
+        _say(f"  {against['within']} rows are from the period of the baseline and {against['before']} from before it: such mail can look "
+             "known, or new, without being so")
+    if t["baseline"] == "none":
+        _say("  without a baseline nothing is called new or unusual, and only strong patterns, campaigns and the threat list flag a session")
+        if r["own_domains"]["source"] == "inferred":
+            _say(f"  warning: own domains inferred from little mail: {', '.join(r['own_domains']['domains']) or 'none'}; "
+                 "set own_domains with --config if this is wrong")
 
 
 SHARED = {"microsoft": "shared: Microsoft 365", "domains": "shared by many sender domains"}
@@ -300,18 +366,22 @@ def _print_ips(r: dict, min_risk: int) -> None:
     every, shared = r["ip_totals"]["all"], r["ip_totals"]["shared"]
     gone = r["ip_totals"]["excluded"]
     free = r["ip_totals"]["freemail"]["likely_malicious"]
-    _say(f"\nThreat IPs: {every['ips']} source addresses, {every['likely_malicious'] - shared['likely_malicious'] - free} "
-         f"with a likely malicious finding (and {shared['likely_malicious']} shared ones"
-         + (f", {free} where only free-mail senders have it" if free else "")
-         + f"), {every['network_only']} with a finding on their network only, {every['new_nets']} in networks "
-         f"without delivered mail in the baseline, {every['listed']} on the threat list; {gone['inbound_no_ip'] + gone['inbound_private']} "
-         "inbound messages without a usable address")
+    if r.get("target"):
+        if not r["ips"]:
+            _say("\nThreat IPs: no row; the mail from here is outgoing, internal or relayed, or its address is private")
+    else:
+        _say(f"\nThreat IPs: {every['ips']} source addresses, {every['likely_malicious'] - shared['likely_malicious'] - free} "
+             f"with a likely malicious finding (and {shared['likely_malicious']} shared ones"
+             + (f", {free} where only free-mail senders have it" if free else "")
+             + f"), {every['network_only']} with a finding on their network only, {every['new_nets']} in networks "
+             f"without delivered mail in the baseline, {every['listed']} on the threat list; {gone['inbound_no_ip'] + gone['inbound_private']} "
+             "inbound messages without a usable address")
     rows = [x for x in r["ips"] if not suppressed(x) and (x["threat_list"] or x["verdict"] not in (None, "benign"))
             and (x["max_risk"] or 0) >= min_risk]
     if rows:
         _say("Top threat IPs (the risk is that of the worst finding of a sender that used the address):")
     for x in rows[:TOP_IPS]:
-        net = "Microsoft network" if x["new_net"] is None else "no delivered mail from its network in the baseline" if x["new_net"] else "known network"
+        net = ("not compared" if not r["baseline"] and x["shared"] != "microsoft" else "Microsoft network") if x["new_net"] is None else "no delivered mail from its network in the baseline" if x["new_net"] else "known network"
         notes = [net, *([SHARED[x["shared"]]] if x["shared"] else []),
                  *(["free-mail senders: probably shared"] if x["freemail"] and not x["shared"] else []),
                  *([f"{x['threat_list']} on the threat list"] if x["threat_list"] else [])]

@@ -58,6 +58,7 @@ export function AnomaliesView() {
           {f.entity && <span class="ep-small" data-testid="entity-filter">Only the anomalies of <b class="ep-mono ep-break">{f.entity}</b></span>}
           {filtered && <button class="ep-btn sm" type="button" onClick={() => setF((x) => ({ scope: x.scope, type: "", verdict: "", kind: "", pattern: "", campaign: "", text: "", entity: "" }))}>Clear filters</button>}
         </div>
+        {model.target && !total && !filtered && f.scope !== "all" && <p class="ep-small" data-testid="target-unflagged">Nothing is flagged{model.shown(true).length ? " besides what the allow-list hides" : ""}. That is no all-clear: this run covers only the mail from the analysed address{model.cold ? " and compares nothing with the past" : ""}. <button class="ep-link" type="button" onClick={() => set("scope")("all")}>Show all {fmtNum(model.r.results.length)} sessions</button> with their signals.</p>}
         <VirtualTable columns={columns} rows={rows} sort={sort} onSort={setSort} height={620} freeze={2} selectedKey={focus.session} label={f.scope === "all" ? "Sessions" : "Anomalies"}
           onRowClick={(r) => setFocus((x) => ({ ...x, session: r.session_id }))} rowClass={(r) => (r.mark === "listed" ? "ep-al-dim" : "")} />
         {facets.signals.length > 0 && <p class="ep-small ep-muted">Most common signals: {facets.signals.slice(0, 8).map(([k, n]) => `${sigLabel(k)} (${fmtNum(n)})`).join(", ")}.</p>}

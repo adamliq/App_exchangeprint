@@ -34,8 +34,8 @@ characters, which the bundler cannot split. These are local runs; Splunk Cloud v
 
 AppInspect gives one at present, in both tag sets:
 
-- `check_hostnames_and_ips`: it reports `203.0.113.5`, a documentation address that serves as an example
-  in the app's `README.md` and in the threat list field of the Settings tab. Should a version report
+- `check_hostnames_and_ips`: it reports `203.0.113.5` and `203.0.113.7`, documentation addresses that serve as
+  examples in the app's `README.md`, in the threat list field of the Settings tab and in the texts of *Analyse one IP*. Should a version report
   more: the private and reserved ranges (`10.0.0.0/8` and the like) and
   Microsoft's published Exchange Online ranges (`config.py`, exported to the engine) are data. They
   classify the addresses in the message trace, and nothing connects to them.

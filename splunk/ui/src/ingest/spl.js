@@ -1,8 +1,67 @@
 // The searches the page runs and the CSV they return. Macro calls only, so a customer repoints the
 // app by editing `exchangeprint_index` / `exchangeprint_sourcetype`, never the code.
+import { parseNetwork, v4str, v6str } from "../engine/net.js";
 
 /** The rows of one time range, ended by a row whose received is "~end". */
 export const ROWS_SEARCH = "`exchangeprint_rows`";
+
+// ---- the rows of one source address (DESIGN.md 16.7), as target_search in exchangeprint/spl.py
+
+/** Only the normalised texts of parseTargets (engine/target.js) are let into a search */
+function networks(cidrs) {
+  const nets = Array.from(cidrs, (c) => {
+    const net = /^(?:[0-9.]{7,15}\/[0-9]{1,2}|[0-9a-f:]{2,39}\/[0-9]{1,3})$/.test(c) ? parseNetwork(c) : null;
+    const text = net && (net.v === 4 ? v4str(net.n) : v6str(net.n));
+    if (!net || c !== `${text}/${Number(c.split("/")[1])}`) throw new Error(`not a normalised range: ${c}`);
+    return { ...net, text, bits: Number(c.split("/")[1]) };
+  });
+  if (!nets.length) throw new Error("no range");
+  return nets;
+}
+
+const any = (words) => (words.length === 1 ? words[0] : `(${words.join(" OR ")})`);
+const hex = (n) => n.toString(16);
+/** One group of an IPv6 address as a word, with any number of leading zeros */
+const groupWord = (g) => any(Array.from({ length: 5 - hex(g).length }, (_, i) => `"${"0".repeat(i)}${hex(g)}"`));
+
+/** What every event of the range holds as indexed terms, or "" when there is no such thing */
+function termsOf(net) {
+  if (net.v === 4) {
+    const octets = net.text.split(".").slice(0, Math.floor(net.bits / 8));
+    return `TERM(${octets.join(".")}${octets.length === 4 ? "*)" : ".*)"}`;
+  }
+  const groups = Array.from({ length: Math.floor(net.bits / 16) }, (_, i) => Number((net.n >> BigInt(16 * (7 - i))) & 0xffffn));
+  const words = groups.slice(0, 6).filter(Boolean).map(groupWord);
+  if (groups.length === 8 && (groups[6] || groups[7])) {       // these two may be written as a dotted quad
+    const quad = v4str(Number(net.n & 0xffffffffn)).split(".").map((x) => `"${x}"`).join(" ");
+    words.push(`((${groups.slice(6).filter(Boolean).map(groupWord).join(" ")}) OR (${quad}))`);
+  }
+  return words.length ? `(${words.join(" ")})` : "";
+}
+
+/** A filter on indexed terms that no event of these source addresses fails, or "" */
+export function targetTerms(cidrs) {
+  const nets = networks(cidrs), terms = [...new Set(nets.map(termsOf))];
+  if (terms.includes("")) return "";
+  if (nets.some((n) => n.v === 4)) terms.push('"ffff"');       // ::ffff:203.0.113.7, in every spelling
+  return `(${terms.join(" OR ")})`;
+}
+
+/** The filter on xp_ip. It may let too much pass, never too little: the engine filters again. */
+export function targetWhere(cidrs) {
+  const nets = networks(cidrs);
+  const out = nets.flatMap((n) => [`cidrmatch("${n.text}/${n.bits}", xp_ip)`,
+    ...(n.v === 4 ? [`cidrmatch("::ffff:${hex(n.n >>> 16)}:${hex(n.n & 0xffff)}/${96 + n.bits}", xp_ip)`] : [])]);
+  if (nets.some((n) => n.v === 6)) out.push('match(xp_ip, ":.*[.]")');      // a dotted quad at the end
+  return `where ${out.join(" OR ")}`;
+}
+
+/** The rows of these source addresses, ended like ROWS_SEARCH */
+export function targetSearch(cidrs) {
+  const terms = targetTerms(cidrs);
+  return `\`exchangeprint_base\` ${terms && `${terms} `}| \`exchangeprint_source\` | ${targetWhere(cidrs)} | \`exchangeprint_columns\` | \`exchangeprint_end\``;
+}
+
 /** Events per hour: columns t (epoch), count, ended by a row whose t is "~end". */
 export const CENSUS_SEARCH = '| `exchangeprint_census` | eval t=_time | table t count | append [| makeresults | eval t="~end" | table t]';
 export const SENTINEL = "~end";

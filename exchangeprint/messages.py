@@ -12,6 +12,7 @@ from .parser import BLOCKED, FAILED, OK, STRUCTURAL, Row
 # other one to this many (and this share) that no own domain is a party to yet, opposite this many
 # other domains; at most this many domains.
 OWN_FIRST_SHARE, OWN_MESSAGES, OWN_SHARE, OWN_OPPOSITE, OWN_MAX = 0.05, 5, 0.0002, 3, 50
+LONE_OWN = 5                    # one address: at most this many recipient domains are taken as own
 TENANT_SUFFIXES = (".onmicrosoft.com", ".onmicrosoft.us")
 
 
@@ -49,18 +50,34 @@ class Message:
 
 # ----------------------------------------------------------------------------- own domains
 
-def own_domains(rows: Sequence[Row], cfg: Config) -> dict:
+def own_domains(rows: Sequence[Row], cfg: Config, lone: bool = False) -> dict:
     """{"domains": sorted list, "source": "configured" | "inferred"}. The tenant's own
-    `*.onmicrosoft.com` name (the Organization of the rows) always belongs to it."""
+    `*.onmicrosoft.com` name (the Organization of the rows) always belongs to it. `lone`: the rows
+    are the mail of one source address, a poor base for this."""
     orgs = {r.org for r in rows if r.org}
     tenant = {o for o in orgs if o.endswith(TENANT_SUFFIXES)}
     if cfg.own_domains:
         return {"domains": sorted(tenant.union(cfg.own_domains)), "source": "configured"}
+    found = _lone(rows, tenant) if lone else None
+    if found:
+        return {"domains": sorted(tenant.union(found)), "source": "inferred"}
     parties: dict[str, set[str]] = {}           # message -> the domains it names
     for r in rows:
         parties.setdefault(r.key, {domain_of(r.sender)}).add(domain_of(r.recipient))
     kinds = Counter(frozenset(d for d in p if d) for p in parties.values())
     return {"domains": sorted(tenant.union(_cover(kinds, orgs))), "source": "inferred"}
+
+
+def _lone(rows: Sequence[Row], tenant: set[str]) -> set[str] | None:
+    """The own domains behind the mail of one address: those that bear the tenant's name (among the
+    recipients first: a look-alike sends), else the recipients', when they are few and none is free
+    mail: an address that is investigated mostly writes to the organisation."""
+    to = {d for d in (domain_of(r.recipient) for r in rows) if d}
+    names = {t.split(".", 1)[0] for t in tenant}
+    named = {d for d in to.union(domain_of(r.sender) for r in rows) if d and registrable(d).split(".", 1)[0] in names}
+    if named:
+        return named & to or named
+    return None if any(map(is_freemail, to)) or len({registrable(d) for d in to}) > LONE_OWN else to
 
 
 def _cover(kinds: Counter, orgs: set[str]) -> list[str]:

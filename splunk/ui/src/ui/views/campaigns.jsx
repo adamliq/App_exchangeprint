@@ -6,6 +6,7 @@ import { KillChain } from "../components/KillChain.jsx";
 import { VirtualTable } from "../components/VirtualTable.jsx";
 import { campaignTimelineOption, Chart } from "../charts.jsx";
 import { sortRows } from "../model/report.js";
+import { NoneText } from "../components/Target.jsx";
 import { DASH, fmtMinute, fmtNum, plural } from "../format.js";
 import { SIGNATURE_LABEL, signatureText, sigLabel, stageLabel } from "../labels.js";
 
@@ -17,7 +18,7 @@ export function CampaignsView() {
   const [sort, setSort] = useState(null);
   const option = useMemo(() => campaignTimelineOption(c), [c, theme]);
   const rows = useMemo(() => sortRows(c.list, sort, (r, k) => (k === "days" ? r.days?.length : k === "stage" ? stageLabel(furthest(r) || "") : k === "sender_domains" ? r.sender_domains?.length : r[k])), [c, sort]);
-  if (!c.list.length) return <Empty title="No campaigns">No sessions of this run could be linked across senders, networks or days.</Empty>;
+  if (!c.list.length) return <Empty title="No campaigns"><NoneText>No sessions of this run could be linked across senders, networks or days.</NoneText></Empty>;
   const sel = c.list.find((x) => x.id === focus.campaign) || c.list[0];
   const pick = (id) => setFocus((f) => ({ ...f, campaign: id }));
   const patternText = (k) => (k.startsWith("anom:") ? sigLabel(k.slice(5)) : model.patternName(k));
@@ -39,7 +40,7 @@ export function CampaignsView() {
         <Chart option={option} height={Math.max(230, 34 * c.list.length + 110)} label="Campaign timeline"
           onClick={(p) => { const lane = p.value?.[1]; if (c.list[lane]) pick(c.list[lane].id); }} />
       </Card>
-      <Card title={`Campaigns (${fmtNum(rows.length)})`} sub="Sessions linked by the same template, sender domain, network or pattern, or by a reply. Select a row for its details.">
+      <Card title={`Campaigns (${fmtNum(rows.length)})`} sub={`Sessions linked by the same template, sender domain, network or pattern, or by a reply. Select a row for its details.${model.target ? " Members that wrote from other addresses are missing. A campaign that is new gets its number in this run alone: the full run may use the same one for another campaign." : ""}${model.cold ? " Not compared with the campaigns of earlier runs." : ""}`}>
         <VirtualTable columns={columns} rows={rows} rowKey={(r) => r.id} sort={sort} onSort={setSort} selectedKey={sel.id} onRowClick={(r) => pick(r.id)} height={300} label="Campaigns" />
       </Card>
       <Card title={`${sel.id}: ${Object.keys(sel.patterns || {}).map(patternText).join(", ") || "linked sessions"}`} sub={`${plural(sel.sessions, "session")} from ${plural(sel.n_entities, "entity", "entities")} on ${plural(sel.days?.length || 0, "day")}. ${plural(sel.delivered, "delivered row")}, ${fmtNum(sel.blocked)} blocked, ${plural(sel.recipients_hit, "own mailbox", "own mailboxes")} reached.`}

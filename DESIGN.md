@@ -49,6 +49,7 @@ Splunk search (CSV) or files (NDJSON, JSON array, {"value":[]}, {"result":{}} ex
   campaigns.py    linked sessions across senders, networks and days; mail kill chain
   analyst.py      heuristic triage: risk 0-10, verdict, reasons, ATT&CK, actions
   entities.py     Threat senders and Mailboxes tables
+  target.py       targeted runs: the mail of one address or range (section 16)
   allowlist.py    analyst's allow-list (address, domain, IP/CIDR)
   engine.py       State, build_baseline, tune, detect → report
   cli.py synth.py jsexport.py
@@ -287,7 +288,7 @@ Order = `SIGNAL_KINDS`:
 | periodic_send | pace | beacon_min intervals with cv ≤ beacon_cv (1) |
 
 `rcp:` sessions only get `inbound_flood` and `bounce_flood`, `snd:<>` only `bounce_flood` and `threat_list`. The name of a VIP stands only in the details of `vip_lookalike`, never in a sentence. Per-entity novelty needs `min_history`; global rarity needs `warmup_days`; a run without a baseline
-is not supported (`detect` needs a state). Known senders keep their signals.
+is only possible for one address (section 16.4). Known senders keep their signals.
 
 Tokens (`+=`): `W={1:2,2:4,3:6}`: `sig:k W`, `pillar:p W/2`, `sig:k:tag W/2` (10 tags);
 `kind: 2`, `dir:<d> 1`, `status:<s> 0.5+0.5*lnq(n)`, `tpl:<template> 1+lnq(n)` (top 8),
@@ -391,7 +392,7 @@ v1; the UI offers "Copy LLM prompt" with untrusted-data fencing and masked local
  patterns{library_version, library[], counts{id:{sessions,entities,anomalies}}, unmatched},
  archetypes[], emerging[], vanished[], drift[], campaigns[Campaign],
  senders[SenderRow], domains[SenderRow], networks[SenderRow], ips[IpRow], ip_totals{}, mailboxes[MailboxRow], tables_total{},
- allowlist?{...}, learned?}
+ allowlist?{...}, learned?, target?{...} (section 16.5: a targeted run, in which more fields can be null)}
 Anomaly = {session_id, entity, display, kind, own, start, end (epoch s), messages, recipients, status{}, directions{},
  types[], nn_score, nn_session, own_history_score, cluster, cluster_score, suppressed, signals[], fingerprint,
  features{}, edges[], related[sid], marks{}, matched_patterns[], archetype{id,sim}|null, timing, outcome, sending{mode,reasons[]},
@@ -502,16 +503,18 @@ Cost, measured on synthetic data: 0.02 s of a 0.6 s `detect` for 3,991 messages,
 
 ```
 engine.build_baseline(rows, cfg, state=None) -> State        engine.State.load(path)/.save(path)/.to_json()/.from_json()
-engine.tune(state, apply=False) -> dict                      engine.detect(rows, state, learn=False, allow=None) -> report
-parser.read_rows(paths, cfg, stats) -> list[Row] (deduplicated, sorted)     parser.rows_from_text(text, cfg, stats)
+engine.tune(state, apply=False) -> dict                      engine.detect(rows, state, learn=False, allow=None, target=None, baseline=True) -> report
+parser.read_rows(paths, cfg, stats, target=None) -> list[Row] (deduplicated, sorted)     parser.rows_from_text(text, cfg, stats, target=None)
+target.Target.parse(items, window=None, prefiltered=False)
 jsonio.canonical(obj) -> str
 ```
-JS has the same functions, taking text chunks in place of paths.
+JS has the same functions, taking text chunks in place of paths; a targeted run is `detectTarget(chunks, target, {state | config, allow, onProgress})`.
 
 ## 11. Command line
 
 `synth --out DIR [--seed 7] [--days 10]`; `baseline FILES --state DIR [--append] [--config F] [--partial]`; `tune --state DIR [--apply]`;
-`detect FILES --state DIR [--report F] [--learn] [--min-risk N] [--allowlist F]... [--outlier-threshold X] [--partial]`;
+`detect FILES --state DIR [--report F] [--learn] [--min-risk N] [--allowlist F]... [--outlier-threshold X] [--partial] [--target-ip A]...`;
+`detect FILES --target-ip A... --no-baseline [--config F] ...` (section 16.6);
 `show --state DIR [--entity E]`; `patterns list|explain`; `catalogue [--out F]`; `allowlist check|apply`;
 `demo --out docs/demo/data`; `macros`. `detect` prints the anomalies, the top threat IPs, full chains and what went quiet. Exit: 0 ok, 1 error, 2 anomalies found, 64 usage, 130 interrupted. All terminal output
 passes `terminal_safe` (subjects are attacker-written), and characters that the console cannot show are escaped. `--partial` accepts a
@@ -525,7 +528,7 @@ App id, view, bundle and macro prefix are all `exchangeprint`. Macros (admin-wri
 `exchangeprint_census` (tstats count by day/hour), `exchangeprint_rows`: one row per event projected from `_raw` with
 `json_extract`, `coalesce` over both shapes, columns
 `received,time,org,messageid,traceid,sender,recipient,subject,status,fromip,toip,size`, ended by a
-sentinel row `received="~end"`. `StartDate`, `EndDate` and `Index` are not fetched.
+sentinel row `received="~end"`. `exchangeprint_source`, `exchangeprint_columns` and `exchangeprint_end` serve targeted runs (section 16.7). `StartDate`, `EndDate` and `Index` are not fetched.
 
 Because `_time` can differ from `Received`, slices are padded by an hour and rows outside the
 window by `Received` are dropped. When the rows show a larger difference (a time zone read wrongly), the ends are read as
@@ -573,7 +576,8 @@ phishing simulation (`known_senders`), large but usual external send, vanished n
 pytest: parser (every status, both shapes, SRS/BATV/VERP, bad data, Unicode), own-domain inference, sessions, each signal
 fires and does not fire, patterns, campaigns and chain, Threat IPs (`test_ips`: attribution, shared, no address, an independent recount from the raw records), analyst caps, allow-list, report schema, order independence, state round trip,
 CLI exit codes, `test_end_to_end` (every planted scenario and trap; false positives on ordinary sessions ≤ max(3, 2 %) flagged and 0 likely
-malicious), `test_js_parity` (canonical report and state equal; second seed; allow-list; Graph-shaped input), `test_splunk_app` (deterministic package, check_package,
+malicious), `test_js_parity` (canonical report and state equal; second seed; allow-list; Graph-shaped input; targeted runs), `test_target` (grammar vectors
+shared with `test/target.test.mjs`, filtered input against full input and the full run, what is left out, the search as a superset over random spellings), `test_splunk_app` (deterministic package, check_package,
 AppInspect when installed), `test_wording` (forbidden claims: "opened", "clicked", "SPF failed", "malicious attachment", "credentials stolen",
 "spoofing confirmed"). JS: node tests and Playwright specs (every tab and theme, demo parity badge, and
 `splunk.spec.cjs`: the Data view with the real engine against a mocked splunkd, whose report must equal the Python engine's). The hand-written
@@ -581,6 +585,190 @@ test report must keep the engine's report shape and library version (`node tools
 
 ## 15. Left out of v1, on purpose
 
-Targeted one-sender fetches (use Investigate on a run), Splunk Enterprise Security context, CISA indicators (web-specific), live
+Targeted runs by sender or domain (by source address: section 16), Splunk Enterprise Security context, CISA indicators (web-specific), live
 Event Hub consumption, LLM triage, motifs, time-lapse replay, geography, join with `o365:management:activity` (would confirm sign-ins,
 mailbox rules and hard deletes; the natural next step).
+
+## 16. Targeted runs: the mail of one address or range (`target.py`)
+
+"Analyse one IP" analyses only the mail that came from up to 16 source addresses or ranges, over any window, against the existing
+baseline or, on request, without one. It follows webprint's section 24. Splunk filters first, so 90 days of one address cost a
+fraction of 90 days of mail; dropped files and the demo are filtered by the engine. Both engines give byte-identical reports.
+
+### 16.1 The target
+
+The match is on `FromIP` alone, in its canonical form (`norm_ip`: brackets, port and the IPv4-in-IPv6 form removed, IPv6 in any spelling
+and case). **`ToIP` is never looked at.** `FromIP` is the last host that handed the mail over, so it can be a relay or a gateway;
+mail without a usable `FromIP` cannot be found this way.
+
+`split_items(text)` splits at commas and ASCII blanks. `parse_targets(items)` → `(cidrs, query, errors)`: `query` holds the items as
+given, `cidrs` the normalised texts (`203.0.113.7/32`, host bits cleared), without duplicates, sorted by (version, network, prefix),
+`errors` one `{item, code}` for each bad item, in order. The checks, in order:
+
+| Code | When |
+|---|---|
+| `empty` | no item at all |
+| `too_long` | more than 60 code points |
+| `chars` | anything but `0-9 a-f A-F . : /` and square brackets |
+| `prefix` | two slashes, or a length that is not a number up to 32 or 128 |
+| `address` | not an address; text after a bracket; a port and a length together |
+| `mapped` | a range of `::ffff:a.b.c.d` addresses shorter than /96: no IPv4 range |
+| `too_broad` | IPv4 shorter than /16, IPv6 shorter than /48 |
+| `too_many` | once, at the 17th different range |
+
+Unlike webprint, an address may be written as a threat-list entry may (section 4): `203.0.113.7:25`, `[2001:db8::1]:25`, `[2001:db8::]/64`,
+`::ffff:203.0.113.7`. They stand for the address they name.
+
+### 16.2 Where the filter runs, and why both ways give the same report
+
+`parser.parse_record` drops a record whose address is outside the target, or (when the target has a window) whose time is outside
+`[from, to)`, **before** it is counted, de-duplicated or made into a message. So a full input and the rows that Splunk already filtered
+give the same rows, and the same report byte for byte, except `target.input`, which says what was read and left out. Therefore:
+
+* `parse_stats` counts only records of the target. Records that cannot be read at all cannot be attributed to anybody; they are in
+  `target.input.unreadable`, and 0 in `parse_stats`.
+* The rule that drops small groups of rows with a week of silence around them (`bad_time`, section 5) is off: the mail of one address
+  has such gaps. Rows more than 400 days from the middle one are still dropped.
+* A row is judged by its own `FromIP`. If the trace gave the address only on the `Pending` row of a delivery and not on the final one, the
+  delivery shows as pending.
+
+`detect(rows, state, target=T)` filters the rows it is given once more, never learns (`learn` is a `ValueError`) and never changes the
+state. Own domains, thresholds and profiles are the baseline's. No row left is the error `NoTargetMail` (JS: `name`
+"NoTargetMail", `detail` the target block): it names the window, and says that mail without an address could not be matched. Rows of the
+address that were there but had no readable time or no recipient are counted (`unusable`), and the error then says so, not that there were none.
+
+### 16.3 What needs all mail
+
+Results that would be *wrong* on part of the mail are left out. Results that are *incomplete* are shown and named.
+
+| `not_evaluated` | Why, and what the report has instead |
+|---|---|
+| `clusters` | look-alike sessions of other sources are not here: `clusters: []`, `thresholds.cluster: null` |
+| `population` | archetype status, `vanished`, `drift`, `emerging` compare the volume of all mail: all `[]`. A session's own nearest archetype stays |
+| `networks` | a /24 or /64 is judged by all its addresses: no `net:` session or network row; `network_findings` and `network_only` are `null`. Evaluated for the networks that lie wholly inside a target range; the code is left out when all do |
+| `mailbox_floods` | a flood comes from many addresses: no `rcp:` session |
+| `mailbox_activity` | what the receiving mailboxes sent is not here: in `mailboxes`, `outbound, external_recipients, engaged, misuse, stage, max_risk` are `null`, and only mailboxes that got mail from the target are listed |
+| `replies` | replies to suspect mail are outbound and do not come from the address: no `reply_to_suspect` |
+| `forwarding` | needs what the mailbox received from everybody: no `external_forwarding` |
+| `thread_hijack` | that a reply answers nothing can only be said with the outgoing mail: `thread_claim` stays at severity 1 and speaks of the baseline alone |
+| `learn` | nothing is learned |
+
+| `partial` | |
+|---|---|
+| `sender_sessions` | a sender or domain that uses several addresses appears only with its mail from the target; its session can start later and be smaller, and so can its row in the sender tables |
+| `campaigns` | sessions of the target and campaigns of the baseline; members at other addresses are missing |
+| `kill_chain` | stages that a targeted run cannot see are in the chain's `not_evaluated`, not in `missing` |
+| `distributed` | one subject from many domains counts only domains that used the target. Messages marked as replies are not counted: without the outgoing mail they could be answers to it |
+| `after_block` | a blocked copy that came from another address is not known |
+| `allowlist` | an IP entry covers a sender here when it covers the target; the sender may have other addresses |
+| `own_domains` | only without a baseline and without configured own domains: inferred from little mail |
+
+`can_overstate` names what may look *worse* than in a full run, because mail that speaks for the sender is not here: `sender_sessions`
+(the ordinary mail that a sender sent from other addresses is not counted, so its shares of blocked mail, of one subject or of few
+recipients are higher, and an attack pattern can match more strongly than on the whole session), `first_contact` (an own mailbox may have written first, within the window), `own_domain_spoof` (the sender may have written outside from another
+address of that network at the time) and, without a baseline, `unknown_history` (a sender of many years is judged like a stranger).
+
+The rows of `ips` are the exception: all mail of the address in the window is here, so its counts are complete.
+
+A long window can reach into or before the baseline's own period. `against_baseline` counts the rows `before`, `within` and `after` it: mail
+from `within` was partly learned and so is compared with itself, which makes it look known; of mail from `before`, "not in the
+baseline" says little.
+
+### 16.4 Without a baseline
+
+`detect(..., target=T, baseline=False)` takes a state without a session for its configuration and leaves it alone. Own domains come from the
+configuration, else they are inferred: domains that bear the tenant's name, else the recipients' (one address mostly writes *to* the
+organisation), when they are at most 5 and none is free mail, else as in section 5. The source is `inferred` and the page must warn.
+
+Nothing is compared with the past, and every such field is `null`, never "new": `baseline`, `thresholds.outlier`, `score_distribution`,
+`nn_score`, `nn_session`, `own_history_score`, `archetype`, `new` (senders, domains, networks, campaigns), `new_net`, `net_senders`, `new_nets`,
+`first_contact` (mailboxes), and the features `established, history, first_contact`. A pattern predicate on a feature that is `null` is
+left out of the score, the coverage and `missing`; one that a pattern requires does not hold. The same holds for a predicate on signals
+that such a run never gives (`PAST_SIGNALS`), when it names no other. Texts that speak of what is usual say what was measured instead
+(`COLD_TEXT`: "a large amount of data sent outside"). No subject counts as routine because it was seen on several days (section 7 does so
+for a first baseline): an attacker repeats subjects too, and a longer window must not hide what a shorter one shows. No OUTLIER, so only strong patterns, the threat list and campaigns flag a
+session, and 0 flagged is possible while `results` lists every session. `without_baseline` = `outlier, new_sender, source_network, subjects,
+recipients, usual_hours, usual_volume, own_domain_spoof, thread_claim, internal_spread, correspondent_lookalike, archetypes, campaign_history`.
+
+### 16.5 `report.target`
+
+Present only in targeted runs; a report without it is a full run.
+
+```
+{version: 1, query[], cidrs[], window: {start, end} | null (none was asked for: all of the input),
+ rows, messages, sessions,                       of the target
+ without_rows[],                                 those of `cidrs` that no usable row came from
+ input: {filtered_by: "engine" | "splunk",
+         window: {start, end} | null             times of all rows read, wrong dates left out (engine only)
+         records, messages                       others in the window, left out
+         no_ip                                   of these records, without a usable FromIP
+         outside                                 records outside the asked window
+         unreadable},                            broken records, of anybody
+                                                 filtered_by "splunk": all of these are null, which means unknown, not 0
+ networks[] (net: sessions evaluated), not_evaluated[], partial[], can_overstate[],
+ baseline: "used" | "none", without_baseline[], against_baseline: {before, within, after} | null}
+```
+
+Also `null` in every targeted run: `completeness.ip` (every row has one, by selection), `ip_totals.excluded.no_ip_messages` and
+`inbound_no_ip`, `ip_totals.findings_without_ip`; and `tables_total.networks` when no network was evaluated.
+
+### 16.6 Command line
+
+`--target-ip` can be repeated and takes several items with commas. Bad items are listed one per line. `--no-baseline` needs `--target-ip`, takes
+`--config`, refuses `--state`; without it `--state` is required and `--config` refused. `--learn` with `--target-ip` is refused. All of these exit
+with 64. No mail of the target is an error (1), not a clean result (0). The text output says what was not evaluated and which of the
+addresses had no mail.
+
+### 16.7 Splunk
+
+`spl.target_search(cidrs)` and `ingest/spl.js targetSearch` build the same text from normalised CIDRs only, and refuse anything else:
+
+```
+`exchangeprint_base` <terms> | `exchangeprint_source` | where <cidrs> | `exchangeprint_columns` | `exchangeprint_end`
+```
+
+`exchangeprint_source` reads `FromIP`/`fromIP` into `xp_ip` and removes blanks, brackets, port and `::ffff:`; `exchangeprint_columns` and
+`exchangeprint_end` are the parts of `exchangeprint_rows`, which is unchanged. The filter runs before the other fields are extracted and
+before the sentinel row is appended, so on the indexers.
+
+* **Terms** (what the index looks up) must never lose an event. `"` is a major breaker, so an IPv4 address begins an index token of its
+  own: `TERM(203.0.113.7*)`, for a range the whole octets of its prefix (`TERM(203.0.113.*)`). Every IPv4-in-IPv6 spelling holds the
+  group `ffff`, which is always written so; `OR "ffff"` finds them. An IPv6 address has many spellings, but `:` is a minor breaker and a
+  group that is not zero is never left out: each such group inside the prefix must be there as a word, with 0 to 3 leading zeros
+  (`("db8" OR "0db8")`). The last two groups may also be a dotted quad. No such group, no terms: the search then reads all mail of the
+  window and is slower (`prefilter: false`). This rests on the default segmentation of the index (`segmenters.conf`, full), and on
+  addresses that are not written with JSON escapes.
+* **The filter** is `cidrmatch` on `xp_ip`, for an IPv4 range also with its `::ffff:` form; for IPv6 targets every address that ends
+  in a dotted quad passes. It may pass too much; the engine filters again.
+* **No text of the user reaches a search.**
+
+The census still counts all events of the window: it finds a wrong index or an empty window, which is not the same as an address without
+mail, and sets the slices. It cannot count one address, so neither the row cap nor the check of a slice against the count applies.
+A slice is up to 7 days and 2 million events (1 day, or an hour on a busy day, without terms). The cap applies to the rows that
+arrive. Slices end in the sentinel; a job that reports missing results is retried as always; but a loss that Splunk does not
+report shows in a full run as a count that differs, and not here. The ends are read a whole day further, since the few
+rows of one address do not show how far `_time` is from `Received`.
+
+### 16.8 The page
+
+`detect` of the worker takes `target: {ips}` and `baseline: false`; bad items are refused before anything is read, `learn` is refused, and
+nothing that is kept changes. Files are read whole, the demo's baseline and live files together; the engine filters by address and
+window (both ends or none).
+
+* **The card "Analyse one IP"** (Data tab): addresses, From/To with 7, 30 and 90 days, "Use the baseline" (off and explained when there is none),
+  learning not offered. For files "Every date in the files" is the default. It says when the index cannot find a range, lists what is wrong with
+  each item, and keeps its values; chosen files stay listed. More rows than the cap: one choice, twice the cap.
+* **Where it reads**: what is chosen under "Read events from", which stands for the whole page; dropping files chooses them. A run remembers where it was
+  read, its label says "(files)", and the ways below go back to Splunk or the demo when the open run came from there.
+* **Ways to it**: Investigate for an address or range (also when no run is open), and the panel of Threat IPs. The window is the 30 days up to the end of
+  the open run, 90 when that run covers 30, and that of the run when it covers 90: then the button says "on its own", not "over a longer window".
+* **The result** opens in Investigate, which lists every session of the run, flagged or not. A search wider than the target is not called complete. No mail of the address is a job that ends with "Nothing found",
+  neither done nor failed; the open run stays.
+* **The banner** on every tab names the addresses, those without mail, the window that was read (for files the time of all their rows), what was not evaluated, a missing baseline and rows from the baseline's own
+  period; its details hold the rest of section 16.5. "Back to the full run" reopens the run on all mail from which the first address was analysed, on the
+  same tab; the list of the last eight runs never drops it. Runs live in the tab, so a reload loses them all.
+* **Every `null` of 16.3 to 16.5** is shown as "not evaluated" or "not compared", never as 0, "no" or "new"; views that would be empty for that reason say so.
+  That includes the figures of the page itself: the tiles of source networks, the number of full chains, and the count of each library pattern that needs a
+  signal or feature the run does not have (`ReportModel.outOfReach`).
+  Kill-chain stages of `not_evaluated` are not called "not seen". The digest badge of the demo belongs to the full run. Export names carry the address; the
+  copied prompt says that only mail of the address was read. `report.target` of an opened file is not trusted (`model/target.js`).

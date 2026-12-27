@@ -4,6 +4,7 @@ import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 import { Ctx } from "../app.jsx";
 import { Card, Empty, FamilyTag, Seg, Tags } from "../components/basic.jsx";
 import { SideCard } from "../components/SessionPanel.jsx";
+import { NotEvaluated } from "../components/Target.jsx";
 import { VirtualTable } from "../components/VirtualTable.jsx";
 import { sortRows } from "../model/report.js";
 import { DASH, fmtNum, fmtPct, plural } from "../format.js";
@@ -16,21 +17,24 @@ const ORDER = { attack: 0, abuse: 1, benign: 2 };
 const clue = (c) => (c.text || readable(c.arg).toLowerCase()).replace(/\{v:[^}]*\}%?/g, c.value === undefined ? "" : `${c.op === "<=" ? "at most" : "at least"} ${/%\}/.test(c.text) ? fmtPct(c.value) : fmtNum(c.value)}`);
 
 function Library({ p }) {
-  const { go } = useContext(Ctx);
+  const { go, model } = useContext(Ctx);
   const [sort, setSort] = useState(null);
   const [sel, setSel] = useState(null);
   const rows = useMemo(() => sortRows([...p.library].sort((a, b) => ORDER[a.family] - ORDER[b.family] || b.sessions - a.sessions || (a.id < b.id ? -1 : 1)), sort), [p, sort]);
-  const d = rows.find((r) => r.id === sel);
+  const d = rows.find((r) => r.id === sel), left = rows.filter((r) => r.sessions === null).length;
+  const why = `Not evaluated ${model.cold ? "for one address without a baseline" : "for one address"}`;
+  const n = (k) => ({ key: k, num: true, render: (r) => fmtNum(r[k]), title: (r) => (r[k] === null ? why : undefined) });
   const columns = [
     { key: "name", label: "Pattern", width: 280, grow: true }, { key: "family", label: "Family", width: 84, render: (r) => <FamilyTag family={r.family} /> },
-    { key: "sessions", label: "Sessions", width: 78, num: true, render: (r) => fmtNum(r.sessions) }, { key: "entities", label: "Entities", width: 74, num: true, render: (r) => fmtNum(r.entities) },
-    { key: "anomalies", label: "Anomalies", width: 88, num: true, render: (r) => fmtNum(r.anomalies) },
+    { ...n("sessions"), label: "Sessions", width: 78 }, { ...n("entities"), label: "Entities", width: 74 },
+    { ...n("anomalies"), label: "Anomalies", width: 88 },
     { key: "mitre", label: "ATT&CK", width: 220, sortable: false, render: (r) => (r.mitre || []).join("; ") || DASH, title: (r) => (r.mitre || []).join("\n") },
   ];
   return (
     <div class="ep-grid split">
       <Card title={`Pattern library (${fmtNum(rows.length)})`} sub={`Known sending behaviours and how many sessions of this run matched each. ${plural(p.unmatched, "session")} matched no pattern.`}>
         <VirtualTable columns={columns} rows={rows} rowKey={(r) => r.id} sort={sort} onSort={setSort} selectedKey={sel} onRowClick={(r) => setSel(r.id)} height={760} label="Pattern library" />
+        {left > 0 && <p class="ep-small" data-testid="patterns-skipped">{plural(left, "pattern")} with a dash {left === 1 ? "was" : "were"} not evaluated: {left === 1 ? "it needs" : "they need"} mail from other addresses{model.cold ? ", or a baseline" : ""}.</p>}
         <p class="ep-small ep-muted">Library version {p.version || DASH}. "Suspected" in a name means that message trace cannot prove it.</p>
       </Card>
       <SideCard open={sel}>{d ? <>
@@ -38,7 +42,7 @@ function Library({ p }) {
         {d.note && <p>{d.note}</p>}
         <dl class="ep-kv">{[["Needs", d.require], ["One of", d.any_of], ["Supported by", d.support], ["Speaks against", d.against]].filter(([, l]) => l?.length).map(([k, l]) => [<dt key={k}>{k}</dt>, <dd key={`${k}-v`}>{l.map(clue).join("; ")}</dd>])}</dl>
         <h3>In this run</h3>
-        <dl class="ep-kv"><dt>Matches</dt><dd>{fmtNum(d.sessions)} sessions, {fmtNum(d.entities)} entities, {fmtNum(d.anomalies)} anomalies</dd>
+        <dl class="ep-kv"><dt>Matches</dt><dd>{d.sessions === null ? `${why}.` : `${fmtNum(d.sessions)} sessions, ${fmtNum(d.entities)} entities, ${fmtNum(d.anomalies)} anomalies`}</dd>
           <dt>ATT&CK</dt><dd>{(d.mitre || []).join("; ") || DASH}</dd><dt>Catalogue</dt><dd>{(d.catalogue || []).join(", ") || DASH}</dd></dl>
         {d.sessions > 0 && <button class="ep-btn" type="button" style={{ marginTop: "10px" }} onClick={() => go("anomalies", { filter: { scope: "all", pattern: d.id }, session: null })}>List its sessions</button>}
       </> : <Empty title="Select a pattern">Pick a row to see what it describes and open its sessions.</Empty>}</SideCard>
@@ -87,7 +91,8 @@ export function PatternsView() {
   return (
     <div>
       <div class="ep-row" style={{ marginBottom: "12px" }}><Seg value={tab} label="Section" onChange={setTab} options={[["library", "Library"], ["archetypes", "Archetypes and drift"]]} /></div>
-      {tab === "library" ? <Library p={p} /> : <Archetypes p={p} />}
+      {tab === "library" ? <Library p={p} /> : model.skipped("population")
+        ? <NotEvaluated>Emerging, vanished and drifting archetypes compare the amount of all mail with the baseline. This run holds only the mail of one address, so none of them can be called new or missing.{model.cold ? "" : " The nearest archetype of a session stands in its panel."}</NotEvaluated> : <Archetypes p={p} />}
     </div>
   );
 }

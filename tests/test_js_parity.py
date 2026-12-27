@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from conftest import DAY, HOUR, flat, mail
-from exchangeprint import cli, engine, jsexport, parser, synth
+from conftest import DAY, HOUR, MIN, flat, mail
+from exchangeprint import cli, engine, jsexport, parser, synth, target
 from exchangeprint.config import Config
 from exchangeprint.jsonio import canonical, write_gz_json
 
@@ -95,6 +95,14 @@ def _text(state) -> str:
     return json.dumps(state.to_json(), sort_keys=True)
 
 
+def target_report(files, state, t: dict, baseline: bool, allow) -> str:
+    """One targeted run, as index.js detectTarget."""
+    about = target.Target.parse(t["ips"], t.get("window"), bool(t.get("prefiltered")))
+    stats: Counter = Counter()
+    rows = parser.read_rows(files, state.cfg, stats, about)
+    return canonical(engine.detect(rows, state, allow=allow, stats=stats, target=about, baseline=baseline))
+
+
 def run_python(case: dict) -> dict[str, str]:
     """The steps of parity_dump.mjs, by the Python engine."""
     got: dict[str, str] = {}
@@ -115,6 +123,13 @@ def run_python(case: dict) -> dict[str, str]:
             got["tune"] = canonical(engine.tune(state, True))
             got["tuned"] = _text(state)
         got["report"] = detect(case["live"], state)
+        for name, t in case.get("targets", {}).items():
+            cold = Config.from_dict({**state.cfg.to_dict(), "own_domains": case["config"].get("own_domains", [])})
+            for kind, st, base in (("target", state, True), ("cold", engine.State(cold), False)):
+                try:
+                    got[f"{kind}:{name}"] = target_report(t.get("live", case["live"]), st, t, base, case.get("allow"))
+                except (target.TargetError, target.NoTargetMail) as e:
+                    got[f"{kind}:{name}"] = f"ERR {e}"
         got["learned"] = detect(case["live"], state, learn=True, allow=case.get("allow"))
         got["after"] = _text(state)
         if case.get("next"):
@@ -487,3 +502,61 @@ def test_threat_ips(tmp_path):
     assert got["203.0.113.140"]["own_messages"] == 12 and got["203.0.115.4"]["anomalies"] and not got["198.51.100.20"]["anomalies"]
     assert t["rest"]["ips"] > 100 and t["excluded"]["inbound_no_ip"] == t["excluded"]["inbound_private"] == 1
     assert next(x for x in marked["ips"] if x["key"] == "2001:db8:9::1")["allowlisted"]["conflicts"] == ["threat_list"]
+
+
+# ------------------------------------------------------------------- targeted runs (section 16)
+
+def _busiest(records, n: int) -> list[str]:
+    return [ip for ip, _ in Counter(r["FromIP"] for r in records if r.get("FromIP")).most_common(n)]
+
+
+@needs_node
+def test_targeted_runs(world, tmp_path):
+    """Attackers, shared and own addresses, ranges, windows and errors; with a baseline and without. The rows
+    that Splunk has filtered give the report of the full input but for the account of what was left out."""
+    w = world(7)
+    recs = _records(w["live"][0])
+    rows = parser.read_rows(w["live"], Config(), Counter())
+    ips = sorted({r.ip for r in rows if r.ip})
+    asked = {f"a{i}": {"ips": [ip]} for i, ip in enumerate(_busiest(recs, 8) + ips[5::97])}
+    noon = sum(max(r.ts for r in rows) if up else min(r.ts for r in rows) for up in (0, 1)) / 2
+    asked |= {"range": {"ips": ["198.18.0.0/16", "203.0.113.0/24"]}, "v6": {"ips": ["2001:db8::/48"]},
+              "window": {"ips": ["198.19.0.0/16"], "window": [noon - 7200, noon + 7200.5]},
+              "nothing": {"ips": ["192.88.99.1"]}, "bad": {"ips": ["203.0.113.0/8", "x y"]}}
+    for name in ("a0", "range", "window"):
+        t = target.Target.parse(asked[name]["ips"], asked[name].get("window"))
+        some = [r for r in recs if t.contains(parser.norm_ip(r.get("FromIP") or ""))]
+        asked[f"{name}_splunk"] = {**asked[name], "prefiltered": True, "live": [_ndjson(tmp_path / f"{name}.jsonl", some)]}
+    py = compare([{"name": "t", **{k: w[k] for k in ("baseline", "live", "config", "allow")}, "targets": asked},
+                  {"name": "inferred", **{k: w[k] for k in ("baseline", "live")}, "config": {}, "targets": asked}], tmp_path / "out")
+    for case in py.values():
+        assert "error" not in case
+        got = {k: json.loads(v) if v[:1] == "{" else v for k, v in case.items() if k[:5] in ("targe", "cold:")}
+        assert got["target:nothing"].startswith("ERR no message trace rows with this source address (192.88.99.1/32) in the input 2026-12-1")
+        assert got["cold:bad"].startswith("ERR invalid target: 203.0.113.0/8: too broad")
+        assert sum(isinstance(v, dict) and bool(v["anomalies"]) for v in got.values()) > 12
+        for kind in ("target", "cold"):
+            for name in ("a0", "range", "window"):
+                a, b = got[f"{kind}:{name}"], got[f"{kind}:{name}_splunk"]
+                x, y = a["target"].pop("input"), b["target"].pop("input")
+                assert a == b and x["records"] > 0 and y["records"] is y["no_ip"] is y["window"] is None
+
+
+@needs_node
+def test_targeted_runs_of_ten_days(tmp_path):
+    """A subject repeated for days, a large send, a burst, addresses without mail, and rows that cannot be used."""
+    bad, own = "203.0.113.77", [f"user{i:02d}@contoso.com" for i in range(12)]
+    base = flat(*(mail(d * DAY + i, s, "buyer@fabrikam.com", "Order list", ip="198.51.100.9") for d in range(6) for i, s in enumerate(own)))
+    live = flat(*(mail(8 * DAY + d * DAY + i * MIN, f"a@s{i}.example", own[i], "Your password expires today",
+                       "FilteredAsSpam" if i == d else "Delivered", ip=bad) for d in range(10) for i in range(12)),
+                *(mail(8 * DAY + i * MIN, own[0], "x@gmail.com", "Photos", ip=bad, size=30_000_000) for i in range(6)),
+                *(mail(8 * DAY + i, own[1], [f"x{i}@d{i}.example" for i in range(60)], "Shared document", "FilteredAsSpam", ip=bad) for i in range(3)),
+                [{**r, "Received": "never"} for r in mail(8 * DAY, "a@evil.example", own[:2], ip="203.0.113.99")])
+    py = compare([{"name": "days", "config": {"own_domains": ["contoso.com"]}, "baseline": [_ndjson(tmp_path / "b.jsonl", base)],
+                   "live": [_ndjson(tmp_path / "l.jsonl", live)],
+                   "targets": {"attack": {"ips": [bad, "192.88.99.1"]}, "unusable": {"ips": ["203.0.113.99"]}}}], tmp_path / "out")["days"]
+    for kind in ("target", "cold"):
+        r = json.loads(py[f"{kind}:attack"])
+        assert r["target"]["without_rows"] == ["192.88.99.1/32"] and r["ips"][0]["verdict"] == "likely_malicious"
+        assert py[f"{kind}:unusable"].startswith("ERR 2 message trace rows with this source address (203.0.113.99/32) in the input")
+    assert "a large amount of data sent outside" in py["cold:attack"] and "a large amount" not in py["target:attack"]

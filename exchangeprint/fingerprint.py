@@ -74,6 +74,9 @@ class Fingerprint:
         return max((s.severity for s in self.signals), default=0)
 
 
+PAST_FEATURES = ("established", "history", "first_contact")     # None without a baseline
+
+
 # -------------------------------------------------------------------------- small helpers
 
 def _level(x: int) -> int:
@@ -249,16 +252,21 @@ class _Checks:
         if a.n_own_rcpts >= max(cfg.fanout_inbound, cfg.volume_factor * usual):
             self.add("pace", "recipient_fanout", 2,
                      f"wrote to {a.n_own_rcpts} own mailboxes (most before: {usual})" if usual else
+                     f"wrote to {a.n_own_rcpts} own mailboxes" if self.ctx.cold else
                      f"a sender without history wrote to {a.n_own_rcpts} own mailboxes", ["inbound"])
 
     def subject_claims(self) -> None:
         a = self.a
         self._lures(1 if self.trusted else 2)
         self._document_lure()
-        if a.kind == "snd" and a.reply_n and self.first_contact:
-            self.add("structure", "thread_claim", 2 if self.strong else 1,
-                     "written as a reply or forward, from an address never seen and never "
-                     "written to")
+        if a.kind == "snd" and a.reply_n and self.first_contact and not self.ctx.cold:
+            if self.ctx.target:             # whether it answers anything is not known
+                self.add("structure", "thread_claim", 1, "written as a reply or forward, from an address that "
+                         "is not in the baseline (mail to it in this window is not part of a targeted run)")
+            else:
+                self.add("structure", "thread_claim", 2 if self.strong else 1,
+                         "written as a reply or forward, from an address never seen and never "
+                         "written to")
 
     def _has_history(self) -> bool:
         """An established sender, or one that an own mailbox wrote to."""
@@ -374,7 +382,7 @@ class _Checks:
         if a.bytes_ext < max(cfg.large_send_bytes, cfg.volume_factor * usual):
             return
         fresh = {r: n for r, n in a.ext_bytes.items() if r != OTHER
-                 and (is_freemail(domain_of(r)) or not profiles.was_contacted(r))}
+                 and (is_freemail(domain_of(r)) or not self.ctx.cold and not profiles.was_contacted(r))}
         if sum(fresh.values()) < cfg.large_send_bytes:
             return
         top = _top(fresh)
@@ -385,6 +393,8 @@ class _Checks:
 
     def spread(self) -> None:
         """One new subject to many own mailboxes."""
+        if self.ctx.cold:                   # whether it is new is not known
+            return
         a, cfg = self.a, self.cfg
         known = self.p.sets["tpls"] if self.p else ()
         floor = max(cfg.fanout_inbound, 2 * self.p.max_own_rcpts if self.p else 0)
@@ -420,8 +430,8 @@ class _Checks:
             if a.max_rcpt_1h >= max(cfg.fanout_external, cfg.volume_factor * usual):
                 self.add("pace", "recipient_fanout",
                          3 if a.max_rcpt_1h >= 4 * cfg.fanout_external else 2,
-                         f"{a.max_rcpt_1h} different external recipients within an hour "
-                         f"(most before: {usual})", ["outbound"])
+                         f"{a.max_rcpt_1h} different external recipients within an hour"
+                         + ("" if self.ctx.cold else f" (most before: {usual})"), ["outbound"])
         if a.max_10m >= cfg.burst_messages and not (self.established and a.max_10m < 2 * p.max_10m):
             self.add("pace", "message_burst", 2,
                      f"{a.max_10m} messages within {_ago(cfg.burst_window)}")
@@ -435,9 +445,11 @@ class _Checks:
     # ---- what is new
     def novelty(self) -> None:
         a, cfg, profiles = self.a, self.cfg, self.profiles
+        if self.ctx.cold:
+            return
         if not self.established:
             self.add("novelty", "new_sender", 1,
-                     "never seen before" if not self.history else
+                     ("not in the baseline" if self.ctx.target else "never seen before") if not self.history else
                      f"only {_plural(self.history, 'earlier session')}")
         else:
             self._entity_novelty()
@@ -602,9 +614,11 @@ def fingerprint(a: SessionAgg, profiles: Profiles, ctx: Context) -> Fingerprint:
     c = _Checks(a, profiles, ctx)
     signals = c.run()
     timing = timing_shape(a)
+    features = features_of(a, c.history, c.first_contact, ctx.cfg)
+    if ctx.cold:
+        features.update(dict.fromkeys(PAST_FEATURES))
     return Fingerprint(a.session_id, a.entity, signals, tokens_of(a, signals, timing, ctx),
-                       _text(a, signals, timing),
-                       features_of(a, c.history, c.first_contact, ctx.cfg), timing)
+                       _text(a, signals, timing), features, timing)
 
 
 def fingerprint_in_order(aggs: Sequence[SessionAgg], profiles: Profiles,

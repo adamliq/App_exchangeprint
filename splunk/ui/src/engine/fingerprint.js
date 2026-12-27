@@ -202,6 +202,7 @@ class Checks {
     if (a.n_own_rcpts >= Math.max(cfg.fanout_inbound, cfg.volume_factor * usual)) {
       this.add("pace", "recipient_fanout", 2, usual
         ? `wrote to ${a.n_own_rcpts} own mailboxes (most before: ${usual})`
+        : this.ctx.cold ? `wrote to ${a.n_own_rcpts} own mailboxes`
         : `a sender without history wrote to ${a.n_own_rcpts} own mailboxes`, ["inbound"]);
     }
   }
@@ -210,7 +211,11 @@ class Checks {
     const a = this.a;
     this._lures(this.trusted ? 1 : 2);
     this._documentLure();
-    if (a.kind === "snd" && a.reply_n && this.first_contact) {
+    if (a.kind !== "snd" || !a.reply_n || !this.first_contact || this.ctx.cold) return;
+    if (this.ctx.target) {                         // whether it answers anything is not known
+      this.add("structure", "thread_claim", 1, "written as a reply or forward, from an address that is not in the baseline "
+        + "(mail to it in this window is not part of a targeted run)");
+    } else {
       this.add("structure", "thread_claim", this.strong ? 2 : 1,
         "written as a reply or forward, from an address never seen and never written to");
     }
@@ -325,7 +330,7 @@ class Checks {
     const usual = this.p ? this.p.max_bytes_ext : 0;
     if (a.bytes_ext < Math.max(cfg.large_send_bytes, cfg.volume_factor * usual)) return;
     const fresh = new Map([...a.ext_bytes].filter(([r]) => r !== OTHER
-      && (isFreemail(domainOf(r)) || !profiles.wasContacted(r))));
+      && (isFreemail(domainOf(r)) || (!this.ctx.cold && !profiles.wasContacted(r)))));
     if (sum([...fresh.values()]) < cfg.large_send_bytes) return;
     const to = top(fresh);
     this.add("structure", "large_external_send", 2, `${mb(a.bytes_ext)} sent outside, mostly to ${to[0]}`,
@@ -334,6 +339,7 @@ class Checks {
 
   /** One new subject to many own mailboxes. */
   spread() {
+    if (this.ctx.cold) return;                     // whether it is new is not known
     const { a, cfg } = this;
     const known = this.p ? this.p.sets.tpls : NONE;
     const floor = Math.max(cfg.fanout_inbound, this.p ? 2 * this.p.max_own_rcpts : 0);
@@ -370,7 +376,7 @@ class Checks {
       const usual = p ? p.max_rcpts : 0;
       if (a.max_rcpt_1h >= Math.max(cfg.fanout_external, cfg.volume_factor * usual)) {
         this.add("pace", "recipient_fanout", a.max_rcpt_1h >= 4 * cfg.fanout_external ? 3 : 2,
-          `${a.max_rcpt_1h} different external recipients within an hour (most before: ${usual})`, ["outbound"]);
+          `${a.max_rcpt_1h} different external recipients within an hour${this.ctx.cold ? "" : ` (most before: ${usual})`}`, ["outbound"]);
       }
     }
     if (a.max_10m >= cfg.burst_messages && !(this.established && a.max_10m < 2 * p.max_10m)) {
@@ -385,9 +391,10 @@ class Checks {
   // ---- what is new
   novelty() {
     const { a, profiles } = this;
+    if (this.ctx.cold) return;
     if (!this.established) {
       this.add("novelty", "new_sender", 1,
-        this.history ? `only ${plural(this.history, "earlier session")}` : "never seen before");
+        this.history ? `only ${plural(this.history, "earlier session")}` : this.ctx.target ? "not in the baseline" : "never seen before");
     } else this._entityNovelty();
     if (a.own && a.n_ext_rcpts) this._newRecipients();
     const reg = registrable(this.domain);
@@ -538,12 +545,15 @@ function textOf(a, signals, timing) {
 
 // ----------------------------------------------------------------------------------- API
 
+const PAST_FEATURES = ["established", "history", "first_contact"];         // null without a baseline
+
 /** Pure: neither the session nor the profiles change. */
 export function fingerprint(a, profiles, ctx) {
   const c = new Checks(a, profiles, ctx);
-  const signals = c.run(), timing = timingShape(a);
+  const signals = c.run(), timing = timingShape(a), features = featuresOf(a, c.history, c.first_contact, ctx.cfg);
+  if (ctx.cold) for (const k of PAST_FEATURES) features[k] = null;
   return new Fingerprint(a.session_id, a.entity, signals, tokensOf(a, signals, timing, ctx),
-    textOf(a, signals, timing), featuresOf(a, c.history, c.first_contact, ctx.cfg), timing);
+    textOf(a, signals, timing), features, timing);
 }
 
 /** Baseline: each session, in (start, entity) order, against the history before it; then the profiles

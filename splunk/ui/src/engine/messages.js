@@ -10,18 +10,22 @@ import { cmpStr, pyCmp, sorted } from "./pystr.js";
 
 // Inference of the own domains, see messages.py
 const OWN_FIRST_SHARE = 0.05, OWN_MESSAGES = 5, OWN_SHARE = 0.0002, OWN_OPPOSITE = 3, OWN_MAX = 50;
+const LONE_OWN = 5;                       // one address: at most this many recipient domains are taken as own
 const TENANT_SUFFIXES = [".onmicrosoft.com", ".onmicrosoft.us"];
 
 // --------------------------------------------------------------------------- own domains
 
 /** {domains: sorted list, source: "configured" | "inferred"}. The tenant's own `*.onmicrosoft.com`
- * name (the Organization of the rows) always belongs to it. */
-export function ownDomains(rows, cfg) {
+ * name (the Organization of the rows) always belongs to it. `lone`: the rows are the mail of one source
+ * address, a poor base for this. */
+export function ownDomains(rows, cfg, lone = false) {
   const orgs = new Set(rows.map((r) => r.org).filter(Boolean));
   const tenant = [...orgs].filter((o) => TENANT_SUFFIXES.some((s) => o.endsWith(s)));
   if (cfg.own_domains.length) {
     return { domains: sorted(new Set([...tenant, ...cfg.own_domains])), source: "configured" };
   }
+  const few = lone ? loneOwn(rows, tenant) : null;
+  if (few) return { domains: sorted(new Set([...tenant, ...few])), source: "inferred" };
   const parties = new Map();                // message -> the domains it names
   for (const r of rows) {
     let p = parties.get(r.key);
@@ -36,6 +40,17 @@ export function ownDomains(rows, cfg) {
     if (seen) seen[1]++; else kinds.set(k, [doms, 1]);
   }
   return { domains: sorted(new Set([...tenant, ...cover([...kinds.values()], orgs)])), source: "inferred" };
+}
+
+/** The own domains behind the mail of one address: those that bear the tenant's name (among the
+ * recipients first: a look-alike sends), else the recipients', when they are few and none is free mail:
+ * an address that is investigated mostly writes to the organisation. Else null. */
+function loneOwn(rows, tenant) {
+  const to = [...new Set(rows.map((r) => domainOf(r.recipient)))].filter(Boolean);
+  const names = new Set(tenant.map((t) => t.split(".", 1)[0]));
+  const named = [...to, ...rows.map((r) => domainOf(r.sender))].filter((d) => d && names.has(registrable(d).split(".", 1)[0]));
+  if (named.length) return named.some((d) => to.includes(d)) ? named.filter((d) => to.includes(d)) : named;
+  return to.some(isFreemail) || new Set(to.map(registrable)).size > LONE_OWN ? null : to;
 }
 
 /** Every message of a tenant has an own domain among its parties. So the domain that is a party to

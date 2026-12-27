@@ -1,7 +1,7 @@
 // Search: what a typed text means, and what the open report knows about it.
 import { parseNet, overlaps } from "./ip.js";
 import { splitEntity, sortRows } from "./report.js";
-import { claimed, senderKey } from "../../engine/config.js";
+import { claimed, normNet, senderKey } from "../../engine/config.js";
 
 export { senderKey };
 
@@ -17,8 +17,11 @@ export function checkSearch(text) {
   const [kind, id] = splitEntity(low);
   if (kind) return id ? { ok: true, kind: "entity", value: low } : { ok: false, message: `Type something after "${kind}:".` };
   if (/^k[0-9]{4,}$/.test(low)) return { ok: true, kind: "campaign", value: q.toUpperCase() };
+  // several addresses or ranges, and the ways to write one that the engine takes too: a port, brackets, ::ffff:
+  const nets = /^[0-9a-f:.,\s/[\]]+$/.test(low) && /[.:]/.test(low) ? low.split(/[\s,]+/).filter(Boolean).map((x) => (parseNet(x) ? x : normNet(x))) : [];
+  if (nets.length && nets.every(parseNet)) return { ok: true, kind: "ip", value: nets.join(", ") };
   if (/^[0-9.]+(\/[0-9]*)?$/.test(low) || /^[0-9a-f:.]*:[0-9a-f:.]*(\/[0-9]*)?$/.test(low)) {
-    return parseNet(low) ? { ok: true, kind: "ip", value: low } : { ok: false, message: "That looks like an IP address or range but is not a valid one." };
+    return { ok: false, message: "That looks like an IP address or range but is not a valid one." };
   }
   const addr = low.replace(/^<|>$/g, "");
   if (/^[^\s@]+@[^\s@]+$/.test(addr)) return { ok: true, kind: "address", value: addr };
@@ -32,6 +35,8 @@ const inDomain = (addr, dom) => { const d = String(addr ?? "").split("@").pop();
 
 /** Everything the report holds on a query: {q, ips (null in an older report), senders, domains, networks, mailboxes, sessions, campaigns,
  * received (suspicious mail to the mailbox searched for, or null), maxRisk,
+ * whole: the search holds every address that the run is about, so all of the run is shown,
+ * exactly: and no other address, so nothing that was searched for is missing,
  * uncertain: findings left out because their address list is cut and only their network matches,
  * byNetwork: sessions found by their network alone, in an older report that cannot tell}. */
 export function lookup(model, text) {
@@ -45,33 +50,38 @@ export function lookup(model, text) {
     const [k, id] = splitEntity(value);
     [kind, value] = [{ snd: "address", rcp: "address", dom: "domain", net: "ip", ip: "ip" }[k], id];
   }
-  const net = kind === "ip" ? parseNet(value) : null;
+  const nets = kind === "ip" ? value.split(", ").map(parseNet).filter(Boolean) : [], net = nets.length > 0;
+  const covers = (a, b) => !!b && a.p <= b.p && overlaps(a, b), about = model.target?.cidrs || [];
+  const whole = net && about.length > 0 && about.every((c) => nets.some((n) => covers(n, parseNet(c))));
+  const exactly = whole && nets.every((n) => about.some((c) => covers(parseNet(c), n)));
   const key = kind === "address" ? senderKey(value) : value;
   // a rewritten (SRS) sender is also found by the address it claims to forward
   const addrHit = (a) => (kind === "address" ? a === value || a === key || [value, key].includes(claimed(String(a ?? ""))) : kind === "domain" ? inDomain(a, value) || inDomain(claimed(String(a ?? "")), value) : kind === "text" && String(a ?? "").includes(value));
-  const netHit = (n) => (net ? overlaps(net, parseNet(n)) : false);
+  const netHit = (n) => nets.some((x) => overlaps(x, parseNet(n)));
   const subjHit = (list) => kind === "text" && arr(list).some((s) => String(s).toLowerCase().includes(value));
   const domHit = (d) => (kind === "domain" ? d === value || value.endsWith(`.${d}`) || String(d).endsWith(`.${value}`) : kind === "address" ? false : kind === "text" && String(d).includes(value));
 
   const byCampaign = kind === "campaign";
   // a row of Threat IPs names the sessions that really used the address; it lists 10 of its senders at most
-  const ips = Array.isArray(r.ips) ? r.ips.filter((s) => (byCampaign ? arr(s.campaigns).includes(value) : net ? overlaps(net, parseNet(s.key))
+  const ips = Array.isArray(r.ips) ? r.ips.filter((s) => (byCampaign ? arr(s.campaigns).includes(value) : net ? netHit(s.key)
     : [...arr(s.senders), ...arr(s.finding_senders)].some(addrHit) || arr(s.sender_domains).some(domHit) || subjHit(s.subjects))) : null;
   const viaIp = new Set(net ? arr(ips).flatMap((s) => [...arr(s.sessions), ...arr(s.uncredited)]) : []);
   const [ipSenders, ipDomains] = ["senders", "sender_domains"].map((k) => new Set(net ? arr(ips).flatMap((s) => arr(s[k])) : []));
   // One address is not its whole network. The list of addresses of a finding is cut at 16, so when none of them
   // matches, only the rows of Threat IPs can tell; a report without them falls back on the network.
-  const narrow = net && net.p > (net.v === 6 ? 64 : 24), exact = !!net && net.p === net.bits && !!ips?.length;
+  const single = nets.filter((n) => n.p > (n.v === 6 ? 64 : 24)), wide = nets.filter((n) => !single.includes(n));
+  const exact = net && nets.every((n) => n.p === n.bits && ips?.some((s) => overlaps(n, parseNet(s.key))));
+  const hits = (some, list) => arr(list).some((x) => some.some((n) => overlaps(n, parseNet(x))));
   const cutList = (x) => !x?.source_ips || (x.n_ips ?? 0) > x.source_ips.length;
   const listsIt = (x) => arr(x?.source_ips).some(netHit);
-  const onNet = (nets, x) => !!net && narrow && !listsIt(x) && cutList(x) && arr(nets).some(netHit);
-  const usedNet = (nets, x) => !!net && (listsIt(x) || (!narrow && arr(nets).some(netHit)) || (!ips && onNet(nets, x)));
+  const onNet = (list, x) => !listsIt(x) && cutList(x) && hits(single, list);
+  const usedNet = (list, x) => net && (listsIt(x) || hits(wide, list) || (!ips && onNet(list, x)));
   let uncertain = 0;
   const byNetwork = new Set();
-  const senders = arr(r.senders).filter((s) => (byCampaign ? arr(s.campaigns).includes(value) : addrHit(s.key) || ipSenders.has(s.key) || usedNet(s.networks, s) || subjHit(s.subjects)));
-  const domains = arr(r.domains).filter((s) => (byCampaign ? arr(s.campaigns).includes(value) : domHit(s.key) || ipDomains.has(s.key) || usedNet(s.networks, s)));
+  const senders = arr(r.senders).filter((s) => whole || (byCampaign ? arr(s.campaigns).includes(value) : addrHit(s.key) || ipSenders.has(s.key) || usedNet(s.networks, s) || subjHit(s.subjects)));
+  const domains = arr(r.domains).filter((s) => whole || (byCampaign ? arr(s.campaigns).includes(value) : domHit(s.key) || ipDomains.has(s.key) || usedNet(s.networks, s)));
   const networks = arr(r.networks).filter((s) => (byCampaign ? arr(s.campaigns).includes(value) : netHit(s.key) || arr(s.sender_domains).some(domHit)));
-  const mailboxes = arr(r.mailboxes).filter((m) => (byCampaign ? arr(m.campaigns).includes(value) : addrHit(m.address) || arr(m.suspicious_senders).some(addrHit)));
+  const mailboxes = arr(r.mailboxes).filter((m) => whole || (byCampaign ? arr(m.campaigns).includes(value) : addrHit(m.address) || arr(m.suspicious_senders).some(addrHit)));
   // an anomaly lists at most 25 of its pairs, so a mailbox also counts what its own row names
   const boxes = kind === "address" ? mailboxes.filter((m) => addrHit(m.address)) : [];
   const wroteTo = new Set(boxes.flatMap((m) => arr(m.suspicious_senders)).map((s) => `snd:${s}`));
@@ -81,6 +91,7 @@ export function lookup(model, text) {
     return k === "net" ? netHit(id) : k === "dom" ? domHit(id) : addrHit(id);
   };
   const sessions = r.results.filter((x) => {
+    if (whole) return true;
     if (byCampaign) return x.campaign === value;
     if (entityHit(x.entity)) return true;
     const a = model.anomalyOf.get(x.session_id);
@@ -95,6 +106,6 @@ export function lookup(model, text) {
   }).map((x) => model.sessionRow(x));
   const campaigns = [...new Set([...sessions.map((s) => s.campaign).filter(Boolean), ...boxes.flatMap((m) => arr(m.campaigns))])].sort();
   const received = boxes.length ? { delivered: boxes.reduce((n, m) => n + m.suspicious_delivered, 0), blocked: boxes.reduce((n, m) => n + m.suspicious_blocked, 0) } : null;
-  return { q, ips, senders, domains, networks, mailboxes, campaigns, received, uncertain, byNetwork: byNetwork.size, sessions: sortRows(sessions, { key: "risk", dir: "desc" }),
+  return { q, whole, exactly, ips, senders, domains, networks, mailboxes, campaigns, received, uncertain, byNetwork: byNetwork.size, sessions: sortRows(sessions, { key: "risk", dir: "desc" }),
     maxRisk: sessions.reduce((m, s) => Math.max(m, s.risk ?? -1), -1) };
 }

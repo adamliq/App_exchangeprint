@@ -11,6 +11,7 @@ import TABLE from "./generated/library.json" with { type: "json" };
 import { whole } from "./jsonio.js";
 import { pyRound, round6 } from "./pyfmt.js";
 import { sortedBy } from "./pystr.js";
+import { PAST_SIGNALS } from "./target.js";
 
 export const FAMILIES = TABLE.families;
 export const CONFIDENCES = TABLE.confidences;
@@ -25,10 +26,11 @@ const valueOf = (p) => p.value ?? 1;
 const weightOf = (p) => p.weight ?? 1;
 
 /** What the matcher sees of a session: {kind, feats, sigs {kind: severity}, tags Set("kind:tag"),
- * timing, obs Set(OBS_*)}. `tpl_variety`: known subject templates per earlier session. */
+ * timing, obs Set(OBS_*)}. `tpl_variety`: known subject templates per earlier session. A feature is null when a run
+ * without a baseline does not know it. */
 export function buildView(agg, fp, profiles) {
   const p = profiles.get(agg.entity);
-  const known = { ...fp.features, tpl_variety: p?.sessions ? round6(p.sets.tpls.size / p.sessions) : 0 };
+  const known = { ...fp.features, tpl_variety: fp.features.history === null ? null : p?.sessions ? round6(p.sets.tpls.size / p.sessions) : 0 };
   const obs = new Set();
   if (agg.n_nets) obs.add(OBS_NET);
   if (agg.tpls.size || agg.lures.size) obs.add(OBS_SUBJECT);
@@ -42,6 +44,7 @@ function test(p, v) {
   const value = valueOf(p);
   if (p.what === "f") {
     const x = v.feats[p.arg], op = p.op ?? ">=";
+    if (x === null) return [false, 0];
     return [op === ">=" ? x >= value : op === "<=" ? x <= value : x === value, x];
   }
   if (p.what === "sig") {
@@ -55,10 +58,15 @@ function test(p, v) {
   return [v.timing === p.arg, 0];
 }
 
-function textOf(p, x) {
-  if (p.text) return p.text.replaceAll("{v:.0f}", whole(x)).replaceAll("{v:.0%}", `${whole(x * 100)}%`);
+const isCold = (v) => v.feats.history === null;
+
+function textOf(p, x, v) {
+  if (p.text) return ((isCold(v) && TABLE.cold_text[p.text]) || p.text).replaceAll("{v:.0f}", whole(x)).replaceAll("{v:.0%}", `${whole(x * 100)}%`);
   return p.what === "f" ? `${p.arg} ${p.op ?? ">="} ${valueOf(p)}` : p.arg.replaceAll("_", " ");
 }
+
+/** It asks about the past in a run without a baseline: the predicate is left out altogether */
+const unknown = (p, v) => (p.what === "sig" ? isCold(v) && p.arg.split("|").every((a) => PAST_SIGNALS.includes(a.split(":", 1)[0])) : p.what === "f" && v.feats[p.arg] === null);
 
 const observable = (p, v) => p.arg.split("|").some((a) => {
   const need = NEEDS.get(`${p.what} ${a.split(":", 1)[0]}`);
@@ -72,15 +80,16 @@ export function evaluate(d, v) {
   for (const p of d.require) {
     const [ok, x] = test(p, v);
     if (!ok) return null;
-    because.push([100, textOf(p, x)]);
+    because.push([100, textOf(p, x, v)]);
   }
   if (d.any_of.length) {
     const p = d.any_of.find((q) => test(q, v)[0]);
     if (!p) return null;
-    because.push([99, textOf(p, test(p, v)[1])]);
+    because.push([99, textOf(p, test(p, v)[1], v)]);
   }
   let seen = 0, total = 0;
   for (const p of [...d.require, ...d.any_of, ...d.support]) {
+    if (unknown(p, v)) continue;
     total += weightOf(p);
     if (observable(p, v)) seen += weightOf(p);
   }
@@ -88,11 +97,11 @@ export function evaluate(d, v) {
   const missing = [];
   for (const p of sortedBy(d.support, (q) => -weightOf(q))) {
     const [ok, x] = test(p, v);
-    t += weightOf(p);
+    t += unknown(p, v) ? 0 : weightOf(p);
     if (ok) {
       s += weightOf(p);
-      because.push([weightOf(p), textOf(p, x)]);
-    } else if (observable(p, v) && missing.length < 3) missing.push((p.what === "f" ? "not " : "no ") + textOf(p, x));
+      because.push([weightOf(p), textOf(p, x, v)]);
+    } else if (!unknown(p, v) && observable(p, v) && missing.length < 3) missing.push((p.what === "f" ? "not " : "no ") + textOf(p, x, v));
   }
   if (d.timing !== "any") {
     t += 1;
@@ -107,7 +116,7 @@ export function evaluate(d, v) {
     const [ok, x] = test(p, v);
     if (ok) {
       a += weightOf(p);
-      against.push(textOf(p, x));
+      against.push(textOf(p, x, v));
     }
   }
   return { score: pyRound(Math.max(0, s - a) / t, 3), coverage: pyRound(seen / total, 3),

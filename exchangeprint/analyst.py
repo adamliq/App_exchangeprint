@@ -104,7 +104,7 @@ def _factors(a: Mapping, campaign: Mapping | None, chain: Mapping | None) -> lis
         c = a["cluster"]
         f.append([2, f"Near-identical behaviour from {c['cluster_keys']} senders (similarity "
                      f"{fixed2(max(0.0, c['min_similarity']))} to {fixed2(max(0.0, c['max_similarity']))})"])
-    if a["nn_score"] < 0.5:
+    if a["nn_score"] is not None and a["nn_score"] < 0.5:
         f.append([1, f"Little resemblance to any baseline session ({fixed2(max(0.0, a['nn_score']))})"])
     top = a["matched_patterns"][0] if a["matched_patterns"] else None
     attack = top is not None and top["family"] == "attack"

@@ -26,6 +26,7 @@ from typing import BinaryIO, Iterable, Iterator
 from . import jsonio, lexicons
 from .config import CACHE, SRS, Config, norm_addr, norm_ip, sender_key
 from .embed import token_hash
+from .target import Sieve
 
 STATUSES = ("delivered", "failed", "spam", "quarantined", "expanded", "resolved", "pending",
             "getting_status", "none", "recalled", "other")
@@ -379,8 +380,14 @@ def _unwrap(rec):
     return rec
 
 
-def parse_record(rec, cfg: Config, stats: Counter) -> Row | None:
-    """One record -> Row, or None with the reason counted in `stats`. Never raises."""
+def _key(tid, mid: str, who: str, ts: float) -> str:
+    """The message of a record: its trace id, or what stands in for one."""
+    return _str(tid).lower()[:64] or f"{mid}|{who}|{int(ts * 1e6 + 0.5)}"
+
+
+def parse_record(rec, cfg: Config, stats: Counter, sieve=None) -> Row | None:
+    """One record -> Row, or None with the reason counted in `stats`. Never raises. `sieve`
+    (target.Sieve): the records it does not take are counted there alone."""
     rec = _unwrap(rec)
     if rec is None:
         stats["records"] += 1
@@ -399,13 +406,16 @@ def parse_record(rec, cfg: Config, stats: Counter) -> Row | None:
     time = _str(time)
     if time == SENTINEL:
         return None
-    stats["records"] += 1
     if not (plan[_TIME] or plan[_RECIPIENT]):
+        stats["records"] += 1
         stats["bad_record"] += 1
         return None
     ts = parse_time(time)
     if ts is None:
         ts = parse_time(repr(time2) if type(time2) is float else _str(time2))
+    if sieve and not sieve.takes(ts, norm_ip(_str(fromip)), lambda: _key(tid, _str(mid)[:320], read_sender(_str(sender))[0], ts)):
+        return None
+    stats["records"] += 1
     if ts is None:
         stats["no_time"] += 1
         return None
@@ -421,9 +431,8 @@ def parse_record(rec, cfg: Config, stats: Counter) -> Row | None:
     who, bounce, srs, via_addr = read_sender(_str(sender))
     sub = read_subject(_str(subject), cfg.subject_mode)
     mid = _str(mid)[:320]
-    key = _str(tid).lower()[:64] or f"{mid}|{who}|{int(ts * 1e6 + 0.5)}"
     intern = sys.intern
-    return Row(key, intern(rcpt), ts, st, who, sender_key(who), bounce, srs, via_addr, sub.tpl,
+    return Row(_key(tid, mid, who, ts), intern(rcpt), ts, st, who, sender_key(who), bounce, srs, via_addr, sub.tpl,
                sub.redacted, sub.lures, sub.reply, sub.forward, _int(size),
                intern(norm_ip(_str(fromip))), intern(norm_ip(_str(toip))), mid,
                intern(_str(org).lower()[:255]))
@@ -516,9 +525,10 @@ def _iter_lines(fp: BinaryIO, stats: Counter) -> Iterator:
         line = fp.readline()
 
 
-def dedupe(rows: Iterable[Row], stats: Counter) -> list[Row]:
+def dedupe(rows: Iterable[Row], stats: Counter, sparse: bool = False) -> list[Row]:
     """One row per (message, recipient): the most final status wins, then the smaller row. The
-    result is sorted by (time, key, recipient), whatever the input order."""
+    result is sorted by (time, key, recipient), whatever the input order. `sparse`: the mail of one
+    address, where a few rows after a long silence are no wrong dates."""
     best: dict[tuple[str, str], Row] = {}
     lowest: dict[tuple[str, str], int] = {}      # keys seen in a transient status
     n = 0
@@ -537,7 +547,7 @@ def dedupe(rows: Iterable[Row], stats: Counter) -> list[Row]:
             best[k] = r
     stats["duplicates"] += n - len(best)
     stats["status_upgraded"] += sum(_FINALITY.get(best[k].status, 2) > f for k, f in lowest.items())
-    out = _in_time(sorted(best.values(), key=lambda r: (r.ts, r.key, r.recipient)))
+    out = in_time(sorted(best.values(), key=lambda r: (r.ts, r.key, r.recipient)), lambda r: r.ts, sparse)
     stats["bad_time"] += len(best) - len(out)
     stats["rows"] += len(out)
     for k in STAT_KEYS:
@@ -548,17 +558,20 @@ def dedupe(rows: Iterable[Row], stats: Counter) -> list[Row]:
 STRAY_DAYS, STRAY_GAP, STRAY_SHARE = 400, 7 * 86400, 0.01
 
 
-def _in_time(rows: list[Row]) -> list[Row]:
-    """`rows` (in time order) without wrong dates, judged without a clock: one row dated years ahead
-    would make the whole baseline look out of date. Dropped are rows more than STRAY_DAYS from the
-    middle row, and groups of under STRAY_SHARE of the rows with STRAY_GAP of silence around them."""
+def in_time(rows: list, at, sparse: bool = False) -> list:
+    """`rows` (in order of their time `at(row)`) without wrong dates, judged without a clock: one row
+    dated years ahead would make the whole baseline look out of date. Dropped are rows more than
+    STRAY_DAYS from the middle row and, unless `sparse`, groups of under STRAY_SHARE of the rows with
+    STRAY_GAP of silence around them."""
     if not rows:
         return rows
-    middle = rows[len(rows) // 2].ts
-    rows = [r for r in rows if abs(r.ts - middle) <= STRAY_DAYS * 86400]
+    middle = at(rows[len(rows) // 2])
+    rows = [r for r in rows if abs(at(r) - middle) <= STRAY_DAYS * 86400]
+    if sparse:
+        return rows
     groups = [[rows[0]]]
     for r in rows[1:]:
-        if r.ts - groups[-1][-1].ts >= STRAY_GAP:
+        if at(r) - at(groups[-1][-1]) >= STRAY_GAP:
             groups.append([])
         groups[-1].append(r)
     return [r for g in groups if len(g) >= STRAY_SHARE * len(rows) for r in g]
@@ -572,28 +585,38 @@ def expand_paths(paths: Iterable[str | Path]) -> list[Path]:
     return out
 
 
-def _rows(streams: Iterable[BinaryIO], cfg: Config, stats: Counter) -> Iterator[Row]:
+def _rows(streams: Iterable[BinaryIO], cfg: Config, stats: Counter, sieve=None) -> Iterator[Row]:
     for fp in streams:
         for rec in iter_records(fp, stats):
-            r = parse_record(rec, cfg, stats)
+            r = parse_record(rec, cfg, stats, sieve)
             if r is not None:
                 yield r
 
 
-def read_rows(paths: Iterable[str | Path], cfg: Config, stats: Counter) -> list[Row]:
-    """De-duplicated, sorted rows of files and directories (.gz too)."""
-    def rows():
+def _collect(rows, stats: Counter, target) -> list[Row]:
+    """`rows(sieve)` de-duplicated; with a target only its rows, the others counted as `target_*`."""
+    if target is None:
+        return dedupe(rows(None), stats)
+    sieve = Sieve(target)
+    out = dedupe(rows(sieve), stats, sparse=True)
+    sieve.count(out, stats)
+    return out
+
+
+def read_rows(paths: Iterable[str | Path], cfg: Config, stats: Counter, target=None) -> list[Row]:
+    """De-duplicated, sorted rows of files and directories (.gz too); of a Target only, if given."""
+    def rows(sieve):
         for p in expand_paths(paths):
             with jsonio.open_any(p) as fp:
                 try:
-                    yield from _rows([fp], cfg, stats)
+                    yield from _rows([fp], cfg, stats, sieve)
                 except (EOFError, zlib.error, gzip.BadGzipFile) as e:
                     raise ValueError(f"{p}: damaged gzip file ({e})") from None
-    return dedupe(rows(), stats)
+    return _collect(rows, stats, target)
 
 
-def rows_from_text(text: str | Iterable[str], cfg: Config, stats: Counter) -> list[Row]:
+def rows_from_text(text: str | Iterable[str], cfg: Config, stats: Counter, target=None) -> list[Row]:
     """read_rows for text already in memory: one string, or several complete documents."""
     docs = [text] if isinstance(text, str) else text
     streams = (io.BufferedReader(io.BytesIO(t.encode("utf-8", "replace"))) for t in docs)
-    return dedupe(_rows(streams, cfg, stats), stats)
+    return _collect(lambda sieve: _rows(streams, cfg, stats, sieve), stats, target)

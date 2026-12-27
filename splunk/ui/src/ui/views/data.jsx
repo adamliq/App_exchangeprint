@@ -3,7 +3,9 @@
 import { useContext, useRef, useState } from "preact/hooks";
 import { Ctx } from "../app.jsx";
 import { Card, Seg } from "../components/basic.jsx";
+import { TargetCard } from "../components/TargetCard.jsx";
 import { NotAvailable } from "../model/api.js";
+import { windowText } from "../model/target.js";
 import { classifyFile, headOf } from "../model/files.js";
 import { runDemo } from "../demo.js";
 import { DASH, fmtBytes, fmtDay, fmtMinute, fmtNum, fmtScore, fmtTime, plural, tuneNote } from "../format.js";
@@ -37,10 +39,8 @@ const Window = ({ value, onChange, name }) => (
   </div>);
 
 export function DataView() {
-  const { api, env, run, setRun, runOp, busy, toast, allow, setBadge, demoBase, logs, refresh, setTab } = useContext(Ctx);
-  const [source, setSource] = useState(env.inSplunk ? "splunk" : env.source === "demo" ? "demo" : "files");
+  const { api, env, run, setRun, runOp, busy, toast, allow, setBadge, demoBase, logs, refresh, setTab, files, setFiles, source, setSource } = useContext(Ctx);
   const [win, setWin] = useState(windows);
-  const [files, setFiles] = useState([]);                 // message-trace files waiting for a purpose
   const [learn, setLearn] = useState(false);
   const [over, setOver] = useState(null);                 // {plan, kind, append}: a window above the row cap
   const [tuned, setTuned] = useState(null);
@@ -62,9 +62,10 @@ export function DataView() {
     }
     if (events.length) { setFiles((x) => [...x, ...events]); setSource("files"); }
   };
+  const readFiles = () => Promise.all(files.map(async (f) => ({ name: f.name, data: await f.arrayBuffer() })));
   /** What to read: a window of Splunk events, the chosen files, or the demo's own. */
   const request = async (kind, plan) => (source === "splunk" ? { source, earliest: plan?.earliest ?? win[kind][0], latest: plan?.latest ?? win[kind][1], ...(plan?.cap ? { cap: plan.cap } : {}) }
-    : source === "files" ? { source, files: await Promise.all(files.map(async (f) => ({ name: f.name, data: await f.arrayBuffer() }))) } : { source });
+    : source === "files" ? { source, files: await readFiles() } : { source });
   const title = { baseline: "Build the baseline", append: "Extend the baseline", live: "Analyse" };
   const start = (kind, plan = null) => {
     setOver(null);
@@ -78,7 +79,7 @@ export function DataView() {
         }
         const { report } = await api.detect({ ...req, learn }, opts);
         const label = source === "splunk" ? `${fmtMinute(req.earliest)} \u2013 ${fmtMinute(req.latest)}` : source === "files" ? files.map((f) => f.name).join(", ").slice(0, 60) : "demo";
-        const next = api.open(report, { label, entries: allow });
+        const next = api.open(report, { label, entries: allow, from: source });
         setFiles([]); setBadge(null); setRun(next);
         return `${plural(report.sessions, "session")}, ${plural(next.model.shown().length, "anomaly", "anomalies")}.`;
       } catch (e) {
@@ -103,7 +104,7 @@ export function DataView() {
         <Card title="Open files"><Drop onFiles={openFiles} />
           {files.length > 0 && <><ul class="ep-list" data-testid="files">{files.map((f, i) => <li key={i}>{f.name} <span class="ep-muted">({fmtBytes(f.size)})</span>{" "}
             <button class="ep-link" type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}>remove</button></li>)}</ul>
-            <p class="ep-small ep-muted">{b ? "Analyse them against the baseline, or use them to extend it, below." : "There is no baseline yet: build one from them below."}</p></>}
+            <p class="ep-small ep-muted">{b ? "Analyse them against the baseline, or use them to extend it, below." : "There is no baseline yet: build one from them below, or analyse one IP without it."}</p></>}
         </Card>
         <Card title="Build and analyse" sub="First learn what is normal from past mail flow, then compare a later window with it." actions={sources.length > 1 && <Seg value={source} label="Read events from" options={sources} onChange={setSource} />}>
           {!engine && <p class="ep-err">{new NotAvailable("Building and analysing").message}.</p>}
@@ -121,6 +122,7 @@ export function DataView() {
             {over.plan.choices?.newest && <button class="ep-btn sm" type="button" onClick={() => start(over.kind, over.plan.choices.newest)}>Use the newest {fmtNum(over.plan.choices.newest.events)}, from {fmtMinute(over.plan.choices.newest.earliest)}</button>}{" "}
             {over.plan.choices?.cap && <button class="ep-btn sm" type="button" onClick={() => start(over.kind, { cap: over.plan.choices.cap })}>Read them all (slow, may run out of memory)</button>}</span></div>}
         </Card>
+        <TargetCard source={source} files={files} readFiles={readFiles} Window={Window} />
       </div>
       <div class="ep-grid">
         <Card title="Baseline" sub={b ? null : "None yet."} actions={<>
@@ -135,9 +137,9 @@ export function DataView() {
             <p class="ep-small ep-muted">{tuneNote(tuned)}</p></div>}
           <p class="ep-small ep-muted">Kept in {api.storage === "indexeddb" ? "this browser" : "memory until this tab closes"}. The exported file (state.json.gz) also works with the command line; to import one, drop it under "Open files".</p>
         </Card>
-        <Card title={`Analyses in this tab (${api.runs.length})`} sub="The last eight. Export a report from the Anomalies tab to keep it.">
+        <Card title={`Analyses in this tab (${api.runs.length})`} sub="The last eight, and the full run that the analysis of an address was started from. Export a report from the Anomalies tab to keep it.">
           {api.runs.length ? <div class="ep-table-wrap"><table class="ep-table" data-testid="runs"><thead><tr><th>Run</th><th>Window (UTC)</th><th class="num">Sessions</th><th class="num">Anomalies</th><th /></tr></thead>
-            <tbody>{api.runs.map((r) => { const s = r.model.summary(); return <tr key={r.id} class={r.id === run?.id ? "on" : ""}><td class="ep-wrap">{r.label}{r.source === "imported" ? " (imported)" : ""}</td><td>{fmtMinute(s.window?.start)} {"\u2013"} {fmtMinute(s.window?.end)}</td>
+            <tbody>{api.runs.map((r) => { const s = r.model.summary(); return <tr key={r.id} class={r.id === run?.id ? "on" : ""}><td class="ep-wrap">{r.label}{r.source === "imported" ? " (imported)" : ""}</td><td>{windowText(r.model.target?.window || s.window)}</td>
               <td class="num">{fmtNum(s.sessions)}</td><td class="num">{fmtNum(s.anomalies)}</td><td>{r.id === run?.id ? "open" : <button class="ep-btn sm" type="button" aria-label={`Open ${r.label}`} onClick={() => setRun(r)}>Open</button>}</td></tr>; })}</tbody></table></div>
             : <p class="ep-muted">None yet.</p>}
         </Card>

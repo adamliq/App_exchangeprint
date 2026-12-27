@@ -254,7 +254,7 @@ export function aggregate(s, ctx) {
 /** Messages -> marked session aggregates, ordered by (start, entity). `profiles` is the history
  * before this batch (empty for a first baseline). */
 export function build(messages, ctx, profiles) {
-  const aggs = sessionize(messages, ctx.cfg).map((s) => aggregate(s, ctx));
+  const aggs = sessionize(messages, ctx.cfg, ctx.target && ((e) => ctx.target.keepEntity(e))).map((s) => aggregate(s, ctx));
   relate(aggs);
   mark(aggs, messages, profiles, ctx);
   return aggs;
@@ -281,22 +281,24 @@ function relate(aggs) {
 }
 
 /** Fill `known_contact`, `out_nets` and `marks`. Judged within the batch; `profiles` only says what
- * is usual. */
+ * is usual. In a targeted run the mail of own mailboxes is not here, so nothing is said about it. */
 export function mark(aggs, messages, profiles, ctx) {
   const first = markContacts(aggs, messages);
-  const usual = usualTemplates(messages, profiles);
+  const usual = usualTemplates(messages, profiles, ctx);
   markDistributed(aggs, messages, usual, first, profiles, ctx);
   markAfterBlock(aggs, messages, usual, profiles, ctx);
   markForged(aggs, messages, usual, profiles);
+  if (ctx.target) return;
   markForwarding(aggs, messages, ctx);
   markReplies(aggs, profiles, ctx);
 }
 
 /** -> a test for templates that say nothing about a campaign: blank or one word, popular in the
- * baseline or, when there is none yet, seen on ROUTINE_DAYS days of this batch. */
-function usualTemplates(messages, profiles) {
+ * baseline or, while the first one is built, seen on ROUTINE_DAYS days of this batch. A run without
+ * a baseline learns nothing from its batch: an attacker can repeat a subject for days. */
+function usualTemplates(messages, profiles, ctx) {
   const days = new Map();
-  if (!profiles.n_sessions) for (const m of messages) addTo(days, m.tpl, Math.floor(m.ts / 86400));
+  if (!profiles.n_sessions && !ctx.cold) for (const m of messages) addTo(days, m.tpl, Math.floor(m.ts / 86400));
   return (tpl) => tplWords(tpl) < 2 || (days.get(tpl)?.size ?? 0) >= ROUTINE_DAYS || profiles.usualTemplate(tpl);
 }
 
@@ -335,14 +337,15 @@ function minBy(list, key) {
 }
 
 /** One subject template sent in from many registrable domains within the window. Only strangers
- * count: many people answer one mail of ours with one subject. */
+ * count: many people answer one mail of ours with one subject. That mail is not here in a targeted run,
+ * so no reply counts there. */
 function markDistributed(aggs, messages, usual, first, profiles, ctx) {
   const cfg = ctx.cfg;
   const byTpl = new Map(), sent = new Map();                 // sent: template -> first own mail with it to the outside
   for (const m of messages) {
     if (m.direction === "outbound") setDefault(sent, m.tpl, m.ts);
     else if (m.direction === "inbound" && m.sender && !m.bounce && m.tpl
-      && !(m.reply && (sent.get(m.tpl) ?? m.ts) < m.ts)
+      && !(m.reply && (ctx.target || (sent.get(m.tpl) ?? m.ts) < m.ts))
       && profiles.history("snd:" + m.sender_key) < cfg.min_history
       && !wroteTo(first, m.sender, m.ts) && !profiles.wasContacted(m.sender)) push(byTpl, m.tpl, m);
   }

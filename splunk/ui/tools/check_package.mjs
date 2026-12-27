@@ -96,7 +96,7 @@ export function checkPackage(file, { bundlePackages = null } = {}) {
     const names = Object.keys(m);
     ok(names.every((n) => /^exchangeprint_[a-z0-9_]+$/.test(n)), "macros are namespaced exchangeprint_*", names.filter((n) => !/^exchangeprint_/.test(n)).join(", "));
     ok(names.every((n) => m[n].definition !== undefined), "every macro has a definition");
-    const need = ["index", "sourcetype", "base", "census", "rows"].map((n) => `exchangeprint_${n}`);
+    const need = ["index", "sourcetype", "base", "census", "rows", "source", "columns", "end"].map((n) => `exchangeprint_${n}`);
     ok(need.every((n) => names.includes(n)), "the macros the page calls are there", need.filter((n) => !names.includes(n)).join(", "));
   } else fail("default/macros.conf exists");
   const meta = text("metadata/default.meta");

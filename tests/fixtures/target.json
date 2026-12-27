@@ -1,0 +1,1278 @@
+{
+ "about": "Vectors of target.py and spl.py, checked by tests/test_target.py and splunk/ui/test/target.test.mjs",
+ "split": [
+  [
+   "",
+   []
+  ],
+  [
+   " , ",
+   []
+  ],
+  [
+   "203.0.113.7",
+   [
+    "203.0.113.7"
+   ]
+  ],
+  [
+   "203.0.113.7,2001:db8::1\t198.51.100.0/24\n ,10.0.0.1",
+   [
+    "203.0.113.7",
+    "2001:db8::1",
+    "198.51.100.0/24",
+    "10.0.0.1"
+   ]
+  ],
+  [
+   "a\u00a0b",
+   [
+    "a\u00a0b"
+   ]
+  ],
+  [
+   "1;2",
+   [
+    "1;2"
+   ]
+  ]
+ ],
+ "parse": [
+  {
+   "items": [],
+   "cidrs": [],
+   "query": [],
+   "errors": [
+    {
+     "item": "",
+     "code": "empty"
+    }
+   ]
+  },
+  {
+   "items": [
+    "",
+    " \t"
+   ],
+   "cidrs": [],
+   "query": [],
+   "errors": [
+    {
+     "item": "",
+     "code": "empty"
+    }
+   ]
+  },
+  {
+   "items": [
+    "203.0.113.7"
+   ],
+   "cidrs": [
+    "203.0.113.7/32"
+   ],
+   "query": [
+    "203.0.113.7"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    " 203.0.113.150/24 "
+   ],
+   "cidrs": [
+    "203.0.113.0/24"
+   ],
+   "query": [
+    "203.0.113.150/24"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "203.0.113.7/32",
+    "203.0.113.7",
+    "203.0.113.0/24"
+   ],
+   "cidrs": [
+    "203.0.113.0/24",
+    "203.0.113.7/32"
+   ],
+   "query": [
+    "203.0.113.7/32",
+    "203.0.113.7",
+    "203.0.113.0/24"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "2001:DB8:0005:0:0:0:0:96/64"
+   ],
+   "cidrs": [
+    "2001:db8:5::/64"
+   ],
+   "query": [
+    "2001:DB8:0005:0:0:0:0:96/64"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "2001:db8::1",
+    "2001:0db8:0:0:0:0:0:1",
+    "[2001:db8::1]",
+    "[2001:db8::1]:25"
+   ],
+   "cidrs": [
+    "2001:db8::1/128"
+   ],
+   "query": [
+    "2001:db8::1",
+    "2001:0db8:0:0:0:0:0:1",
+    "[2001:db8::1]",
+    "[2001:db8::1]:25"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "203.0.113.7:25"
+   ],
+   "cidrs": [
+    "203.0.113.7/32"
+   ],
+   "query": [
+    "203.0.113.7:25"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "[203.0.113.7]:25",
+    "[203.0.113.7]"
+   ],
+   "cidrs": [
+    "203.0.113.7/32"
+   ],
+   "query": [
+    "[203.0.113.7]:25",
+    "[203.0.113.7]"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "203.0.113.7:25/24"
+   ],
+   "cidrs": [],
+   "query": [
+    "203.0.113.7:25/24"
+   ],
+   "errors": [
+    {
+     "item": "203.0.113.7:25/24",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "[2001:db8::]/64"
+   ],
+   "cidrs": [
+    "2001:db8::/64"
+   ],
+   "query": [
+    "[2001:db8::]/64"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "[2001:db8::]:25/64"
+   ],
+   "cidrs": [],
+   "query": [
+    "[2001:db8::]:25/64"
+   ],
+   "errors": [
+    {
+     "item": "[2001:db8::]:25/64",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "[2001:db8::1]x"
+   ],
+   "cidrs": [],
+   "query": [
+    "[2001:db8::1]x"
+   ],
+   "errors": [
+    {
+     "item": "[2001:db8::1]x",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "[2001:db8::1"
+   ],
+   "cidrs": [],
+   "query": [
+    "[2001:db8::1"
+   ],
+   "errors": [
+    {
+     "item": "[2001:db8::1",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "2001:db8::1]"
+   ],
+   "cidrs": [],
+   "query": [
+    "2001:db8::1]"
+   ],
+   "errors": [
+    {
+     "item": "2001:db8::1]",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "[[2001:db8::1]]"
+   ],
+   "cidrs": [],
+   "query": [
+    "[[2001:db8::1]]"
+   ],
+   "errors": [
+    {
+     "item": "[[2001:db8::1]]",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "::ffff:203.0.113.7",
+    "::FFFF:cb00:7107",
+    "0:0:0:0:0:ffff:203.0.113.7"
+   ],
+   "cidrs": [
+    "203.0.113.7/32"
+   ],
+   "query": [
+    "::ffff:203.0.113.7",
+    "::FFFF:cb00:7107",
+    "0:0:0:0:0:ffff:203.0.113.7"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "::ffff:203.0.113.0/120"
+   ],
+   "cidrs": [
+    "203.0.113.0/24"
+   ],
+   "query": [
+    "::ffff:203.0.113.0/120"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "::ffff:203.0.113.0/95"
+   ],
+   "cidrs": [],
+   "query": [
+    "::ffff:203.0.113.0/95"
+   ],
+   "errors": [
+    {
+     "item": "::ffff:203.0.113.0/95",
+     "code": "mapped"
+    }
+   ]
+  },
+  {
+   "items": [
+    "::ffff:0:0/96"
+   ],
+   "cidrs": [],
+   "query": [
+    "::ffff:0:0/96"
+   ],
+   "errors": [
+    {
+     "item": "::ffff:0:0/96",
+     "code": "too_broad"
+    }
+   ]
+  },
+  {
+   "items": [
+    "::ffff:203.0.0.0/111"
+   ],
+   "cidrs": [],
+   "query": [
+    "::ffff:203.0.0.0/111"
+   ],
+   "errors": [
+    {
+     "item": "::ffff:203.0.0.0/111",
+     "code": "too_broad"
+    }
+   ]
+  },
+  {
+   "items": [
+    "::ffff:203.0.0.0/112"
+   ],
+   "cidrs": [
+    "203.0.0.0/16"
+   ],
+   "query": [
+    "::ffff:203.0.0.0/112"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "2001:db8::198.51.100.7"
+   ],
+   "cidrs": [
+    "2001:db8::c633:6407/128"
+   ],
+   "query": [
+    "2001:db8::198.51.100.7"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "1.2.3.999/40"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3.999/40"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3.999/40",
+     "code": "prefix"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1.2.3.999"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3.999"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3.999",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "01.2.3.4"
+   ],
+   "cidrs": [],
+   "query": [
+    "01.2.3.4"
+   ],
+   "errors": [
+    {
+     "item": "01.2.3.4",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1.2.3"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1.2.3.4/"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3.4/"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3.4/",
+     "code": "prefix"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1.2.3.4/x"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3.4/x"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3.4/x",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1.2.3.4/33"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3.4/33"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3.4/33",
+     "code": "prefix"
+    }
+   ]
+  },
+  {
+   "items": [
+    "2001:db8::/129"
+   ],
+   "cidrs": [],
+   "query": [
+    "2001:db8::/129"
+   ],
+   "errors": [
+    {
+     "item": "2001:db8::/129",
+     "code": "prefix"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1.2.3.4/2/4"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3.4/2/4"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3.4/2/4",
+     "code": "prefix"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1.2.3.4/024"
+   ],
+   "cidrs": [
+    "1.2.3.0/24"
+   ],
+   "query": [
+    "1.2.3.4/024"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "1.2.3.4/0255"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3.4/0255"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3.4/0255",
+     "code": "prefix"
+    }
+   ]
+  },
+  {
+   "items": [
+    "203.0.0.0/15"
+   ],
+   "cidrs": [],
+   "query": [
+    "203.0.0.0/15"
+   ],
+   "errors": [
+    {
+     "item": "203.0.0.0/15",
+     "code": "too_broad"
+    }
+   ]
+  },
+  {
+   "items": [
+    "203.0.0.0/16"
+   ],
+   "cidrs": [
+    "203.0.0.0/16"
+   ],
+   "query": [
+    "203.0.0.0/16"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "2001:db8::/47"
+   ],
+   "cidrs": [],
+   "query": [
+    "2001:db8::/47"
+   ],
+   "errors": [
+    {
+     "item": "2001:db8::/47",
+     "code": "too_broad"
+    }
+   ]
+  },
+  {
+   "items": [
+    "2001:db8:1::/48"
+   ],
+   "cidrs": [
+    "2001:db8:1::/48"
+   ],
+   "query": [
+    "2001:db8:1::/48"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "0.0.0.0/0"
+   ],
+   "cidrs": [],
+   "query": [
+    "0.0.0.0/0"
+   ],
+   "errors": [
+    {
+     "item": "0.0.0.0/0",
+     "code": "too_broad"
+    }
+   ]
+  },
+  {
+   "items": [
+    "::"
+   ],
+   "cidrs": [
+    "::/128"
+   ],
+   "query": [
+    "::"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "::/0"
+   ],
+   "cidrs": [],
+   "query": [
+    "::/0"
+   ],
+   "errors": [
+    {
+     "item": "::/0",
+     "code": "too_broad"
+    }
+   ]
+  },
+  {
+   "items": [
+    "::1"
+   ],
+   "cidrs": [
+    "::1/128"
+   ],
+   "query": [
+    "::1"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "2001:db8::1%eth0"
+   ],
+   "cidrs": [],
+   "query": [
+    "2001:db8::1%eth0"
+   ],
+   "errors": [
+    {
+     "item": "2001:db8::1%eth0",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "evil.example"
+   ],
+   "cidrs": [],
+   "query": [
+    "evil.example"
+   ],
+   "errors": [
+    {
+     "item": "evil.example",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "203[.]0[.]113[.]7"
+   ],
+   "cidrs": [],
+   "query": [
+    "203[.]0[.]113[.]7"
+   ],
+   "errors": [
+    {
+     "item": "203[.]0[.]113[.]7",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "203.0.113.7-9"
+   ],
+   "cidrs": [],
+   "query": [
+    "203.0.113.7-9"
+   ],
+   "errors": [
+    {
+     "item": "203.0.113.7-9",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "\u0661.2.3.4"
+   ],
+   "cidrs": [],
+   "query": [
+    "\u0661.2.3.4"
+   ],
+   "errors": [
+    {
+     "item": "\u0661.2.3.4",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "cidrs": [],
+   "query": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "errors": [
+    {
+     "item": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "cidrs": [],
+   "query": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "errors": [
+    {
+     "item": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "code": "too_long"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1111111111111111111111111111111111111111111111111111111111111"
+   ],
+   "cidrs": [],
+   "query": [
+    "1111111111111111111111111111111111111111111111111111111111111"
+   ],
+   "errors": [
+    {
+     "item": "1111111111111111111111111111111111111111111111111111111111111",
+     "code": "too_long"
+    }
+   ]
+  },
+  {
+   "items": [
+    "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+   ],
+   "cidrs": [],
+   "query": [
+    "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+   ],
+   "errors": [
+    {
+     "item": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1.2.3.4\" OR *"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3.4\" OR *"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3.4\" OR *",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "2001:db8::1",
+    "203.0.113.9",
+    "10.0.0.1",
+    "2001:db8::/64"
+   ],
+   "cidrs": [
+    "10.0.0.1/32",
+    "203.0.113.9/32",
+    "2001:db8::/64",
+    "2001:db8::1/128"
+   ],
+   "query": [
+    "2001:db8::1",
+    "203.0.113.9",
+    "10.0.0.1",
+    "2001:db8::/64"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "bad",
+    "203.0.113.7",
+    "203.0.0.0/8"
+   ],
+   "cidrs": [
+    "203.0.113.7/32"
+   ],
+   "query": [
+    "bad",
+    "203.0.113.7",
+    "203.0.0.0/8"
+   ],
+   "errors": [
+    {
+     "item": "bad",
+     "code": "address"
+    },
+    {
+     "item": "203.0.0.0/8",
+     "code": "too_broad"
+    }
+   ]
+  },
+  {
+   "items": [
+    "198.51.100.0",
+    "198.51.100.1",
+    "198.51.100.2",
+    "198.51.100.3",
+    "198.51.100.4",
+    "198.51.100.5",
+    "198.51.100.6",
+    "198.51.100.7",
+    "198.51.100.8",
+    "198.51.100.9",
+    "198.51.100.10",
+    "198.51.100.11",
+    "198.51.100.12",
+    "198.51.100.13",
+    "198.51.100.14",
+    "198.51.100.15",
+    "198.51.100.16",
+    "198.51.100.17",
+    "198.51.100.3",
+    "zz"
+   ],
+   "cidrs": [
+    "198.51.100.0/32",
+    "198.51.100.1/32",
+    "198.51.100.2/32",
+    "198.51.100.3/32",
+    "198.51.100.4/32",
+    "198.51.100.5/32",
+    "198.51.100.6/32",
+    "198.51.100.7/32",
+    "198.51.100.8/32",
+    "198.51.100.9/32",
+    "198.51.100.10/32",
+    "198.51.100.11/32",
+    "198.51.100.12/32",
+    "198.51.100.13/32",
+    "198.51.100.14/32",
+    "198.51.100.15/32"
+   ],
+   "query": [
+    "198.51.100.0",
+    "198.51.100.1",
+    "198.51.100.2",
+    "198.51.100.3",
+    "198.51.100.4",
+    "198.51.100.5",
+    "198.51.100.6",
+    "198.51.100.7",
+    "198.51.100.8",
+    "198.51.100.9",
+    "198.51.100.10",
+    "198.51.100.11",
+    "198.51.100.12",
+    "198.51.100.13",
+    "198.51.100.14",
+    "198.51.100.15",
+    "198.51.100.16",
+    "198.51.100.17",
+    "198.51.100.3",
+    "zz"
+   ],
+   "errors": [
+    {
+     "item": "198.51.100.16",
+     "code": "too_many"
+    },
+    {
+     "item": "zz",
+     "code": "chars"
+    }
+   ]
+  },
+  {
+   "items": [
+    "::ffff:10.0.0.1/128"
+   ],
+   "cidrs": [
+    "10.0.0.1/32"
+   ],
+   "query": [
+    "::ffff:10.0.0.1/128"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "2001::db8::1"
+   ],
+   "cidrs": [],
+   "query": [
+    "2001::db8::1"
+   ],
+   "errors": [
+    {
+     "item": "2001::db8::1",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "1:2:3:4:5:6:7:8"
+   ],
+   "cidrs": [
+    "1:2:3:4:5:6:7:8/128"
+   ],
+   "query": [
+    "1:2:3:4:5:6:7:8"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "1:2:3:4:5:6:7:8:9"
+   ],
+   "cidrs": [],
+   "query": [
+    "1:2:3:4:5:6:7:8:9"
+   ],
+   "errors": [
+    {
+     "item": "1:2:3:4:5:6:7:8:9",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "fe80::1"
+   ],
+   "cidrs": [
+    "fe80::1/128"
+   ],
+   "query": [
+    "fe80::1"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "2001:db8:0:0:1::"
+   ],
+   "cidrs": [
+    "2001:db8:0:0:1::/128"
+   ],
+   "query": [
+    "2001:db8:0:0:1::"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "2001:db8:0:1:0:0:0:1"
+   ],
+   "cidrs": [
+    "2001:db8:0:1::1/128"
+   ],
+   "query": [
+    "2001:db8:0:1:0:0:0:1"
+   ],
+   "errors": []
+  },
+  {
+   "items": [
+    "1.2.3.4:"
+   ],
+   "cidrs": [],
+   "query": [
+    "1.2.3.4:"
+   ],
+   "errors": [
+    {
+     "item": "1.2.3.4:",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    ":25"
+   ],
+   "cidrs": [],
+   "query": [
+    ":25"
+   ],
+   "errors": [
+    {
+     "item": ":25",
+     "code": "address"
+    }
+   ]
+  },
+  {
+   "items": [
+    "/24"
+   ],
+   "cidrs": [],
+   "query": [
+    "/24"
+   ],
+   "errors": [
+    {
+     "item": "/24",
+     "code": "address"
+    }
+   ]
+  }
+ ],
+ "contains": [
+  {
+   "cidr": "203.0.113.0/25",
+   "ips": [
+    [
+     "203.0.113.0",
+     true
+    ],
+    [
+     "203.0.113.127",
+     true
+    ],
+    [
+     "203.0.113.128",
+     false
+    ],
+    [
+     "",
+     false
+    ],
+    [
+     "2001:db8::1",
+     false
+    ]
+   ],
+   "nets": [
+    [
+     "203.0.113.0/24",
+     false
+    ],
+    [
+     "203.0.112.0/24",
+     false
+    ],
+    [
+     "203.0.116.0/24",
+     false
+    ],
+    [
+     "2001:db8:5::/64",
+     false
+    ],
+    [
+     "2001:db8:5:1::/64",
+     false
+    ]
+   ],
+   "all_nets": false
+  },
+  {
+   "cidr": "2001:db8:5::/64",
+   "ips": [
+    [
+     "2001:db8:5::",
+     true
+    ],
+    [
+     "2001:db8:5:0:ffff::",
+     true
+    ],
+    [
+     "2001:db8:5:1::",
+     false
+    ],
+    [
+     "203.0.113.1",
+     false
+    ]
+   ],
+   "nets": [
+    [
+     "203.0.113.0/24",
+     false
+    ],
+    [
+     "203.0.112.0/24",
+     false
+    ],
+    [
+     "203.0.116.0/24",
+     false
+    ],
+    [
+     "2001:db8:5::/64",
+     true
+    ],
+    [
+     "2001:db8:5:1::/64",
+     false
+    ]
+   ],
+   "all_nets": true
+  },
+  {
+   "cidr": "203.0.112.0/22",
+   "ips": [
+    [
+     "203.0.115.255",
+     true
+    ],
+    [
+     "203.0.116.0",
+     false
+    ]
+   ],
+   "nets": [
+    [
+     "203.0.113.0/24",
+     true
+    ],
+    [
+     "203.0.112.0/24",
+     true
+    ],
+    [
+     "203.0.116.0/24",
+     false
+    ],
+    [
+     "2001:db8:5::/64",
+     false
+    ],
+    [
+     "2001:db8:5:1::/64",
+     false
+    ]
+   ],
+   "all_nets": true
+  }
+ ],
+ "spl": [
+  {
+   "cidrs": [
+    "203.0.113.7/32"
+   ],
+   "search": "`exchangeprint_base` (TERM(203.0.113.7*) OR \"ffff\") | `exchangeprint_source` | where cidrmatch(\"203.0.113.7/32\", xp_ip) OR cidrmatch(\"::ffff:cb00:7107/128\", xp_ip) | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "203.0.113.0/24"
+   ],
+   "search": "`exchangeprint_base` (TERM(203.0.113.*) OR \"ffff\") | `exchangeprint_source` | where cidrmatch(\"203.0.113.0/24\", xp_ip) OR cidrmatch(\"::ffff:cb00:7100/120\", xp_ip) | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "203.0.113.128/25"
+   ],
+   "search": "`exchangeprint_base` (TERM(203.0.113.*) OR \"ffff\") | `exchangeprint_source` | where cidrmatch(\"203.0.113.128/25\", xp_ip) OR cidrmatch(\"::ffff:cb00:7180/121\", xp_ip) | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "198.51.0.0/17"
+   ],
+   "search": "`exchangeprint_base` (TERM(198.51.*) OR \"ffff\") | `exchangeprint_source` | where cidrmatch(\"198.51.0.0/17\", xp_ip) OR cidrmatch(\"::ffff:c633:0/113\", xp_ip) | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "198.51.0.0/16"
+   ],
+   "search": "`exchangeprint_base` (TERM(198.51.*) OR \"ffff\") | `exchangeprint_source` | where cidrmatch(\"198.51.0.0/16\", xp_ip) OR cidrmatch(\"::ffff:c633:0/112\", xp_ip) | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "2001:db8::1/128"
+   ],
+   "search": "`exchangeprint_base` ((\"2001\" (\"db8\" OR \"0db8\") (((\"1\" OR \"01\" OR \"001\" OR \"0001\")) OR (\"0\" \"0\" \"0\" \"1\")))) | `exchangeprint_source` | where cidrmatch(\"2001:db8::1/128\", xp_ip) OR match(xp_ip, \":.*[.]\") | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "2001:db8::/48"
+   ],
+   "search": "`exchangeprint_base` ((\"2001\" (\"db8\" OR \"0db8\"))) | `exchangeprint_source` | where cidrmatch(\"2001:db8::/48\", xp_ip) OR match(xp_ip, \":.*[.]\") | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "2001:db8:5::/64"
+   ],
+   "search": "`exchangeprint_base` ((\"2001\" (\"db8\" OR \"0db8\") (\"5\" OR \"05\" OR \"005\" OR \"0005\"))) | `exchangeprint_source` | where cidrmatch(\"2001:db8:5::/64\", xp_ip) OR match(xp_ip, \":.*[.]\") | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "2001:db8:0:1200::/56"
+   ],
+   "search": "`exchangeprint_base` ((\"2001\" (\"db8\" OR \"0db8\"))) | `exchangeprint_source` | where cidrmatch(\"2001:db8:0:1200::/56\", xp_ip) OR match(xp_ip, \":.*[.]\") | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "::/48"
+   ],
+   "search": "`exchangeprint_base` | `exchangeprint_source` | where cidrmatch(\"::/48\", xp_ip) OR match(xp_ip, \":.*[.]\") | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "::1/128"
+   ],
+   "search": "`exchangeprint_base` (((((\"1\" OR \"01\" OR \"001\" OR \"0001\")) OR (\"0\" \"0\" \"0\" \"1\")))) | `exchangeprint_source` | where cidrmatch(\"::1/128\", xp_ip) OR match(xp_ip, \":.*[.]\") | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "203.0.113.7/32",
+    "2001:db8:a:b:c:d:c0a8:7/128"
+   ],
+   "search": "`exchangeprint_base` (TERM(203.0.113.7*) OR (\"2001\" (\"db8\" OR \"0db8\") (\"a\" OR \"0a\" OR \"00a\" OR \"000a\") (\"b\" OR \"0b\" OR \"00b\" OR \"000b\") (\"c\" OR \"0c\" OR \"00c\" OR \"000c\") (\"d\" OR \"0d\" OR \"00d\" OR \"000d\") ((\"c0a8\" (\"7\" OR \"07\" OR \"007\" OR \"0007\")) OR (\"192\" \"168\" \"0\" \"7\"))) OR \"ffff\") | `exchangeprint_source` | where cidrmatch(\"203.0.113.7/32\", xp_ip) OR cidrmatch(\"::ffff:cb00:7107/128\", xp_ip) OR cidrmatch(\"2001:db8:a:b:c:d:c0a8:7/128\", xp_ip) OR match(xp_ip, \":.*[.]\") | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "203.0.113.7/32",
+    "::/64"
+   ],
+   "search": "`exchangeprint_base` | `exchangeprint_source` | where cidrmatch(\"203.0.113.7/32\", xp_ip) OR cidrmatch(\"::ffff:cb00:7107/128\", xp_ip) OR cidrmatch(\"::/64\", xp_ip) OR match(xp_ip, \":.*[.]\") | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "198.51.100.1/32",
+    "203.0.113.0/24",
+    "203.0.113.64/26"
+   ],
+   "search": "`exchangeprint_base` (TERM(198.51.100.1*) OR TERM(203.0.113.*) OR \"ffff\") | `exchangeprint_source` | where cidrmatch(\"198.51.100.1/32\", xp_ip) OR cidrmatch(\"::ffff:c633:6401/128\", xp_ip) OR cidrmatch(\"203.0.113.0/24\", xp_ip) OR cidrmatch(\"::ffff:cb00:7100/120\", xp_ip) OR cidrmatch(\"203.0.113.64/26\", xp_ip) OR cidrmatch(\"::ffff:cb00:7140/122\", xp_ip) | `exchangeprint_columns` | `exchangeprint_end`"
+  },
+  {
+   "cidrs": [
+    "2001:db8:1:2:3:4::/128"
+   ],
+   "search": "`exchangeprint_base` ((\"2001\" (\"db8\" OR \"0db8\") (\"1\" OR \"01\" OR \"001\" OR \"0001\") (\"2\" OR \"02\" OR \"002\" OR \"0002\") (\"3\" OR \"03\" OR \"003\" OR \"0003\") (\"4\" OR \"04\" OR \"004\" OR \"0004\"))) | `exchangeprint_source` | where cidrmatch(\"2001:db8:1:2:3:4::/128\", xp_ip) OR match(xp_ip, \":.*[.]\") | `exchangeprint_columns` | `exchangeprint_end`"
+  }
+ ],
+ "refused": [
+  "203.0.113.7",
+  "203.0.113.7/24",
+  "1.2.3.4/33",
+  "2001:DB8::/64",
+  "x\" OR \"/32",
+  "203.0.113.0/24 ",
+  "203.0.113.0/24\n",
+  "2001:db8:0::/64",
+  "2001:db8:1:2:3:4:0:0/128",
+  "1.2.3.4/032",
+  "",
+  "....../3"
+ ]
+}

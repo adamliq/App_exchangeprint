@@ -25,6 +25,7 @@ import { pyRound, round6 } from "./pyfmt.js";
 import { pyCmp, sorted, sortedBy } from "./pystr.js";
 import { outcome, sending } from "./sending.js";
 import { VectorStore } from "./store.js";
+import { NoTargetMail, UNSEEN_STAGES, ownStats, unusable } from "./target.js";
 
 const STATE_FORMAT = 1;
 const REPORT_SCHEMA = 1;
@@ -310,11 +311,23 @@ class Live {
 
 /** The report on a live window. `allow` holds allow-list entries, `stats` the counters of the parser.
  * The state changes only with `learn`: it then gains the campaigns and the sessions that were not
- * flagged. */
-export function detect(rows, state, { learn = false, allow = null, stats = {}, onProgress = null } = {}) {
-  if (!state.store.length) throw new Error("the state holds no baseline");
-  const prog = new Progress(onProgress);
+ * flagged. `target` (a Target): only the mail of these source addresses (DESIGN.md section 16); then
+ * `baseline` false compares with nothing and takes the configuration of an empty state. */
+export function detect(rows, state, { learn = false, allow = null, stats = {}, onProgress = null, target = null, baseline = true } = {}) {
+  if (target && learn) throw new Error("a targeted run never learns");
+  if (!baseline && (!target || state.store.length)) throw new Error("a run without a baseline needs a target and an empty state");
+  if (baseline && !state.store.length) throw new Error("the state holds no baseline");
+  const prog = new Progress(onProgress), cold = !baseline;
+  if (target) {
+    rows = rows.filter((r) => target.keep(r));
+    if (!rows.length) throw new NoTargetMail(plain(target.report(stats, { against: cold ? null : againstOf(rows, state) })), unusable(stats));
+  }
+  if (cold) {
+    state = new State(state.config);
+    state.own_domains = ownDomains(rows, state.config, true);
+  }
   const cfg = state.config, ctx = state.context();
+  Object.assign(ctx, { target, cold });
   prog.step("sessions");
   const messages = buildMessages(rows, cfg, ctx.own);
   const aggs = buildSessions(messages, ctx, state.profiles);
@@ -330,26 +343,33 @@ export function detect(rows, state, { learn = false, allow = null, stats = {}, o
     return x;
   });
   prog.step("neighbours", lives.length);
-  lives.forEach((x, i) => {
+  if (!cold) lives.forEach((x, i) => {
     [x.hits, x.own_best] = state.store.search(x.row, NEIGHBOURS, { entity: x.a.entity, exclude: [x.a.session_id] });
     prog.tick(i + 1);
   });
   prog.step("patterns", lives.length);
   lives.forEach((x, i) => {
     x.matches = match(LIBRARY, buildView(x.a, x.fp, state.profiles));
-    x.types = typesOf(x, cfg);
+    x.types = typesOf(x, cfg, cold);
     prog.tick(i + 1);
   });
   prog.step("clusters");
-  const { clusters, skipped } = clustersOf(lives, cfg);
+  const { clusters, skipped } = target ? { clusters: [], skipped: 0 } : clustersOf(lives, cfg);
   prog.step("archetypes");
-  const population = archetypesOf(lives, state);
+  const population = archetypesOf(lives, state, target);
   prog.step("campaigns");
   const { found, stored } = campaignsOf(lives, state);
   const chains = new Map(found.map((c) => [c.id, campaigns.killChain(c.events, cfg)]));
+  if (target) {
+    for (const chain of chains.values()) {
+      if (!chain) continue;
+      chain.not_evaluated = chain.missing.filter((s) => UNSEEN_STAGES.includes(s));
+      chain.missing = chain.missing.filter((s) => !UNSEEN_STAGES.includes(s));
+    }
+  }
 
   prog.step("analyst");
-  const anomalies = lives.filter((x) => x.types.length).map((x) => anomalyOf(x, chains));
+  const anomalies = lives.filter((x) => x.types.length).map((x) => anomalyOf(x, chains, cold));
   const byId = new Map(found.map((c) => [c.id, c]));
   for (const a of anomalies) {
     const c = byId.get(a.campaign);
@@ -358,9 +378,9 @@ export function detect(rows, state, { learn = false, allow = null, stats = {}, o
   prog.step("tables");
   const start = messages[0].ts, end = highest(messages.map((m) => m.ts));
   const buckets = new Buckets(start, end);
-  const { tables, totals } = senderTables(messages, anomalies, state.profiles, buckets);
+  const { tables, totals } = senderTables(messages, anomalies, state.profiles, buckets, target, cold);
   const ips = ipTable(messages, lives.filter((x) => x.types.length).map((x, i) => [anomalies[i], x.a]), state.profiles, ctx, buckets);
-  const boxes = mailboxTable(messages, anomalies, state.profiles, buckets);
+  const boxes = mailboxTable(messages, anomalies, state.profiles, buckets, target, cold);
   const before = new Set(state.campaigns.map((c) => c.id)), here = new Set(lives.map((x) => x.a.session_id));
   const nn = lives.map((x) => x.nn);
   const report = {
@@ -368,20 +388,40 @@ export function detect(rows, state, { learn = false, allow = null, stats = {}, o
     own_domains: state.own_domains, window: { start: iso(start), end: iso(end) }, rows: rows.length,
     messages: messages.filter((m) => !m.again).length, sessions: lives.length, parse_stats: stats, completeness: completenessOf(rows),
     thresholds: { outlier: cfg.outlier_threshold, cluster: cfg.cluster_threshold },
-    baseline: { sessions: state.store.length, from: iso(state.window[0]), to: iso(state.window[1]), days: state.archetypes.days.size },
+    baseline: cold ? null : { sessions: state.store.length, from: iso(state.window[0]), to: iso(state.window[1]), days: state.archetypes.days.size },
     score_distribution: { p1: percentile(nn, 1), p50: percentile(nn, 50) },
     status: countBy(messages.flatMap((m) => m.rcpts), (r) => r[1]), directions: countBy(messages, (m) => m.direction),
-    series: seriesOf(messages, anomalies, buckets), clusters, cluster_skipped: skipped, anomalies, results: lives.map(resultOf),
+    series: seriesOf(messages, anomalies, buckets), clusters, cluster_skipped: skipped, anomalies, results: lives.map((x) => resultOf(x, cold)),
     patterns: patternCounts(lives), ...population,
     campaigns: sortedBy(found.map((c) => campaigns.reportDict(c, here, before, chains.get(c.id))), (c) => [-c.max_risk, c.id]),
     ...tables, ips: ips.rows, ip_totals: ips.totals, mailboxes: boxes.rows,
     tables_total: { ...totals, ips: ips.total, mailboxes: boxes.total } };
+  if (target) asTargeted(report, target, stats, cold ? null : againstOf(rows, state), aggs, new Set(rows.map((r) => r.ip)));
   if (learn) {
     report.learned = learnFrom(lives, stored, state);
     state.cover(rows.map((r) => r.ts));
   }
   allowlist.apply(report, allow);
   return plain(report, round6);          // a copy: the report shares nothing with the state
+}
+
+/** The rows of a targeted run before, within and after the period of the baseline */
+function againstOf(rows, state) {
+  const [lo, hi] = state.window;
+  const before = rows.filter((r) => r.ts < lo).length, after = rows.filter((r) => r.ts > hi).length;
+  return { before, within: rows.length - before - after, after };
+}
+
+/** The target block, and null for what the choice of the rows decides or no baseline can tell */
+function asTargeted(report, target, stats, against, aggs, ips) {
+  report.target = target.report(stats, { rows: report.rows, messages: report.messages, sessions: aggs, against, ownSource: report.own_domains.source, ips });
+  report.parse_stats = ownStats(stats);
+  report.completeness.ip = null;
+  report.thresholds.cluster = null;
+  if (against) return;
+  report.thresholds.outlier = null;
+  report.score_distribution = { p1: null, p50: null };
+  for (const c of report.campaigns) c.new = null;
 }
 
 function countBy(xs, key) {
@@ -393,9 +433,9 @@ function countBy(xs, key) {
 /** OUTLIER (unlike the baseline, and more than everyday change) and PATTERN (a strong attack or abuse
  * match, as sure as that pattern can be, and always a sender on the threat list, however ordinary its
  * mail looks). Clusters and campaigns are added later. */
-function typesOf(x, cfg) {
+function typesOf(x, cfg, cold) {
   const out = [];
-  if (x.nn < cfg.outlier_threshold && x.fp.signals.some((s) => !isChurn(s.kind, s.severity))) out.push("OUTLIER");
+  if (!cold && x.nn < cfg.outlier_threshold && x.fp.signals.some((s) => !isChurn(s.kind, s.severity))) out.push("OUTLIER");
   const m = x.maliciousTop;
   if ("threat_list" in x.severities || (m && m.score >= cfg.pattern_flag_score && m.confidence === MAX_CONFIDENCE.get(m.id))) out.push("PATTERN");
   return out;
@@ -460,7 +500,7 @@ function clustersOf(lives, cfg) {
   return { clusters, skipped };
 }
 
-function archetypesOf(lives, state) {
+function archetypesOf(lives, state, target) {
   const arch = state.archetypes, names = arch.names();
   const seen = [], strangers = [];
   for (const x of lives) {
@@ -472,6 +512,7 @@ function archetypesOf(lives, state) {
     }
     seen.push([i, campaigns.dayOf(x.a.start), x.key]);
   }
+  if (target) return { archetypes: [], vanished: [], drift: [], emerging: [] };         // the volumes of all mail are not known
   const hours = (highest(lives.map((x) => x.a.end)) - lowest(lives.map((x) => x.a.start))) / 3600;
   return { ...populationReport(arch, seen, hours), emerging: emerging(strangers) };
 }
@@ -514,13 +555,13 @@ function learnFrom(lives, stored, state) {
 
 // ------------------------------------------------------------------------------ report pieces
 
-function anomalyOf(x, chains) {
+function anomalyOf(x, chains, cold) {
   const { a, fp, campaign: c } = x;
   const ips = sortedBy([...a.ips], ([ip, n]) => [-n, ip]).map(([ip]) => ip).filter((ip) => ip !== campaigns.OTHER);
   const out = {
     session_id: a.session_id, entity: a.entity, display: a.display, kind: a.kind, own: a.own, start: a.start, end: a.end,
     messages: a.messages, recipients: a.recipients, status: a.status, directions: a.directions, types: x.types,
-    nn_score: x.nn, nn_session: x.hits[0]?.[0] ?? null, own_history_score: x.own_best?.[1] ?? null,
+    nn_score: cold ? null : x.nn, nn_session: x.hits[0]?.[0] ?? null, own_history_score: x.own_best?.[1] ?? null,
     cluster: x.cluster?.[0] ?? null, cluster_score: x.cluster?.[1] ?? null, suppressed: x.suppressed,
     signals: fp.signals.map((s) => ({ ...s, catalogue: signalIds(s.kind) })), fingerprint: fp.text,
     features: { ...fp.features, nets: [...a.nets.keys()].filter((n) => n !== campaigns.OTHER), source_ips: ips.slice(0, IPS_MAX),
@@ -533,10 +574,10 @@ function anomalyOf(x, chains) {
   return out;
 }
 
-function resultOf(x) {
+function resultOf(x, cold) {
   const { a, top } = x;
   return { session_id: a.session_id, entity: a.entity, kind: a.kind, start: a.start, end: a.end, messages: a.messages, recipients: a.recipients,
-    status: a.status, types: x.types, nn_score: x.nn, nn_session: x.hits[0]?.[0] ?? null, signals: x.fp.signals.map((s) => s.kind),
+    status: a.status, types: x.types, nn_score: cold ? null : x.nn, nn_session: x.hits[0]?.[0] ?? null, signals: x.fp.signals.map((s) => s.kind),
     top_pattern: top?.id ?? null, pattern_score: top?.score ?? null, archetype: x.archetype?.[0] ?? null, campaign: x.campaign?.id ?? null,
     outcome: x.outcome, sending: x.sending.mode, neighbours: x.hits.map(([session_id, score]) => ({ session_id, score })) };
 }

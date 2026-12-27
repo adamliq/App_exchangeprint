@@ -55,8 +55,8 @@ The searches use two macros. Change them in *Settings > Advanced search > Search
 | `exchangeprint_index` | `(index=o365 OR index=main)` | the index that holds your message trace |
 | `exchangeprint_sourcetype` | `sourcetype IN ("o365:reporting:messagetrace", "o365:graph:messagetrace", "ms:o365:reporting:messagetrace")` | your sourcetype, if it differs |
 
-The other macros (`exchangeprint_base`, `exchangeprint_census`, `exchangeprint_rows`) are generated
-and should not be edited.
+The other macros (`exchangeprint_base`, `exchangeprint_census`, `exchangeprint_rows`, and for the analysis of one
+address `exchangeprint_source`, `exchangeprint_columns` and `exchangeprint_end`) are generated and should not be edited.
 
 ## Using it
 
@@ -74,6 +74,17 @@ to findings. The risk shown is that of the worst finding of a sender that used t
 marked *Shared***: it is a Microsoft 365 address, or many sender domains use it, so blocking it stops innocent mail.
 *Free-mail?* is a similar caution, and not every shared service is recognised. The address is the last host that handed
 the mail over, which can be a relay, and it is missing or private for part of the mail.
+
+**Analyse one IP.** To see what an address sent over weeks or months, use the *Analyse one IP* card on **Data**, or *Analyse this IP over a
+longer window* in **Investigate** and **Threat IPs**. It takes up to 16 addresses or ranges (IPv4 /16, IPv6 /48 or narrower)
+and a window, and Splunk sends only their mail. The result is compared with the baseline, or with nothing if you untick *Use the baseline*, and never
+changes it. A banner on every tab says what the run covers, and *Back to the full run* returns to the earlier results. Bear in mind:
+
+* it matches the source address (`FromIP`) only; mail recorded without one cannot be found;
+* clusters, whole networks, replies to suspect mail, forwarding and what the mailboxes did afterwards need everybody's mail. They are marked
+  *not evaluated*, so an empty list is not an all-clear;
+* a sender that also uses other addresses appears only with its mail from this one, and can look better or worse than it is;
+* without a baseline nothing is called new or unusual. Fill in your own domains first.
 
 To watch for IP addresses you know to be hostile, open **Settings**, *Threat list*, and paste them one per line: single
 addresses (`203.0.113.5`), networks (`198.51.100.0/24`, `2001:db8:9::/48`), mail addresses or domains. Save and analyse
@@ -109,8 +120,10 @@ not), a saved baseline (`state.json.gz`, the same file the command line uses) or
 ## Troubleshooting
 
 * *No message trace events in this window*: check the two macros and the window.
-* *The search did not return the expected columns*: someone edited `exchangeprint_rows`; remove the
-  local copy of the macro.
+* *The search did not return the expected columns*: someone edited `exchangeprint_rows` or, for one address,
+  `exchangeprint_source`, `exchangeprint_columns` or `exchangeprint_end`; remove the local copy of the macro.
+* *No message trace rows with this source address*: the address sent nothing in the window, or its mail was recorded without a source address.
+  Try a longer window, or search for the sender.
 * *HTTP 401 or 403*: the Splunk session has expired; log in again and reload the page.
 * *... could not be fetched whole after 3 tries*: the text in brackets says why. *Only N of the M events that
   Splunk counted arrived* means that the row search returns fewer events than `tstats` counts for the same

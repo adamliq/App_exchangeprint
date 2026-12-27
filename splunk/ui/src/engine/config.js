@@ -153,7 +153,7 @@ export function inDomains(domain, domains) {
 
 // ------------------------------------------------------------------------------ networks
 
-const V4_PORT = /^([0-9.]+):[0-9]+$/;
+export const V4_PORT = /^([0-9.]+):[0-9]+$/;
 const OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
 const V4 = new RegExp(`^(?:${OCTET}\\.){3}${OCTET}$`);
 
@@ -171,7 +171,7 @@ export const normIp = cached((s) => {
   return a.n >> 32n === 0xffffn ? v4str(Number(a.n & 0xffffffffn)) : v6str(a.n);
 });
 
-const BRACKETS = /^\[([^\][]*)\](:[0-9]+)?$/;
+export const BRACKETS = /^\[([^\][]*)\](:[0-9]+)?$/;
 
 /** An entry of a list as parseNetwork reads it: an address in any form that normIp takes, or a network
  * whose address stands in brackets or in the IPv4-in-IPv6 form. Any other text is returned as it is,
@@ -359,6 +359,8 @@ const dots = (s) => s.split(".").length - 1;
 export class Context {
   constructor(cfg, own, partners = []) {
     this.cfg = cfg;
+    this.target = null;                     // a Target: only the mail of these source addresses is here
+    this.cold = false;                      // no baseline: nothing is compared with the past
     this.own = new Set(own);
     this.known = new SenderMatcher(cfg.known_senders);
     this.threat = new SenderMatcher(cfg.threat_senders);

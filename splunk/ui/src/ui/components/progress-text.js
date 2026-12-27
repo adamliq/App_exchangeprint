@@ -8,7 +8,7 @@ export const elapsedText = (s) => { s = Math.max(0, Math.floor(s)); return `${Ma
 
 /** The panel's words for a job {title, status, ev, summary}: {stage, detail, pct}. */
 export function jobView(job) {
-  if (job.status !== "running") return { stage: { done: "Done", failed: "Failed", cancelled: "Cancelled" }[job.status], detail: job.summary || "", pct: 100 };
+  if (job.status !== "running") return { stage: { done: "Done", failed: "Failed", cancelled: "Cancelled", empty: "Nothing found", unusable: "Nothing usable" }[job.status], detail: job.summary || "", pct: 100 };
   const ev = job.ev;
   if (!ev) return { stage: "Starting\u2026", detail: "", pct: null };
   const known = ev.total > 0 && ev.done >= 0 && !(ev.total === 1 && ev.done === 0);

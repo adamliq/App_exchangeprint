@@ -34,9 +34,9 @@ export class DemoSource {
 
   async config(signal) { return this.json((await this.load(signal)).config, signal); }
 
-  /** purpose "baseline" | "live" → {chunks, ingest} as filesToChunks */
+  /** purpose "baseline" | "live" | "all" (both) → {chunks, ingest} as filesToChunks */
   async collect(purpose, { signal, onProgress } = {}) {
-    const names = (await this.load(signal))[purpose];
+    const man = await this.load(signal), names = purpose === "all" ? [...man.baseline, ...man.live] : man[purpose];
     if (!names?.length) throw new Error(`the demo has no ${purpose} files`);
     const files = await Promise.all([names].flat().map(async (name) => ({ name, data: await this.bytes(name, signal) })));
     const r = await filesToChunks(files, { signal, onProgress });

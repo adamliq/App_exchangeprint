@@ -94,8 +94,9 @@ function cut(rows, flagged, busy) {
 }
 
 /** {tables: {senders, domains, networks}, totals: their full sizes}, unsorted (allowlist.apply
- * sorts). Own mailboxes are listed as senders only; networks are those of inbound mail. */
-export function senderTables(messages, anomalies, profiles, b) {
+ * sorts). Own mailboxes are listed as senders only; networks are those of inbound mail, in a targeted
+ * run only those that belong to the target as a whole. `new` is null without a baseline. */
+export function senderTables(messages, anomalies, profiles, b, target = null, cold = false) {
   const seen = { senders: new Map(), domains: new Map(), networks: new Map() };
   const add = (table, key, own, m) => {
     let s = seen[table].get(key);
@@ -105,7 +106,7 @@ export function senderTables(messages, anomalies, profiles, b) {
   for (const m of messages) {
     add("senders", m.sender_key || "<>", m.own, m);
     if (!m.own && m.sreg) add("domains", m.sreg, false, m);
-    if (m.direction === "inbound" && m.ipc === "public" && m.sender) add("networks", m.net, false, m);
+    if (m.direction === "inbound" && m.ipc === "public" && m.sender && (!target || target.coversNet(m.net))) add("networks", m.net, false, m);
   }
   const found = { senders: new Map(), domains: new Map(), networks: new Map() };
   for (const a of anomalies) for (const [table, key] of rollupKeys(a)) push(found[table], key, a);
@@ -117,8 +118,9 @@ export function senderTables(messages, anomalies, profiles, b) {
   for (const [t, [kind, isNew]] of Object.entries(about)) {
     totals[t] = seen[t].size;
     tables[t] = cut([...seen[t].values()], (s) => found[t].has(s.key), (s) => [-s.messages, s.key])
-      .map((s) => senderRow(kind, s, found[t].get(s.key) ?? [], isNew(s.key)));
+      .map((s) => senderRow(kind, s, found[t].get(s.key) ?? [], cold ? null : isNew(s.key)));
   }
+  if (target && !totals.networks && !target.allNets) totals.networks = null;       // not evaluated, which is not "none"
   return { tables, totals };
 }
 
@@ -189,9 +191,10 @@ function onFreemail(found) {
   return found.length > 0 && found.every((a) => a.analysis.verdict !== worst || isFreemail(domainOf(a.entity)));
 }
 
-/** `found`: the findings credited to the address, `beside`: the others whose sessions hold its mail */
-function ipRow(s, found, beside, profiles) {
-  const users = s.microsoft ? null : profiles.popularity("nets", s.net);
+/** `found`: the findings credited to the address, `beside`: the others whose sessions hold its mail.
+ * null: not compared with a baseline that is not there, nor with a network of which only this address is known */
+function ipRow(s, found, beside, profiles, ctx) {
+  const users = s.microsoft || ctx.cold ? null : profiles.popularity("nets", s.net);
   return {
     key: s.key, kind: "ip", network: s.net, shared: s.shared, freemail: s.freemail, threat_list: s.listed,
     new_net: users === null ? null : !users, net_senders: users, first_seen: s.first, last_seen: s.last, messages: s.messages,
@@ -201,7 +204,7 @@ function ipRow(s, found, beside, profiles) {
     sender_domains: topKeys(s.doms, SAMPLES), n_domains: s.doms.size, other_domains: s.outside.size, finding_messages: s.bad, finding_delivered: s.bad_ok,
     finding_senders: topKeys(s.bad_senders, SAMPLES), n_finding_senders: s.bad_senders.size, first_block: s.first_block,
     delivered_after_block: s.after, time_to_block: s.bad_block === null ? null : s.bad_block - s.bad_first,
-    freemail_finding: onFreemail(found), network_findings: beside.filter((a) => a.kind === "net").length,
+    freemail_finding: onFreemail(found), network_findings: ctx.target && !ctx.target.coversNet(s.net) ? null : beside.filter((a) => a.kind === "net").length,
     sessions: found.map((a) => a.session_id), uncredited: beside.map((a) => a.session_id), ...rollup(found), series: s.series };
 }
 
@@ -264,7 +267,7 @@ export function ipTable(messages, flagged, profiles, ctx, b) {
   excluded.own_ips = ownIps.size;
   const rows = [...sources.values()].map((s) => {
     if (ctx.threat.cidrs.has(s.key)) s.listed = "address";
-    const r = ipRow(s, found.get(s.key) ?? [], beside.get(s.key) ?? [], profiles);
+    const r = ipRow(s, found.get(s.key) ?? [], beside.get(s.key) ?? [], profiles, ctx);
     s.series.forEach((n, i) => {
       series.ips[i] += +(n > 0);
       series.messages[i] += n;
@@ -274,10 +277,15 @@ export function ipTable(messages, flagged, profiles, ctx, b) {
   });
   const kept = cut(rows, (r) => r.anomalies || r.network_findings || r.threat_list, (r) => [-r.messages, r.key]);
   const keys = new Set(kept.map((r) => r.key));
-  return { rows: kept, total: rows.length,
-    totals: { all: sumRows(rows), shared: sumRows(rows.filter((r) => r.shared)), freemail: sumRows(rows.filter((r) => r.freemail_finding && !r.shared)),
+  const totals = { all: sumRows(rows), shared: sumRows(rows.filter((r) => r.shared)), freemail: sumRows(rows.filter((r) => r.freemail_finding && !r.shared)),
       rest: sumRows(rows.filter((r) => !keys.has(r.key))),
-      excluded, findings_without_ip: lost, shared_domains: SHARED_DOMAINS, series } };
+      excluded, findings_without_ip: lost, shared_domains: SHARED_DOMAINS, series };
+  if (ctx.target) excluded.no_ip_messages = excluded.inbound_no_ip = totals.findings_without_ip = null;    // what the choice of the rows decides, or hides
+  for (const part of [totals.all, totals.shared, totals.freemail, totals.rest]) {
+    if (ctx.target && !ctx.target.allNets) part.network_only = null;
+    if (ctx.cold) part.new_nets = null;
+  }
+  return { rows: kept, total: rows.length, totals };
 }
 
 // ------------------------------------------------------------------------------ mailboxes
@@ -295,8 +303,9 @@ function stageOf(row, own) {
 }
 
 /** {rows, total} of the own mailboxes with inbound or outbound mail. Suspicious mail is mail of an
- * external sender with an unsuppressed anomaly that is not benign. */
-export function mailboxTable(messages, anomalies, profiles, b) {
+ * external sender with an unsuppressed anomaly that is not benign. A targeted run lists who got mail
+ * from the target; what the mailboxes sent themselves is null there. */
+export function mailboxTable(messages, anomalies, profiles, b, target = null, cold = false) {
   const bad = new Map(anomalies.filter((a) => a.kind === "snd" && !a.own && !a.suppressed && a.entity !== "snd:<>"
     && a.analysis.verdict !== VERDICTS[0]).map((a) => [a.entity.slice(4), a]));
   const boxes = new Map();
@@ -311,6 +320,7 @@ export function mailboxTable(messages, anomalies, profiles, b) {
   const known = new Map();
   for (const m of messages) {
     if (m.direction === "outbound" && m.sender) {
+      if (target) continue;
       const r = box(m.sender);
       r.outbound++;
       for (const x of m.rcpts) r.external_recipients.add(x[0]);
@@ -336,7 +346,7 @@ export function mailboxTable(messages, anomalies, profiles, b) {
     }
   }
   const ownFound = new Map();
-  for (const a of anomalies) if (a.own && !a.suppressed) push(ownFound, a.entity.slice(4), a);
+  for (const a of anomalies) if (a.own && !a.suppressed && !target) push(ownFound, a.entity.slice(4), a);
   const rows = cut([...boxes.values()], (r) => ownFound.has(r.address) || r.suspicious_senders.size > 0,
     (r) => [-r.inbound, -r.outbound, r.address]).map((r) => {
     const own = ownFound.get(r.address) ?? [];
@@ -345,7 +355,9 @@ export function mailboxTable(messages, anomalies, profiles, b) {
       suspicious_senders: topKeys(r.suspicious_senders, SAMPLES),
       campaigns: distinct([...own, ...[...r.suspicious_senders.keys()].map((s) => bad.get(s))].map((a) => a.campaign).filter(Boolean)),
       engaged: kinds.has("reply_to_suspect"), misuse: sorted(MISUSE_KINDS.filter((k) => kinds.has(k))), max_risk: maxRisk(own) };
-    return { ...row, stage: stageOf(row, own) };
+    return { ...row, stage: stageOf(row, own),
+      ...(target ? { outbound: null, external_recipients: null, engaged: null, misuse: null, stage: null } : {}),
+      ...(cold ? { first_contact: null } : {}) };
   });
   return { rows: sortedBy(rows, (r) => [-(r.max_risk ?? -1), -r.suspicious_delivered, -r.inbound, r.address]), total: boxes.size };
 }

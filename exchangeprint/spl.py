@@ -6,6 +6,10 @@ code calls these macros by name, so an administrator repoints the app by editing
 """
 from __future__ import annotations
 
+import ipaddress
+import re
+from typing import Sequence
+
 COLUMNS = ("received", "time", "org", "messageid", "traceid", "sender", "recipient", "subject",
            "status", "fromip", "toip", "size")
 SENTINEL = "~end"
@@ -35,9 +39,19 @@ def _column(name: str) -> str:
     return f"{name}=" + (f"coalesce({', '.join(got)})" if len(got) > 1 else got[0])
 
 
+def _source() -> str:
+    """fromip as text -> xp_ip: no blanks, brackets, port or IPv4-in-IPv6 form, as config.norm_ip."""
+    return ("fields _time _raw | eval xp_ip=replace(" + _column("fromip").partition("=")[2] + ', "\\s+", "")'
+            r' | eval xp_ip=replace(xp_ip, "^\[([^\]]*).*$", "\1")'
+            r' | eval xp_ip=replace(xp_ip, "^([0-9.]+):[0-9]+$", "\1")'
+            r' | eval xp_ip=replace(xp_ip, "(?i)^[0:]*:ffff:([0-9.]+)$", "\1")')
+
+
 def macros() -> dict[str, str]:
     """Macro name -> definition."""
     table = "table " + " ".join(COLUMNS)
+    columns = "fields _time _raw | eval " + ", ".join(_column(c) for c in COLUMNS)
+    end = f'{table} | append [| makeresults | eval received="{SENTINEL}" | {table}]'
     return {
         "exchangeprint_index": "(index=o365 OR index=main)",
         "exchangeprint_sourcetype": "sourcetype IN (" + ", ".join(f'"{s}"' for s in SOURCETYPES) + ")",
@@ -45,9 +59,11 @@ def macros() -> dict[str, str]:
         # events per hour; run as "| `exchangeprint_census`"
         "exchangeprint_census": "tstats count where `exchangeprint_base` by _time span=1h",
         # one row per event, then the sentinel: a result without it is incomplete
-        "exchangeprint_rows": (
-            "`exchangeprint_base` | fields _time _raw | eval " + ", ".join(_column(c) for c in COLUMNS)
-            + f' | {table} | append [| makeresults | eval received="{SENTINEL}" | {table}]'),
+        "exchangeprint_rows": f"`exchangeprint_base` | {columns} | {end}",
+        # its parts, for the search of one source address (target_search)
+        "exchangeprint_source": _source(),
+        "exchangeprint_columns": columns,
+        "exchangeprint_end": end,
     }
 
 
@@ -59,3 +75,76 @@ def macros_conf() -> str:
     for name, definition in macros().items():
         lines += [f"[{name}]", f"definition = {definition}", "iseval = 0", ""]
     return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- one source address
+
+_CIDR = re.compile(r"[0-9.]{7,15}/[0-9]{1,2}|[0-9a-f:]{2,39}/[0-9]{1,3}")
+
+
+def _networks(cidrs: Sequence[str]) -> list:
+    """Only the normalised texts of target.parse_targets are let into a search."""
+    out = []
+    for c in cidrs:
+        if not _CIDR.fullmatch(c) or str(ipaddress.ip_network(c)) != c:
+            raise ValueError(f"not a normalised range: {c!r}")
+        out.append(ipaddress.ip_network(c))
+    if not out:
+        raise ValueError("no range")
+    return out
+
+
+def _any(words: Sequence[str]) -> str:
+    return words[0] if len(words) == 1 else "(" + " OR ".join(words) + ")"
+
+
+def _group(g: int) -> str:
+    """One group of an IPv6 address as a word, with any number of leading zeros."""
+    h = f"{g:x}"
+    return _any([f'"{h.zfill(n)}"' for n in range(len(h), 5)])
+
+
+def _terms_of(net) -> str:
+    """What every event of the range holds as indexed terms, or "" when there is no such thing."""
+    if net.version == 4:
+        octets = str(net.network_address).split(".")[:net.prefixlen // 8]
+        return "TERM(" + ".".join(octets) + ("*)" if len(octets) == 4 else ".*)")
+    n = int(net.network_address)
+    groups = [n >> 16 * (7 - i) & 0xffff for i in range(net.prefixlen // 16)]
+    words = [_group(g) for g in groups[:6] if g]
+    if len(groups) == 8 and (groups[6] or groups[7]):       # these two may be written as a dotted quad
+        quad = " ".join(f'"{x}"' for x in str(ipaddress.IPv4Address(n & 0xffffffff)).split("."))
+        words.append(f"(({' '.join(_group(g) for g in groups[6:] if g)}) OR ({quad}))")
+    return "(" + " ".join(words) + ")" if words else ""
+
+
+def target_terms(cidrs: Sequence[str]) -> str:
+    """A filter on indexed terms that no event of these source addresses fails (DESIGN.md 16.7), or ""."""
+    nets = _networks(cidrs)
+    terms = list(dict.fromkeys(map(_terms_of, nets)))
+    if "" in terms:
+        return ""
+    if any(n.version == 4 for n in nets):
+        terms.append('"ffff"')                              # ::ffff:203.0.113.7, in every spelling
+    return "(" + " OR ".join(terms) + ")"
+
+
+def target_where(cidrs: Sequence[str]) -> str:
+    """The filter on xp_ip. It may let too much pass, never too little: the engine filters again."""
+    out = []
+    nets = _networks(cidrs)
+    for net in nets:
+        out.append(f'cidrmatch("{net}", xp_ip)')
+        if net.version == 4:
+            n = int(net.network_address)
+            out.append(f'cidrmatch("::ffff:{n >> 16:x}:{n & 0xffff:x}/{96 + net.prefixlen}", xp_ip)')
+    if any(n.version == 6 for n in nets):
+        out.append('match(xp_ip, ":.*[.]")')                # a dotted quad at the end
+    return "where " + " OR ".join(out)
+
+
+def target_search(cidrs: Sequence[str]) -> str:
+    """The rows of these source addresses; as targetSearch in splunk/ui/src/ingest/spl.js."""
+    terms = target_terms(cidrs)
+    return ("`exchangeprint_base` " + (terms + " " if terms else "") + "| `exchangeprint_source` | "
+            + target_where(cidrs) + " | `exchangeprint_columns` | `exchangeprint_end`")

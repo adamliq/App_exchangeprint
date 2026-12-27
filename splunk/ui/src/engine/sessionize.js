@@ -37,12 +37,13 @@ function kept(s, cfg) {
 }
 
 /** Cut each entity's messages when idle for more than `idle_gap` or longer than `max_session`.
- * Sessions come out ordered by (start, entity). */
-export function sessionize(messages, cfg) {
+ * Sessions come out ordered by (start, entity). `wanted(entity)`: leave out others. */
+export function sessionize(messages, cfg, wanted = null) {
   const byEntity = new Map();
   for (const m of messages) for (const v of views(m)) push(byEntity, v.entity, v);
   const out = [];
   for (const entity of sorted(byEntity.keys())) {
+    if (wanted && !wanted(entity)) continue;
     let cur = null;
     const seen = byEntity.get(entity)
       .sort((a, b) => a.message.ts - b.message.ts || cmpStr(a.message.key, b.message.key));

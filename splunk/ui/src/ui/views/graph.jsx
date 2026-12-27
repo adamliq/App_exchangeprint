@@ -4,6 +4,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Ctx } from "../app.jsx";
 import { Card, Empty, forcedColors, Seg } from "../components/basic.jsx";
+import { NoneText } from "../components/Target.jsx";
 import { VirtualTable } from "../components/VirtualTable.jsx";
 import { Chart, graphOption } from "../charts.jsx";
 import { fmtNum, plural } from "../format.js";
@@ -49,7 +50,7 @@ export function GraphView() {
         <label class="ep-check">At most<select class="ep-input" value={maxNodes} onChange={(e) => setMax(Number(e.target.value))}>{[150, 500, 1500].map((n) => <option key={n} value={n}>{n}</option>)}</select>nodes</label>
       </div>
       <p class="ep-small ep-muted" role="status" data-testid="graph-status">{plural(g.nodes.length, "node")}, {plural(g.edges.length, "link")}{g.total > g.nodes.length ? `. The ${fmtNum(g.total - g.nodes.length)} least risky and least busy nodes are left out` : ""}. An anomaly lists at most 25 of its sender and recipient pairs.</p>
-      {!g.nodes.length ? <Empty title="Nothing to draw">No anomalies in this scope.</Empty>
+      {!g.nodes.length ? <Empty title="Nothing to draw">{scope === "cluster" && model.skipped("clusters") ? "Clusters are not evaluated for the mail of one address." : <NoneText>No anomalies in this scope.</NoneText>}</Empty>
         : view === "table" ? <VirtualTable columns={EDGE_COLUMNS} rows={edges} rowKey={(e) => `${e.src}|${e.dst}`} height={620} label="Links" onRowClick={(e) => open(e.src.includes(":") ? e.src : e.dst)} />
           : <><div class="ep-graph">{option ? <Chart option={option} height={640} onReady={(c) => { chart.current = c; }} label={`Graph of ${g.nodes.length} nodes and ${g.edges.length} links; the Table view lists them`} onClick={(p) => p.dataType === "node" && open(p.data.id)} />
             : <div class="ep-empty">Laying out the graph{"\u2026"}</div>}</div>

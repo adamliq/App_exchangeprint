@@ -26,6 +26,7 @@ from typing import Sequence
 
 from .fingerprint import SIGNAL_KINDS
 from .jsonio import whole
+from .target import PAST_SIGNALS
 
 FAMILIES = ("attack", "abuse", "benign")
 FAMILY_ORDER = {f: i for i, f in enumerate(FAMILIES)}
@@ -47,6 +48,8 @@ FEATURES = (
 
 # Evidence a feature or signal needs. Without it the predicate is unobservable, which lowers the
 # coverage (and so the confidence) instead of counting against the pattern.
+# A feature that is None (a run without a baseline does not know it) and a signal of PAST_SIGNALS in
+# such a run are left out altogether.
 OBS_NET, OBS_SUBJECT = "net", "subject"
 _NEEDS = {("f", "n_nets"): OBS_NET, ("sig", "novel_source_net"): OBS_NET,
           ("sig", "own_domain_spoof"): OBS_NET, ("f", "lures"): OBS_SUBJECT,
@@ -55,6 +58,13 @@ _NEEDS = {("f", "n_nets"): OBS_NET, ("sig", "novel_source_net"): OBS_NET,
           ("sig", "payment_lure"): OBS_SUBJECT, ("sig", "document_lure"): OBS_SUBJECT,
           ("sig", "thread_claim"): OBS_SUBJECT,
           ("sig", "distributed_template"): OBS_SUBJECT}
+
+
+# What a run without a baseline says instead: these signals then rest on fixed limits alone.
+COLD_TEXT = {"far more mail than usual": "a burst of mail",
+             "much more data sent outside than usual": "a large amount of data sent outside",
+             "a free-mail or new recipient": "a free-mail recipient",
+             "unusual behaviour": "behaviour that ordinary mail does not show"}
 
 
 def _jnum(x) -> float | int:
@@ -150,7 +160,7 @@ def library_version(defs: Sequence[PatternDef]) -> str:
 class PatternView:
     """What the matcher sees of a session."""
     kind: str
-    feats: dict[str, float]
+    feats: dict[str, float | None]             # None: not known, in a run without a baseline
     sigs: dict[str, int]                       # signal kind -> severity
     tags: set = field(default_factory=set)     # "kind:tag"
     timing: str = "steady"
@@ -162,8 +172,8 @@ def build_view(agg, fp, profiles) -> PatternView:
     different subject templates per earlier session of the entity: people vary theirs, systems
     do not."""
     p = profiles.get(agg.entity)
-    feats = {**fp.features,
-             "tpl_variety": round(len(p.sets["tpls"]) / p.sessions, 6) if p and p.sessions else 0.0}
+    feats = {**fp.features, "tpl_variety": None if fp.features["history"] is None else round(
+        len(p.sets["tpls"]) / p.sessions, 6) if p and p.sessions else 0.0}
     obs = set()
     if agg.n_nets:
         obs.add(OBS_NET)
@@ -199,6 +209,8 @@ def _test(p: Pred, v: PatternView) -> tuple[bool, float]:
     """(holds, observed value) of one predicate."""
     if p.what == "f":
         x = v.feats[p.arg]
+        if x is None:
+            return False, 0
         return (x >= p.value if p.op == ">=" else x <= p.value if p.op == "<=" else x == p.value), x
     if p.what == "sig":
         for a in p.arg.split("|"):
@@ -212,10 +224,22 @@ def _test(p: Pred, v: PatternView) -> tuple[bool, float]:
     return v.timing == p.arg, 0
 
 
-def _text(p: Pred, x: float) -> str:
+def _cold(v: PatternView) -> bool:
+    return v.feats["history"] is None
+
+
+def _text(p: Pred, x: float, v: PatternView) -> str:
     if p.text:
-        return p.text.replace("{v:.0f}", whole(x)).replace("{v:.0%}", whole(x * 100) + "%")
+        text = COLD_TEXT.get(p.text, p.text) if _cold(v) else p.text
+        return text.replace("{v:.0f}", whole(x)).replace("{v:.0%}", whole(x * 100) + "%")
     return f"{p.arg} {p.op} {_jnum(p.value)}" if p.what == "f" else p.arg.replace("_", " ")
+
+
+def _unknown(p: Pred, v: PatternView) -> bool:
+    """It asks about the past in a run without a baseline."""
+    if p.what == "sig":
+        return _cold(v) and all(a.split(":", 1)[0] in PAST_SIGNALS for a in p.arg.split("|"))
+    return p.what == "f" and v.feats[p.arg] is None
 
 
 def _observable(p: Pred, v: PatternView) -> bool:
@@ -232,14 +256,16 @@ def evaluate(d: PatternDef, v: PatternView):
         ok, x = _test(p, v)
         if not ok:
             return None
-        because.append((100.0, _text(p, x)))
+        because.append((100.0, _text(p, x, v)))
     if d.any_of:
         hit = next(((p, x) for p in d.any_of for ok, x in (_test(p, v),) if ok), None)
         if hit is None:
             return None
-        because.append((99.0, _text(*hit)))
+        because.append((99.0, _text(*hit, v)))
     seen = total = 0.0
     for p in d.require + d.any_of + d.support:
+        if _unknown(p, v):
+            continue
         total += p.weight
         if _observable(p, v):
             seen += p.weight
@@ -247,12 +273,12 @@ def evaluate(d: PatternDef, v: PatternView):
     missing = []
     for p in sorted(d.support, key=lambda p: -p.weight):
         ok, x = _test(p, v)
-        t += p.weight
+        t += 0 if _unknown(p, v) else p.weight
         if ok:
             s += p.weight
-            because.append((p.weight, _text(p, x)))
-        elif _observable(p, v) and len(missing) < 3:
-            missing.append(("not " if p.what == "f" else "no ") + _text(p, x))
+            because.append((p.weight, _text(p, x, v)))
+        elif not _unknown(p, v) and _observable(p, v) and len(missing) < 3:
+            missing.append(("not " if p.what == "f" else "no ") + _text(p, x, v))
     if d.timing != "any":
         t += 1.0
         if v.timing == d.timing:
@@ -264,7 +290,7 @@ def evaluate(d: PatternDef, v: PatternView):
         ok, x = _test(p, v)
         if ok:
             a += p.weight
-            against.append(_text(p, x))
+            against.append(_text(p, x, v))
     because.sort(key=lambda b: -b[0])                    # stable: ties keep the library order
     return (round(max(0.0, s - a) / t, 3), round(seen / total, 3),
             [b for _, b in because[:6]], against, missing)

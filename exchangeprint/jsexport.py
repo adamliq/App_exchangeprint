@@ -21,8 +21,9 @@ from .fingerprint import SIGNAL_KINDS
 from .jsonio import canonical, fixed2, whole
 from .library import LIBRARY
 from .parser import parse_time, read_sender, read_subject, rows_from_text
-from .patterns import (CONFIDENCES, FAMILIES, FEATURES, MIN_SCORE, OBS_NET, OBS_SUBJECT, TOP_K, _NEEDS,
+from .patterns import (COLD_TEXT, CONFIDENCES, FAMILIES, FEATURES, MIN_SCORE, OBS_NET, OBS_SUBJECT, TOP_K, _NEEDS,
                        PatternView, library_version, match)
+from .target import PAST_SIGNALS
 
 FILES = ("config.json", "tables.json", "library.json", "catalogue.json", "vectors.json")
 
@@ -67,14 +68,14 @@ def config_table() -> dict:
 
 
 def tables() -> dict:
-    return {**lexicons.tables(), "PROGRESS_STAGES": [list(s) for s in progress.STAGES]}
+    return {**lexicons.tables(), "PROGRESS_STAGES": [list(s) for s in progress.STAGES], "PAST_SIGNALS": list(PAST_SIGNALS)}
 
 
 def library_table() -> dict:
     return {"version": library_version(LIBRARY), "patterns": [d.to_dict() for d in LIBRARY],
             "families": list(FAMILIES), "confidences": list(CONFIDENCES), "features": list(FEATURES),
             "needs": [[what, arg, need] for (what, arg), need in _NEEDS.items()],
-            "min_score": MIN_SCORE, "top_k": TOP_K}
+            "cold_text": COLD_TEXT, "min_score": MIN_SCORE, "top_k": TOP_K}
 
 
 def catalogue_table() -> dict:
