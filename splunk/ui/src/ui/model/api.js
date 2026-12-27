@@ -14,11 +14,19 @@ export class Api {
     this.engine = engine;
     this.methods = new Set(init?.methods || []);
     this.storage = init?.storage || "memory";
-    this.baseline = init?.state || null;        // {sessions, from, to, days, own_domains, thresholds} | null
+    this.baseline = init?.state || null;        // {sessions, from, to, days, own_domains, thresholds, built_with} | null
     this.config = init?.config || null;
     this.defaults = init?.defaults || null;
     this.runs = [];                             // reports opened in this tab, newest first: [{id, label, source, model}]
     this.seq = 0;
+    // a restarted worker has what its storage kept, which is nothing when that is memory
+    engine?.on?.("restarted", ({ init: i }) => { if (i) { this.baseline = i.state; this.config = i.config; } });
+  }
+
+  /** The settings that differ from those the baseline was built with: they wait for a new one. */
+  get waiting() {
+    const built = this.baseline?.built_with, form = (v) => (Array.isArray(v) ? [...new Set(v)].sort().join(" ") : v);
+    return built && this.config ? Object.keys(built).filter((k) => form(built[k]) !== form(this.config[k])) : [];
   }
 
   has(m) { return !!this.engine && this.methods.has(m); }
@@ -61,9 +69,14 @@ export class Api {
     }
     return r;
   }
-  /** → {report, ingest}. The allow-list is applied by open(), so scores never depend on it. */
-  async detect(req, opts) { return this.call("detect", req, opts); }
-  async setConfig(config, replace = true) { const r = await this.call("setConfig", { config, replace }); this.config = r.config; return r.config; }
+  /** → {report, ingest, state?}. The allow-list is applied by open(), so scores never depend on it. */
+  async detect(req, opts) { const r = await this.call("detect", req, opts); if (r.state) this.baseline = r.state; return r; }
+  async setConfig(config, replace = true) {
+    const r = await this.call("setConfig", { config, replace });
+    this.config = r.config;
+    if (r.state) this.baseline = r.state;
+    return r.config;
+  }
   async importState(data) { const r = await this.call("importState", { data }, { transfer: [data] }); this.baseline = r.state; this.config = r.config; return r; }
   async clear() { await this.call("clear", { scope: "all" }); this.baseline = null; this.config = this.defaults; }
 }

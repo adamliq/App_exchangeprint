@@ -3,7 +3,7 @@
 "use strict";
 const { describe, test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { start, skip, tab } = require("./_pw.cjs");
+const { start, skip, tab, FIXTURE } = require("./_pw.cjs");
 
 const TABS = ["Overview", "Anomalies", "Patterns", "Campaigns", "Threat senders", "Mailboxes", "Graph", "Investigate", "Data", "Settings"];
 
@@ -120,6 +120,13 @@ describe("the page", { skip }, () => {
     assert.equal(await page.getByTestId("al-note").count(), 0);
   });
 
+  test("the overview names the unit of its figures", async () => {
+    const { page } = await s.openReport();
+    const names = await page.locator(".ep-mixlegend").evaluateAll((l) => l.map((x) => x.parentElement.parentElement.querySelector("h3")?.textContent));
+    assert.deepEqual(names.slice(0, 2), ["Recipient rows by status", "Messages by direction"]);
+    assert.equal(await page.getByText(/^Recipient rows\. /).count(), 0);
+  });
+
   test("a dialog keeps the focus inside and gives it back", async () => {
     const { page } = await s.openReport();
     await tab(page, "Settings");
@@ -129,6 +136,25 @@ describe("the page", { skip }, () => {
     await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("dialog").count(), 0);
     assert.match(await page.evaluate(() => document.activeElement.textContent), /Delete everything/);
+  });
+
+  test("what the engine could not cover is said: left out of clustering, no usable address, unreadable times", async () => {
+    const { page, errors } = await s.openReport();
+    assert.equal(await page.getByTestId("cluster-skipped").count(), 0);
+    const r = JSON.parse(require("node:fs").readFileSync(FIXTURE, "utf8")), a = r.anomalies[0];
+    r.cluster_skipped = 1234;
+    r.parse_stats = { ...r.parse_stats, bad_time: 7, truncated: 1 };
+    a.features = { ...a.features, source_ips: ["198.51.100.7"], n_ips: 3, no_ip: 5 };
+    await tab(page, "Data");
+    await page.getByTestId("file-input").setInputFiles({ name: "report.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(r)) });
+    await page.getByTestId("cluster-skipped").waitFor();
+    assert.match(await page.getByTestId("cluster-skipped").innerText(), /1,234 sessions were left out/);
+    assert.match(await page.locator(".ep-card", { hasText: "Field coverage" }).innerText(), /date far from all others: 7 \u00b7 files that end in the middle/);
+    await page.getByTestId("search").fill(a.entity);
+    await page.keyboard.press("Enter");
+    await page.locator(".ep-vt-row").first().click();
+    assert.match(await page.getByTestId("sources").innerText(), /198\.51\.100\.7 and 2 more; 5 messages without a usable address/);
+    assert.deepEqual(errors, []);
   });
 
   test("a file that is no report gives a message and changes nothing", async () => {

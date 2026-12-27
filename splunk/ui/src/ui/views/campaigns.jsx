@@ -7,7 +7,7 @@ import { VirtualTable } from "../components/VirtualTable.jsx";
 import { campaignTimelineOption, Chart } from "../charts.jsx";
 import { sortRows } from "../model/report.js";
 import { DASH, fmtMinute, fmtNum, plural } from "../format.js";
-import { SIGNATURE_LABEL, sigLabel, stageLabel } from "../labels.js";
+import { SIGNATURE_LABEL, signatureText, sigLabel, stageLabel } from "../labels.js";
 
 const furthest = (c) => { const s = c.kill_chain?.stages; return s?.length ? s[s.length - 1].stage : null; };
 
@@ -50,7 +50,7 @@ export function CampaignsView() {
         <div class="ep-grid cols-2">
           <div><h3>What links it</h3>
             {signature.length ? <dl class="ep-kv">{signature.map(([k, v]) => [<dt key={k}>{SIGNATURE_LABEL[k] || k}</dt>,
-              <dd key={`${k}-v`}>{(Array.isArray(v) ? v : typeof v === "object" ? Object.keys(v) : [v]).map((x) => (k === "P" ? patternText(String(x)) : String(x))).join(", ")}</dd>])}</dl> : <p class="ep-muted">{DASH}</p>}
+              <dd key={`${k}-v`}>{(Array.isArray(v) ? v : typeof v === "object" ? Object.keys(v) : [v]).map((x) => (k === "P" ? patternText(String(x)) : signatureText(k, String(x)))).join(", ")}</dd>])}</dl> : <p class="ep-muted">{DASH}</p>}
             <h3>Sender domains</h3><Tags items={sel.sender_domains} />
             <h3>Networks</h3><Tags items={sel.networks} /></div>
           <div><h3>Entities</h3><Tags items={(sel.entities || []).slice(0, 30)} />{sel.n_entities > 30 && <p class="ep-small ep-muted">{fmtNum(sel.n_entities - 30)} more.</p>}

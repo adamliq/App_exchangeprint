@@ -1,0 +1,31 @@
+{
+ "baseline": [
+  "baseline.csv.gz"
+ ],
+ "config": "config.json",
+ "days": 10,
+ "files": {
+  "baseline.csv.gz": {
+   "rows": 27131,
+   "sha256": "a8b2234cd797635682391859a6d8201fae6ad780342c57d9633dac5f73f7fbdf"
+  },
+  "live.csv.gz": {
+   "rows": 5045,
+   "sha256": "3c7ca6a2ee53143450043c75af5dee40e29ee805afe59c7f5a3e0200a3c8c875"
+  }
+ },
+ "flow": {
+  "learn": false,
+  "tune_apply": true
+ },
+ "live": [
+  "live.csv.gz"
+ ],
+ "report": {
+  "anomalies": 62,
+  "canonical_sha256": "88be1383c4bb97bb913b4a7a0569273a307abb1e65e47f1f95cce8ac1d2b60f8",
+  "file": "report.json.gz",
+  "sessions": 1129
+ },
+ "seed": 7
+}

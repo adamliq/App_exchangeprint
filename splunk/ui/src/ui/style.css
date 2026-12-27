@@ -71,7 +71,9 @@
 .ep-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .ep-table th { text-align: left; font-weight: 600; color: var(--text-secondary); background: var(--surface-2); position: sticky; top: 0; padding: 6px 8px; white-space: nowrap; z-index: 1; }
 .ep-table td { padding: 5px 8px; border-top: 1px solid var(--border); vertical-align: top; }
-.ep-table td.ep-wrap { white-space: normal; overflow-wrap: anywhere; max-width: 220px; min-width: 140px; }
+.ep-table td.ep-wrap { white-space: normal; overflow-wrap: anywhere; max-width: 260px; min-width: 140px; }
+.ep-table td.ep-wrap.ep-name { min-width: 210px; }
+.ep-table .ep-verdict { white-space: nowrap; }
 .ep-table td.num, .ep-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ep-mono { font-family: var(--mono); font-size: 12px; }
 .ep-pre { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-word; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0; max-height: 360px; overflow: auto; }
@@ -128,6 +130,8 @@
 .ep-kv dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-word; }
 .ep-sig { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--border); }
 .ep-sig:first-child { border-top: 0; }
+.ep-sig-details { display: block; margin-top: 2px; font-size: 12px; color: var(--text-secondary); }
+.ep-sig-details > span + span::before { content: " \00b7  "; }
 .ep-sig .sev { font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--surface-3); color: var(--text-secondary); white-space: nowrap; }
 .ep-nb { border-top: 1px solid var(--border); padding: 6px 0; }
 .ep-nb .score { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -179,7 +183,7 @@
 .ep-ev { display: flex; gap: 6px; flex-wrap: wrap; }
 .ep-meter { height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; min-width: 120px; }
 .ep-meter i { display: block; height: 100%; background: var(--accent); }
-.ep-search { position: relative; display: flex; align-items: center; flex: 0 1 260px; min-width: 150px; margin: 0; }
+.ep-search { position: relative; display: flex; align-items: center; flex: 0 1 320px; min-width: 150px; margin: 0; }
 .ep-search .icon { position: absolute; left: 8px; color: var(--text-tertiary); pointer-events: none; }
 .ep-search input { width: 100%; padding-left: 27px; padding-right: 28px; }
 .ep-search .key { position: absolute; right: 7px; pointer-events: none; }
@@ -221,6 +225,7 @@
 .ep-modal { position: relative; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.35); padding: 12px 16px 14px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto; }
 .ep-modal.wide { width: min(900px, calc(100vw - 24px)); }
 .ep-modal .ep-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ep-modal .ep-card-head { flex-wrap: nowrap; }
 .ep-modal .ep-card-head h2 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
 
 .ep-badge.type-OUTLIER .dot { border-radius: 1px; transform: rotate(45deg) scale(.85); }
@@ -233,10 +238,12 @@
 .ep-tag.ep-al.conflict { border: 1px solid var(--critical); color: var(--text-primary); }
 
 /* the panel beside a table stays in view and scrolls by itself */
+.ep-side-box { min-width: 0; align-self: stretch; scroll-margin-top: calc(var(--ep-top-h, 96px) + 8px); }
 .ep-side { position: sticky; top: calc(var(--ep-top-h, 96px) + 12px); max-height: calc(100vh - var(--ep-top-h, 96px) - 28px); overflow: auto; }
 .ep-side h2 { font-size: 13.5px; }
 @media (max-width: 1200px) { .ep-side { position: static; max-height: none; } }
 .ep-filters { margin-bottom: 10px; }
+.ep-al-note { display: grid; gap: 8px; margin: 8px 0 10px; }
 .ep-filters select.ep-input { max-width: 200px; }
 .ep-list { margin: 4px 0; padding-left: 18px; font-size: 12.5px; }
 .ep-list li { margin: 3px 0; }
@@ -281,3 +288,30 @@
 .ep-card-head + .ep-table-wrap, .ep-card-head + .ep-drop, .ep-card-head + .ep-log { margin-top: 10px; }
 .ep-card > .ep-banner { margin-bottom: 12px; }
 .ep-card p:last-child { margin-bottom: 0; }
+
+/* a phone or a narrow pane: one column, nothing wider than the window */
+@media (max-width: 760px) {
+  .ep-top { position: static; }
+  .ep-header { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  .ep-search { order: 3; flex: 1 1 100%; }
+  .ep-search.big { order: 0; }
+  .ep-tabs { padding: 0 6px; }
+  .ep-main { padding: 12px 10px 60px; }
+  .ep-banners { padding: 6px 10px 0; }
+  .ep-footer { padding: 0 12px 24px; }
+  .ep-card { padding: 12px; }
+  .ep-card, .ep-side-box { scroll-margin-top: 8px; }
+  .ep-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ep-grid, .ep-grid.cols-2, .ep-grid.split { grid-template-columns: minmax(0, 1fr); }
+  .ep-fields, .ep-cover { grid-template-columns: minmax(0, 1fr); }
+  .ep-evidence { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .ep-evidence .ep-tag { justify-self: start; }
+  .ep-seg { flex-wrap: wrap; }
+  .ep-table td:has(.ep-tag), .ep-table td:has(.ep-link) { min-width: 200px; }
+  .ep-table td:not(.ep-wrap):has(> .ep-link:only-child) { min-width: 0; }
+  .ep-check { white-space: nowrap; }
+  .ep-check:has(input[type="checkbox"]) { white-space: normal; }
+  .ep-filters select.ep-input { max-width: 100%; flex: 1 1 130px; }
+  .ep-toasts { left: 10px; right: 10px; bottom: 10px; max-width: none; }
+  .ep-progress { left: 10px; right: 10px; bottom: 10px; width: auto; }
+}

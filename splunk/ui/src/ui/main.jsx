@@ -32,13 +32,14 @@ export async function mount(target, opts = {}) {
   root.classList.add("ep-root");
   root.textContent = "Starting exchangeprint\u2026";
   const env = splunkEnv(opts.scriptSrc || SCRIPT_SRC);
-  const boot = { engineError: null, badge: null, demoBase: demoBase(), allowlist: await loadAllowlist(env.user) };
+  const test = urlOptions();                  // the test switches ?xp_thread=page and ?xp_storage=memory
+  const boot = { engineError: null, badge: null, demoBase: demoBase(), allowlist: await loadAllowlist(env.user, test.storage) };
   let api;
   try {
     const engine = new EngineClient(env.staticBase);
-    const test = urlOptions();
+    // the demo keeps nothing: it builds its own baseline on every load and must not replace a saved one
     await engine.start({ forceMainThread: test.forceMainThread });
-    const init = await engine.init({ storage: test.storage, user: env.user, demoBase: boot.demoBase, splunk: env.inSplunk ? { splunkdPath: env.splunkdPath, csrf: env.csrf, app: env.app } : null });
+    const init = await engine.init({ storage: env.source === "demo" ? "memory" : test.storage, user: env.user, demoBase: boot.demoBase, splunk: env.inSplunk ? { splunkdPath: env.splunkdPath, csrf: env.csrf, app: env.app } : null });
     api = new Api(engine, init);
   } catch (e) {
     boot.engineError = e?.message || String(e);

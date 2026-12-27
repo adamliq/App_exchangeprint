@@ -6,8 +6,8 @@ import { canonical } from "../../engine/allowlist.js";
 const KEY = "allowlist";
 
 /** → {entries, store}: an unreadable list is an empty one. */
-export async function loadAllowlist(user) {
-  const store = await openStore(user);
+export async function loadAllowlist(user, storage = "auto") {
+  const store = await openStore(user, storage);
   let entries = [];
   try { entries = canonical((await store.get(KEY)) || []); } catch { /* a list from another version */ }
   return { entries, store };

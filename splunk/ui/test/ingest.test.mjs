@@ -7,7 +7,8 @@ import { gzipSync } from "node:zlib";
 import { SplunkClient } from "../src/ingest/rest.js";
 import { csvCells, csvObjects, csvRecords, CsvRecords, epochOf, parseCensus } from "../src/ingest/spl.js";
 import { planSlices, SplunkSource, RowCapError } from "../src/ingest/collect.js";
-import { chunkText, classify, filesToChunks, gzip, inspectFile, readText } from "../src/ingest/files.js";
+import { chunkText, classify, filesToChunks, gunzip, gzip, inspectFile, readText } from "../src/ingest/files.js";
+import { iterRecords } from "../src/engine/parser.js";
 import { DemoSource, sha256Hex } from "../src/ingest/demo.js";
 
 const T0 = Date.UTC(2025, 11, 14) / 1000, HOUR = 3600, DAY = 86400;
@@ -20,16 +21,16 @@ const END = "~end" + ",".repeat(11);
 
 /**
  * A mock splunkd holding `events` [{time, line}]. fail(kind, n) may return a status or a body for the
- * n-th request of a kind ("export", "job") or null.
+ * n-th request of a kind ("export", "census") or null; messages are what every finished job says.
  */
-function mock(events, { fail = () => null, finalizeOver = Infinity } = {}) {
+function mock(events, { fail = () => null, finalizeOver = Infinity, messages = [], lose = () => false } = {}) {
   const calls = [], jobs = new Map(), count = {};
   const text = (search, a, b) => {
-    const hit = events.filter((e) => e.time >= a && e.time < b);
-    if (search.includes("exchangeprint_census")) {
+    const census = search.includes("exchangeprint_census"), hit = events.filter((e) => e.time >= a && e.time < b && (census || !lose(e)));
+    if (census) {
       const h = new Map();
       for (const e of hit) { const t = Math.floor(e.time / HOUR) * HOUR; h.set(t, (h.get(t) || 0) + 1); }
-      return ["t,count", ...[...h].map(([t, n]) => `${t},${n}`), ""].join("\n");
+      return ["t,count", ...[...h].map(([t, n]) => `${t},${n}`), "~end,", ""].join("\n");
     }
     return [HEADER, ...hit.map((e) => e.line), END, ""].join("\n");
   };
@@ -41,7 +42,7 @@ function mock(events, { fail = () => null, finalizeOver = Infinity } = {}) {
     if (u.pathname.endsWith("/timeparser")) return json(Object.fromEntries(u.searchParams.getAll("time").map((t) => [t, String(t === "now" ? T0 + DAY : T0)])));
     if (u.pathname.endsWith("/jobs/export")) {
       const rows = !form.get("search").includes("census");
-      const f = rows ? fail("export", count.export = (count.export || 0) + 1) : null;
+      const kind = rows ? "export" : "census", f = fail(kind, count[kind] = (count[kind] || 0) + 1);
       if (typeof f === "number") return new Response("{}", { status: f });
       const t = f ?? text(form.get("search"), ...range);
       const bytes = new TextEncoder().encode(t);
@@ -60,7 +61,7 @@ function mock(events, { fail = () => null, finalizeOver = Infinity } = {}) {
       return new Response([head, ...recs.slice(o, o + n), ""].join("\n"));
     }
     if (method === "DELETE") { job.deleted = true; return json({}); }
-    return json({ entry: [{ content: { dispatchState: "DONE", isDone: true, isFinalized: job.finalized, resultCount: recs.length } }] });
+    return json({ entry: [{ content: { dispatchState: "DONE", isDone: true, isFinalized: job.finalized, messages, resultCount: recs.length } }] });
   };
   return { calls, jobs, client: new SplunkClient({ csrf: "tok", app: "exchangeprint", fetchImpl, pageSize: 40, backoffMs: 1, pollMs: 1 }) };
 }
@@ -94,7 +95,8 @@ test("times: no zone is UTC, 0 to 7 decimals, offsets, epochs", () => {
   assert.equal(epochOf("2025-12-14 00:00:00.000 GMT"), T0);
   assert.equal(epochOf(String(T0)), T0);
   assert.ok(Number.isNaN(epochOf("")) && Number.isNaN(epochOf("yesterday")));
-  assert.deepEqual(parseCensus(`t,count\n${T0 + HOUR},3\n${T0},2\n${T0 + HOUR},1\n${T0 + 2 * HOUR},0\n`), [[T0, 2], [T0 + HOUR, 4]]);
+  assert.deepEqual(parseCensus(`t,count\n${T0 + HOUR},3\n${T0},2\n${T0 + HOUR},1\n${T0 + 2 * HOUR},0\n~end,\n`), [[T0, 2], [T0 + HOUR, 4]]);
+  for (const cut of ["", "t,count\n", `t,count\n${T0},2\n`]) assert.equal(parseCensus(cut), null, "no last row: not whole");
 });
 
 test("slices: whole days, hours on a busy day, no gap or overlap, padded only at the ends", () => {
@@ -105,6 +107,10 @@ test("slices: whole days, hours on a busy day, no gap or overlap, padded only at
   assert.equal(p.slices[0].earliest, T0 + 1800 - 3600);
   assert.equal(p.slices.at(-1).latest, T0 + 2 * DAY + 7200 + 3600);
   for (let i = 1; i < p.slices.length; i++) assert.equal(p.slices[i].earliest, p.slices[i - 1].latest);
+  assert.deepEqual([0, 2, -1].map((i) => p.slices.at(i).counted.events), [10, 0, 5]);
+  // hours counted in a time zone at half past: one across midnight belongs to neither day for sure
+  const half = planSlices([[T0 + DAY - 5400, 3], [T0 + DAY - 1800, 7], [T0 + DAY + 1800, 2]], { earliest: T0, latest: T0 + 2 * DAY });
+  assert.deepEqual(half.slices.map((s) => s.counted.events), [3, 2]);
   assert.throws(() => planSlices([], { earliest: 5, latest: 5 }), /window is empty/);
 });
 
@@ -148,7 +154,7 @@ test("rows are kept by Received, not by _time; a row without a readable time is 
 });
 
 test("a slice without the sentinel is fetched again and its partial rows are not used", async () => {
-  const m = mock(events(20, 60), { fail: (_, n) => (n === 1 ? [HEADER, row(T0, 0), ""].join("\n") : null) });
+  const m = mock(events(20, 60), { fail: (k, n) => (k === "export" && n === 1 ? [HEADER, row(T0, 0), ""].join("\n") : null) });
   const { chunks, ingest } = await source(m).src.collect({ earliest: T0, latest: T0 + DAY });
   assert.equal(lines(chunks).length, 20);
   assert.equal(ingest.retries, 1);
@@ -156,7 +162,7 @@ test("a slice without the sentinel is fetched again and its partial rows are not
 
 test("a slice that never arrives whole fails the request", async () => {
   // exports are cut short, and the rows macro has lost its sentinel, so jobs do not help either
-  const m = mock(events(20, 60), { fail: () => [HEADER, row(T0, 0), ""].join("\n") });
+  const m = mock(events(20, 60), { fail: (k) => (k === "export" ? [HEADER, row(T0, 0), ""].join("\n") : null) });
   const { src, warnings } = source(m, { tries: 2 });
   await assert.rejects(src.collect({ earliest: T0, latest: T0 + DAY }), /could not be fetched whole after 2 tries.*Nothing was analysed/);
   assert.equal(warnings.length, 1);
@@ -183,13 +189,72 @@ test("a job that Splunk ends early is cut in half", async () => {
 test("server errors are retried; wrong columns, an empty window and a cancel are clear errors", async () => {
   const m = mock(events(20, 60), { fail: (_, n) => (n < 3 ? 503 : null) });
   assert.equal(lines((await source(m).src.collect({ earliest: T0, latest: T0 + DAY })).chunks).length, 20);
-  const bad = mock(events(20, 60), { fail: () => "a,b\n1,2\n" });
+  const bad = mock(events(20, 60), { fail: (k) => (k === "export" ? "a,b\n1,2\n" : null) });
   await assert.rejects(source(bad).src.collect({ earliest: T0, latest: T0 + DAY }), /check the macro exchangeprint_rows/);
   await assert.rejects(source(mock([])).src.collect({ earliest: T0, latest: T0 + DAY }), /No message trace events/);
   await assert.rejects(source(mock([])).src.collect({ earliest: T0 }), /Choose a start and an end/);
   const ctl = new AbortController();
   await assert.rejects(source(mock(events(20, 60))).src.collect({ earliest: T0, latest: T0 + DAY },
     { signal: ctl.signal, onProgress: (p) => { if (p.stage === "fetch") ctl.abort(); } }), { name: "AbortError" });
+});
+
+// a search that lost events without failing -------------------------------------------------
+
+test("a finished job that says events are missing is not taken for whole", async () => {
+  for (const text of ["Search results might be incomplete: the search process on peer idx3 ended prematurely.", "Unable to distribute to peer named idx3"]) {
+    const m = mock(events(200, 60), { fail: () => 403, messages: [{ type: "ERROR", text }] });
+    await assert.rejects(source(m).src.collect({ earliest: T0, latest: T0 + DAY }), (e) => e.message.includes(text) && /after 3 tries.*Nothing was analysed/.test(e.message));
+    assert.ok([...m.jobs.values()].every((j) => j.deleted));
+  }
+});
+
+test("what a job says that does not touch the rows is passed on once", async () => {
+  const text = "Could not load lookup=LOOKUP-dns", m = mock(events(300, 900), { fail: () => 403, messages: [{ type: "ERROR", text }, { type: "INFO", text: "hello" }] });
+  const { src, warnings } = source(m);
+  assert.equal(lines((await src.collect({ earliest: T0, latest: T0 + 3 * DAY })).chunks).length, 288);
+  assert.deepEqual(warnings.slice(1), [`ERROR: ${text}`]);
+});
+
+test("fewer rows than the census counted: fetched again, then refused", async () => {
+  const short = [HEADER, ...events(50, 60).map((e) => e.line), END, ""].join("\n");
+  const once = source(mock(events(200, 60), { fail: (k, n) => (k === "export" && n === 1 ? short : null) }));
+  const { ingest } = await once.src.collect({ earliest: T0, latest: T0 + DAY });
+  assert.deepEqual([ingest.rows, ingest.retries, once.warnings], [200, 1, []]);
+  const m = mock(events(200, 60), { lose: (e) => e.time % 180 === 0 });
+  await assert.rejects(source(m).src.collect({ earliest: T0, latest: T0 + DAY }), /only 133 of the 200 events that Splunk counted arrived/);
+  // rows of the padding do not stand in for lost ones
+  const early = Array.from({ length: 30 }, (_, i) => ({ time: T0 - 60 * (i + 1), line: row(T0 - 60 * (i + 1), 1000 + i) }));
+  await assert.rejects(source(mock([...early, ...events(200, 60)], { lose: (e) => e.time === T0 })).src.collect({ earliest: T0, latest: T0 + DAY }), /only 199 of the 200/);
+  // nor does a search that is cut in half
+  await assert.rejects(source(mock(events(200, 300), { fail: () => 403, finalizeOver: 30_000, lose: (e) => e.time === T0 + 300 })).src.collect({ earliest: T0, latest: T0 + DAY }), /only 199 of the 200/);
+});
+
+test("a count that does not arrive whole is no empty window", async () => {
+  const cut = (n) => (k, i) => (k === "census" && i <= n ? "" : null);
+  const m = mock(events(200, 60), { fail: cut(1) });
+  assert.equal((await source(m).src.collect({ earliest: T0, latest: T0 + DAY })).ingest.rows, 200);
+  const jobs = source(mock(events(200, 60), { fail: cut(9) }));                      // after two cut exports, a job
+  assert.deepEqual([(await jobs.src.collect({ earliest: T0, latest: T0 + DAY })).ingest.mode, jobs.warnings.length], ["job", 1]);
+  await assert.rejects(source(mock(events(200, 60), { fail: cut(9) }), { tries: 2 }).src.plan({ earliest: T0, latest: T0 + DAY }), /The count of the events in this window could not be fetched whole after 2 tries/);
+});
+
+test("_time far from Received: the ends are read further, and what that cannot cover is said", async () => {
+  for (const hours of [0.5, 2, 5, -5, 10, -24, 30]) {
+    const minutes = Array.from({ length: 5 * 1440 }, (_, i) => T0 - 2 * DAY + i * 60);
+    const m = mock(minutes.map((t, i) => ({ time: t + hours * HOUR, line: row(t, i, "x", t + hours * HOUR) })));
+    const { src, warnings } = source(m), { chunks, ingest } = await src.collect({ earliest: T0, latest: T0 + DAY });
+    const ids = lines(chunks).map((r) => csvCells(r)[4]);
+    assert.equal(new Set(ids).size, ids.length, `${hours} h: no row twice`);
+    if (Math.abs(hours) <= 24) assert.deepEqual([ids.length, warnings], [1440, []], `${hours} h`);
+    else {
+      assert.ok(ids.length < 1440);
+      assert.match(warnings[0], /up to 30\.0 h from the time they were received.*24\.0 h beyond each end.*may be missing/);
+    }
+    assert.equal(ingest.rows, ids.length);
+  }
+  // one wrong date is no reason to read two more days
+  const m = mock([...events(20, 60), { time: T0 + 5, line: row(T0 - 9000 * DAY, 99, "x", T0 + 5) }]);
+  assert.equal((await source(m).src.collect({ earliest: T0, latest: T0 + DAY })).ingest.slices, 1);
 });
 
 test("Splunk time modifiers are resolved by Splunk", async () => {
@@ -272,4 +337,49 @@ test("the demo source checks each file against the manifest", async () => {
   await assert.rejects(demo.collect("live"), /sha-256 differs/);
   await assert.rejects(demo.bytes("../x"), /bad demo file name/);
   assert.throws(() => new DemoSource({ base: "https://elsewhere.example/" }), /relative/);
+});
+test("a file that unpacks past the limit stops there with a clear message", async (t) => {
+  const bomb = await gzip("x".repeat(40 << 20));               // 40 MB from about 40 KB
+  assert.ok(bomb.length < 1 << 20);
+  let seen = 0, cancelled = false;
+  const Real = globalThis.DecompressionStream;
+  globalThis.DecompressionStream = class {
+    constructor(f) {
+      const d = new Real(f), r = d.readable.getReader();
+      this.writable = d.writable;
+      this.readable = new ReadableStream({
+        async pull(c) { const { done, value } = await r.read(); if (done) c.close(); else { seen += value.length; c.enqueue(value); } },
+        cancel(e) { cancelled = true; return r.cancel(e).catch(() => {}); },
+      });
+    }
+  };
+  t.after(() => { globalThis.DecompressionStream = Real; });
+  await assert.rejects(gunzip(bomb, 1 << 20), /unpacks to more than 1 MB, the most this page can read; split it/);
+  assert.ok(cancelled, "the stream was cancelled");
+  assert.ok(seen < 4 << 20, `read ${seen} bytes`);
+  await assert.rejects(filesToChunks([{ name: "big.json.gz", data: bomb }], { limit: 1 << 20 }), /^Error: big\.json\.gz: the file unpacks to more than 1 MB/);
+});
+test("the limit counts all gzip members together", async () => {
+  const one = await gzip("y".repeat(700 << 10)), two = new Uint8Array(one.length * 2);
+  two.set(one); two.set(one, one.length);
+  assert.equal((await gunzip(two, 2 << 20)).length, 1400 << 10);
+  await assert.rejects(gunzip(two, 1 << 20), /more than 1 MB/);
+});
+test("NDJSON with a damaged first line is read on, as the command line does", async () => {
+  const row = (i) => JSON.stringify({ MessageTraceId: `m${i}`, Received: "2026-03-10T08:00:00", SenderAddress: "a@fabrikam.example", RecipientAddress: `r${i}@contoso.example`, Status: "Delivered", Size: 10 });
+  const good = Array.from({ length: 50 }, (_, i) => row(i));
+  const count = (chunks) => { const st = {}; let n = 0; for (const c of chunks) n += [...iterRecords(c, st)].length; return [n, st.bad_json ?? 0]; };
+  for (const bad of ['{"MessageTraceId": "bro', '{"a":1}}', "{oops"]) {
+    const text = [bad, ...good].join("\n");
+    assert.deepEqual(classify(text), { kind: "events", format: "ndjson" }, bad);
+    const { chunks } = await filesToChunks([{ name: "t.jsonl", data: new TextEncoder().encode(text) }]);
+    assert.deepEqual(count(chunks), [50, 1], bad);
+  }
+  // a damaged line at any chunk border costs only itself
+  for (const at of [1, 7, 20, 49]) {
+    const lines = [...good]; lines.splice(at, 0, '{"MessageTraceId": "bro');
+    for (const size of [1, 150, 400, 1000]) assert.deepEqual(count(chunkText(lines.join("\n"), "ndjson", size)), [50, 1], `${at}/${size}`);
+  }
+  // but a broken document is not taken for events
+  for (const t of ['{"a": [\n{"b":1},\n{"c":2}', "{broken\nnot json", '{\n"a": 1,\n"b": }']) assert.equal(classify(t).kind, "unknown", t);
 });

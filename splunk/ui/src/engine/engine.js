@@ -389,12 +389,13 @@ function countBy(xs, key) {
 }
 
 /** OUTLIER (unlike the baseline, and more than everyday change) and PATTERN (a strong attack or abuse
- * match, as sure as that pattern can be). Clusters and campaigns are added later. */
+ * match, as sure as that pattern can be, and always a sender on the threat list, however ordinary its
+ * mail looks). Clusters and campaigns are added later. */
 function typesOf(x, cfg) {
   const out = [];
   if (x.nn < cfg.outlier_threshold && x.fp.signals.some((s) => !isChurn(s.kind, s.severity))) out.push("OUTLIER");
   const m = x.maliciousTop;
-  if (m && m.score >= cfg.pattern_flag_score && m.confidence === MAX_CONFIDENCE.get(m.id)) out.push("PATTERN");
+  if ("threat_list" in x.severities || (m && m.score >= cfg.pattern_flag_score && m.confidence === MAX_CONFIDENCE.get(m.id))) out.push("PATTERN");
   return out;
 }
 

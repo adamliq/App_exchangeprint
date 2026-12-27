@@ -18,7 +18,21 @@ runs the gate when AppInspect is available and skips it otherwise.
 One check is always skipped, `check_for_valid_package_id`: it applies only to packages with an
 `app.manifest`, which this app does not ship; `app.conf` carries `[package] id = exchangeprint`.
 
+## Latest result
+
+splunk-appinspect 4.4.1, `exchangeprint-0.1.0.spl`, 2026-12-27:
+
+| Tag set | error | failure | future_failure | warning | success | not_applicable | manual_check | skipped |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| cloud | 0 | 0 | 0 | 0 | 97 | 150 | 0 | 1 |
+| private_victoria | 0 | 0 | 0 | 0 | 95 | 148 | 0 | 1 |
+
+`tools/check_package.mjs`: 59 passed, 1 warning, 0 failed. The warning is about script lines over 500
+characters, which the bundler cannot split. These are local runs; Splunk Cloud vets the package again when it is uploaded.
+
 ## Justified warnings
+
+AppInspect gives none at present. One is justified in advance, should a version report it:
 
 - `check_hostnames_and_ips`: the private and reserved ranges (`10.0.0.0/8` and the like) and
   Microsoft's published Exchange Online ranges (`config.py`, exported to the engine) are data. They

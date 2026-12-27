@@ -1,13 +1,9 @@
 // The words of the job panel (pure, test/labels.test.mjs). Stage ids: exchangeprint/progress.py.
 import { fmtNum } from "../format.js";
 import { readable } from "../labels.js";
+import tables from "../../engine/generated/tables.json" with { type: "json" };
 
-export const STAGE_TEXT = {
-  plan: "Estimating the window", fetch: "Fetching from Splunk", read: "Reading files", analyse: "Analysing", sessions: "Building sessions",
-  fingerprint: "Fingerprinting sessions", neighbours: "Scoring against the baseline", patterns: "Matching patterns", clusters: "Clustering sessions",
-  archetypes: "Finding archetypes", campaigns: "Linking campaigns", analyst: "Heuristic triage", tables: "Building the sender and mailbox tables",
-  tune: "Tuning the outlier threshold", save: "Saving the baseline", verify: "Checking against the Python reference",
-};
+export const STAGE_TEXT = Object.fromEntries(tables.PROGRESS_STAGES);
 export const elapsedText = (s) => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
 /** The panel's words for a job {title, status, ev, summary}: {stage, detail, pct}. */

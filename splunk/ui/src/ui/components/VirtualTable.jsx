@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
  * height is the most the box takes; a short result shrinks it.
  */
 export function VirtualTable({ columns, rows, rowKey = (r) => r.session_id, rowHeight = 30, height = 520, overscan = 10, onRowClick, selectedKey = null,
-  sort = null, onSort = null, label = "table", freeze = 0, rowClass = null }) {
+  sort = null, onSort = null, label = "table", freeze: wanted = 0, rowClass = null }) {
   const outer = useRef(null);
   const scroller = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -43,6 +43,8 @@ export function VirtualTable({ columns, rows, rowKey = (r) => r.session_id, rowH
   const width = fixed + extra * growers;
   const lefts = [];
   for (let i = 0, x = 0; i < columns.length; i++) { lefts.push(x); x += colW(columns[i]); }
+  // frozen columns would leave nothing to scroll in a narrow box
+  const freeze = avail && (lefts[wanted] ?? 0) > avail * 0.6 ? 0 : wanted;
   const hbar = avail && width > avail + 1 ? 16 : 0;
   const boxH = Math.min(height, (Math.max(total, 2) + 1) * rowHeight + 2 + hbar);
   const vbar = scroller.current ? Math.max(0, scroller.current.offsetWidth - scroller.current.clientWidth - 2) : 0;

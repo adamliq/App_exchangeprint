@@ -41,6 +41,13 @@ export function fmtDur(s) {
   s = Math.abs(Number(s));
   return s < 120 ? `${Math.round(s)}s` : s < 7200 ? `${Math.round(s / 60)}m` : s < 172800 ? `${(s / 3600).toFixed(1)}h` : `${(s / 86400).toFixed(1)}d`;
 }
+/** What the engine's tune result means: {suggested, limited, percentiles, queries}. */
+export function tuneNote(r) {
+  const low = r?.percentiles?.["p0.1"];
+  const seen = low === undefined ? "" : `One baseline session in a thousand scores below ${fmtScore(low)}${r.queries ? ` (${plural(r.queries, "session")} compared)` : ""}. `;
+  return seen + (r?.limited ? `The suggestion is held at ${fmtScore(r.suggested)}, the ${low === undefined || low - 0.02 < r.suggested ? "lowest" : "highest"} value this check gives, so it does not describe your own mail.`
+    : "The suggestion is just below that.");
+}
 /** Offset from the start of a chain: "+0s", "+6m", "+1.2h". */
 export const fmtOffset = (s) => (bad(s) ? DASH : `+${fmtDur(s)}`);
 /** "1 session", "3 sessions", "1 entity", "2 entities". */

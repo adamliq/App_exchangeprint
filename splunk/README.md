@@ -26,9 +26,14 @@ the JavaScript engine, the page, the build and the tests. The design is in `../D
 `ui/src/ingest/collect.js`. The census (`tstats`, events per hour) comes first. A window above the row
 cap is refused with the choices before a row is fetched. The window is cut by `_time` into days, or
 hours on a day with more than 200 000 events, without gaps or overlap; only the outer ends reach an
-hour further, because `_time` can differ from `Received`. Rows outside the window by `Received` are
-dropped. Each search ends in a row whose `received` is `~end`; without it the slice is incomplete and
-is fetched again, three tries in all, then the request fails.
+hour further, because `_time` can differ from `Received`. Where the rows show a larger difference the
+ends are read that much further, up to 24 hours; beyond that a warning is shown. Rows outside the
+window by `Received` are dropped.
+
+Every search, the census included, ends in a row whose `received` is `~end`. A slice is incomplete when
+that row is missing, when it holds fewer events than the census counted in its whole hours, or when
+its job's messages say that results are missing. It is then fetched again, three tries in all, and after
+that the request fails. Other messages of a job are passed on to the user.
 
 ## Commands (in `ui/`, Node 22 or later)
 
@@ -38,11 +43,34 @@ is fetched again, three tries in all, then the request fails.
     npm run check        heuristic package checks
     npm run gate         package, check and AppInspect (see APPINSPECT.md)
     npm test             node tests
-    npm run demo         also writes docs/demo/ (data: python -m exchangeprint demo)
+    npm run demo         also writes docs/demo/ (data: python -m exchangeprint demo --out docs/demo/data)
+    node build.mjs --harness                the page of the browser specs
+    node --test test/browser/*.spec.cjs     the browser specs (they need Playwright's Chromium)
+    node tools/fixture_library.mjs          refreshes the pattern library in the hand-written test report
     npm run release      raises the patch version, then the gate
 
 The package is reproducible: the same tree and `SOURCE_DATE_EPOCH` give the same bytes.
 
+## Releases
+
+Raise the version (`npm run release` does it, and runs the gate), commit the source, package it from that
+commit, and add the package with its `.sha256` to `../releases/` as `exchangeprint-<version>-<commit>.spl`,
+where `<commit>` is the short id of the source commit. To check a release, check out that commit, run
+`npm run package` and compare `../dist/exchangeprint-<version>.spl` with it.
+
+The version in `app.conf` and `package.json` belongs to the app. The engine's own version, written
+into every report, is in `exchangeprint/__init__.py`.
+
+## Tests
+
+`npm test` covers the engine, the fetching, the page's models and the package; the browser specs drive the
+built page in Chromium. `test/browser/splunk.spec.cjs` runs the Data tab with the real engine against a
+mock splunkd and compares the report with the Python engine's. `../tests/test_js_parity.py` compares both engines on
+several inputs, and `../tests/test_splunk_app.py` builds, checks and vets the package.
+
 ## Not verified here
 
-The searches and the page have been tested against a mock splunkd, not a live Splunk.
+Nothing here has run against a live Splunk, only against a mock splunkd. Two things to check first on a real one:
+
+* that the census (`tstats`) and the row search count the same events, since fewer rows than counted stops the run;
+* the wording of the job messages that mark a result as incomplete, which is matched by pattern (`ui/src/ingest/rest.js`).

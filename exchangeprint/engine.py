@@ -409,13 +409,15 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
 
 def _types(x: _Live, cfg: Config) -> list[str]:
     """OUTLIER (unlike the baseline, and more than everyday change) and PATTERN (a strong attack or
-    abuse match, as sure as that pattern can be). Clusters and campaigns are added later."""
+    abuse match, as sure as that pattern can be, and always a sender on the threat list, however
+    ordinary its mail looks). Clusters and campaigns are added later."""
     out = []
     if x.nn < cfg.outlier_threshold and not all(
             analyst.is_churn(k, n) for k, n in x.severities.items()):
         out.append("OUTLIER")
     m = x.malicious_top
-    if m and m.score >= cfg.pattern_flag_score and m.confidence == MAX_CONFIDENCE[m.id]:
+    if "threat_list" in x.severities or (
+            m and m.score >= cfg.pattern_flag_score and m.confidence == MAX_CONFIDENCE[m.id]):
         out.append("PATTERN")
     return out
 

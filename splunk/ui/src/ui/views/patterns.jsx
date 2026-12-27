@@ -1,8 +1,9 @@
 // Patterns: the known-pattern library with its matches in this run, the baseline's archetypes and
 // how the live window differs from them.
-import { useContext, useMemo, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 import { Ctx } from "../app.jsx";
 import { Card, Empty, FamilyTag, Seg, Tags } from "../components/basic.jsx";
+import { SideCard } from "../components/SessionPanel.jsx";
 import { VirtualTable } from "../components/VirtualTable.jsx";
 import { sortRows } from "../model/report.js";
 import { DASH, fmtNum, fmtPct, plural } from "../format.js";
@@ -32,7 +33,7 @@ function Library({ p }) {
         <VirtualTable columns={columns} rows={rows} rowKey={(r) => r.id} sort={sort} onSort={setSort} selectedKey={sel} onRowClick={(r) => setSel(r.id)} height={760} label="Pattern library" />
         <p class="ep-small ep-muted">Library version {p.version || DASH}. "Suspected" in a name means that message trace cannot prove it.</p>
       </Card>
-      <Card className="ep-side">{d ? <>
+      <SideCard open={sel}>{d ? <>
         <div class="ep-card-head"><h2>{d.name}</h2><FamilyTag family={d.family} /></div>
         {d.note && <p>{d.note}</p>}
         <dl class="ep-kv">{[["Needs", d.require], ["One of", d.any_of], ["Supported by", d.support], ["Speaks against", d.against]].filter(([, l]) => l?.length).map(([k, l]) => [<dt key={k}>{k}</dt>, <dd key={`${k}-v`}>{l.map(clue).join("; ")}</dd>])}</dl>
@@ -40,7 +41,7 @@ function Library({ p }) {
         <dl class="ep-kv"><dt>Matches</dt><dd>{fmtNum(d.sessions)} sessions, {fmtNum(d.entities)} entities, {fmtNum(d.anomalies)} anomalies</dd>
           <dt>ATT&CK</dt><dd>{(d.mitre || []).join("; ") || DASH}</dd><dt>Catalogue</dt><dd>{(d.catalogue || []).join(", ") || DASH}</dd></dl>
         {d.sessions > 0 && <button class="ep-btn" type="button" style={{ marginTop: "10px" }} onClick={() => go("anomalies", { filter: { scope: "all", pattern: d.id }, session: null })}>List its sessions</button>}
-      </> : <Empty title="Select a pattern">Pick a row to see what it describes and open its sessions.</Empty>}</Card>
+      </> : <Empty title="Select a pattern">Pick a row to see what it describes and open its sessions.</Empty>}</SideCard>
     </div>
   );
 }
@@ -79,9 +80,10 @@ function Archetypes({ p }) {
 }
 
 export function PatternsView() {
-  const { model } = useContext(Ctx);
+  const { model, focus, setFocus } = useContext(Ctx);
   const p = useMemo(() => model.patterns(), [model]);
-  const [tab, setTab] = useState("library");
+  const [tab, setTab] = useState(focus.section || "library");
+  useEffect(() => { if (focus.section) setFocus((f) => ({ ...f, section: null })); }, []);
   return (
     <div>
       <div class="ep-row" style={{ marginBottom: "12px" }}><Seg value={tab} label="Section" onChange={setTab} options={[["library", "Library"], ["archetypes", "Archetypes and drift"]]} /></div>

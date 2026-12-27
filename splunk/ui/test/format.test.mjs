@@ -1,7 +1,7 @@
 // The formatters: UTC everywhere, a dash (never "NaN" or a misleading 0) for what is not usable.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DASH, bucketLabel, epochOf, fmtBytes, fmtDay, fmtDur, fmtMinute, fmtNum, fmtOffset, fmtPct, fmtScore, fmtShare, fmtTime, plural } from "../src/ui/format.js";
+import { DASH, bucketLabel, epochOf, fmtBytes, fmtDay, fmtDur, fmtMinute, fmtNum, fmtOffset, fmtPct, fmtScore, fmtShare, fmtTime, plural, tuneNote } from "../src/ui/format.js";
 
 const T = Date.UTC(2026, 2, 10, 8, 6, 30) / 1000;
 
@@ -37,4 +37,11 @@ test("bucket labels name the day at midnight", () => {
   assert.equal(bucketLabel("hour", t0, 13), "13:00");
   assert.equal(bucketLabel("hour", t0, 13, true), "Mar 10 13:00");
   assert.equal(bucketLabel("day", t0, 2), "Mar 12");
+});
+test("the threshold check says when its suggestion was held at a limit", () => {
+  const r = (low, suggested, limited) => tuneNote({ percentiles: { "p0.1": low }, queries: 4902, suggested, limited });
+  assert.match(r(0.728, 0.708, false), /below 0\.728 \(4,902 sessions compared\).*just below that/);
+  assert.match(r(0.4, 0.6, true), /held at 0\.600, the lowest value/);
+  assert.match(r(0.95, 0.8, true), /held at 0\.800, the highest value/);
+  assert.doesNotMatch(tuneNote({ suggested: 0.6, limited: true }), /NaN|undefined/);
 });

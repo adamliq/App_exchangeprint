@@ -23,7 +23,10 @@ time. It has no authentication results, attachments, links, message text or sign
 * "failed" mixes bounces, malware filtering, transport rules and data loss prevention;
 * every kill chain is inferred from mail flow alone.
 
-The thresholds are this app's own defaults, which you can change in Settings.
+The thresholds are this app's own defaults, set on synthetic mail. You can change them in Settings.
+
+**Status.** The app has not been run in a live Splunk yet: its searches were tested against a mock of the
+Splunk REST API, and its detection on synthetic mail only. Expect to tune it.
 
 ## Requirements
 
@@ -36,7 +39,7 @@ The thresholds are this app's own defaults, which you can change in Settings.
 
 ## Installing
 
-Install `exchangeprint-<version>.spl` from *Apps > Manage Apps > Install app from file*. The app has
+Install the `.spl` from *Apps > Manage Apps > Install app from file* (or *Upload App*). The app has
 no setup page, inputs, indexes, saved searches, KV store or server-side code.
 
 If the page stays empty on your Splunk version, open *Exchangeprint (classic)*: the same app inside
@@ -45,7 +48,7 @@ a Simple XML dashboard.
 ## Pointing it at your data
 
 The searches use two macros. Change them in *Settings > Advanced search > Search macros* (app
-`exchangeprint`):
+`exchangeprint`); that needs the role `admin` or `sc_admin`:
 
 | Macro | Default | Change it to |
 |---|---|---|
@@ -57,16 +60,24 @@ and should not be edited.
 
 ## Using it
 
-1. Open **Data**. Pick a baseline window, a week or more of ordinary traffic, and build the
-   baseline. Check the list of your own domains: if you have not configured `own_domains`, they are
-   inferred from the traffic, and the direction of every message depends on them.
-2. Pick a live window and analyse it.
-3. Read **Overview** and **Anomalies**, then **Campaigns**, **Threat senders** and **Mailboxes**.
+1. Open **Settings** and enter your own mail domains. The direction of every message depends on them.
+   If you leave the list empty they are guessed from the traffic, and the page asks you to confirm them.
+   The baseline is learned with them, so rebuild it after a change.
+2. Open **Data**. Keep the suggested 14 days or pick another baseline window, two weeks or more of ordinary
+   traffic, and build the baseline. Then use *Check the threshold* and apply the suggestion.
+3. Pick a live window (yesterday is suggested) and analyse it.
+4. Read **Overview** and **Anomalies**, then **Campaigns**, **Threat senders** and **Mailboxes**.
    **Investigate** shows everything the open report knows about one address, domain or network.
 
+Every day, analyse the day before with *Add its sessions that were not flagged to the baseline* ticked: the
+baseline stays current and campaigns are followed over several days.
+
 A window with more events than the row limit (1 000 000) is refused before anything is fetched, and
-the page offers a shorter window or a higher limit. If a part of the window cannot be fetched whole
-after three tries, the run stops with an error: a partial result is never analysed.
+the page offers a shorter window or a higher limit. If a part of the window arrives incomplete (cut off,
+fewer events than Splunk counted, or a search job that reports missing results), it is fetched again; after
+three tries the run stops with an error. A result that is known to be partial is never analysed.
+
+If `_time` and `Received` differ by more than 24 hours, a warning says that mail may be missing.
 
 You can also drop files on the Data tab: message trace exports (CSV, NDJSON or JSON, gzipped or
 not), a saved baseline (`state.json.gz`, the same file the command line uses) or a report.
@@ -90,7 +101,10 @@ not), a saved baseline (`state.json.gz`, the same file the command line uses) or
 * *The search did not return the expected columns*: someone edited `exchangeprint_rows`; remove the
   local copy of the macro.
 * *HTTP 401 or 403*: the Splunk session has expired; log in again and reload the page.
-* *Using search jobs, which is slower*: a proxy blocks or cuts long exports. The result is the same.
+* *... could not be fetched whole after 3 tries*: the text in brackets says why. *Only N of the M events that
+  Splunk counted arrived* means that the row search returns fewer events than `tstats` counts for the same
+  time. Try a shorter window; if it stays, compare the two searches by hand.
+* *Using search jobs, which is slower* (at the end of a warning): a proxy blocks or cuts long exports. The result is the same.
 
 ## Licences and trademarks
 

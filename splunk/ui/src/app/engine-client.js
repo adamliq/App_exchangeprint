@@ -63,8 +63,8 @@ export class EngineClient {
     if (++this.restarts > 3) { this._emit({ type: "fatal", message: "the engine keeps crashing" }); return; }
     try {
       await this._startWorker(this.timeoutMs);
-      if (this.initArgs) await this.call("init", this.initArgs);
-      this._emit({ type: "restarted" });
+      const init = this.initArgs ? await this.call("init", this.initArgs) : null;
+      this._emit({ type: "restarted", init });
     } catch (e) { this._emit({ type: "fatal", message: e.message }); }
   }
 
@@ -115,13 +115,10 @@ export class EngineClient {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) { reject(Object.assign(new Error("cancelled"), { name: "AbortError" })); return; }
       this.pending.set(id, { resolve, reject, onProgress });
-      // cancel this call in the engine (it stops at its next checkpoint, and the next build or
-      // analysis starts only after that) and settle the caller now
+      // ask the engine to stop (it does at its next checkpoint) and wait for its answer: only the
+      // engine knows whether the call stopped or had already changed the baseline
       if (signal) signal.addEventListener("abort", () => {
-        if (!this.pending.has(id)) return;
-        this.worker?.postMessage({ id: ++this.seq, method: "cancel", args: { callId: id } });
-        this.pending.delete(id);
-        reject(Object.assign(new Error("cancelled"), { name: "AbortError" }));
+        if (this.pending.has(id)) this.worker?.postMessage({ id: ++this.seq, method: "cancel", args: { callId: id } });
       }, { once: true });
       this.worker.postMessage({ id, method, args }, tr);
     });

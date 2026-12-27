@@ -346,3 +346,20 @@ def test_a_monthly_invoice_run_is_no_incident(state):
     r = engine.detect(rows(live), s)
     assert not any(c["kill_chain"] and c["kill_chain"]["full_chain"] for c in r["campaigns"])
     assert max((a["analysis"]["risk_score"] for a in r["anomalies"]), default=0) <= 5
+
+
+@pytest.mark.parametrize("listed", ["news@litware.example", "litware.example", "198.51.100.99", "status@proseware.example", "fabrikam.com"])
+def test_a_listed_sender_is_a_finding_however_well_known(listed):
+    """The threat list is the operator's word: a baseline that has learned the sender with its mark,
+    and a look like a newsletter's or a notifier's, do not outweigh it."""
+    cfg = Config.from_dict({**CFG, "threat_senders": [listed]})
+    r = engine.detect(rows(ordinary(8)), engine.build_baseline(rows(BASE), cfg))
+    hit = [x for x in r["results"] if "threat_list" in x["signals"]]
+    assert hit and all("PATTERN" in x["types"] for x in hit)
+    assert {x["session_id"] for x in hit} == {a["session_id"] for a in r["anomalies"]}
+
+
+def test_the_list_counts_whatever_score_flags_a_pattern():
+    cfg = Config.from_dict({**CFG, "threat_senders": ["news@litware.example"], "pattern_flag_score": 5})
+    r = engine.detect(rows(ordinary(8)), engine.build_baseline(rows(BASE), cfg))
+    assert {a["entity"] for a in r["anomalies"]} == {"snd:news@litware.example", "net:198.51.100.0/24"}

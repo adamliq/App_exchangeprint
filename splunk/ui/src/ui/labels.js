@@ -13,8 +13,8 @@ export const SIGNAL_LABEL = {
   distributed_template: "Same subject from many domains", inbound_flood: "Inbound flood", external_forwarding: "Forwarding to an external address",
   reply_to_suspect: "Reply to a suspect sender", internal_spread: "Internal spread", recipient_fanout: "Recipient fan-out",
   blocked_mail: "Blocked mail", delivery_failures: "Delivery failures", bounce_flood: "Bounce flood",
-  large_external_send: "Large external send", credential_lure: "Credential wording in the subject", payment_lure: "Payment wording in the subject",
-  document_lure: "Document or delivery wording in the subject",
+  large_external_send: "Large external send", credential_lure: "Password or account wording in the subject", payment_lure: "Payment or bank wording in the subject",
+  document_lure: "Document, delivery or urgency wording in the subject",
   thread_claim: "Claims an existing thread", message_burst: "Message burst", volume_spike: "Volume spike",
   novel_source_net: "New source network", novel_recipients: "New recipient domains", novel_template: "New subject template",
   unusual_hour: "Unusual hour", new_domain: "New sender domain", new_sender: "New sender", periodic_send: "Periodic sending",
@@ -47,17 +47,27 @@ export const TYPE_LABEL = {
 export const VERDICT_LABEL = { likely_malicious: "Likely malicious", suspicious: "Suspicious", benign: "Benign" };
 export const KIND_LABEL = { snd: "Sender", dom: "Sender domain", net: "Source network", rcp: "Mailbox", address: "Address", domain: "Domain", network: "Network", ip: "IP address or range" };
 export const kindLabel = labelOf(KIND_LABEL);
-export const OUTCOME_LABEL = { none: "None", blocked: "Blocked", partly_delivered: "Partly delivered", delivered: "Delivered (may be in Junk)", sent: "Sent by an own address" };
+export const OUTCOME_LABEL = { none: "Nothing delivered (pending or failed)", blocked: "Blocked", partly_delivered: "Partly delivered", delivered: "Delivered (may be in Junk)", sent: "Sent by an own address" };
 export const outcomeLabel = labelOf(OUTCOME_LABEL);
 export const SENDING_LABEL = { person: "Person", automated: "Automated", bulk: "Bulk", mixed: "Mixed", unknown: "Unknown" };
 export const sendingLabel = labelOf(SENDING_LABEL);
-export const LURE_LABEL = { credential: "Credential", payment: "Payment", urgency: "Urgency", payroll: "Payroll", delivery: "Parcel delivery", document: "Document", giftcard: "Gift card" };
+export const LURE_LABEL = { bank_details: "Bank details", credential: "Password or account", payment: "Payment", urgency: "Urgency", payroll: "Payroll", delivery: "Parcel delivery", document: "Document", giftcard: "Gift card" };
 export const lureLabel = labelOf(LURE_LABEL);
 export const TIMING_LABEL = { single: "Single message", periodic: "Periodic", burst: "Burst", machine: "Machine pace", interactive: "Personal pace", steady: "Steady" };
 export const timingLabel = labelOf(TIMING_LABEL);
-export const SIGNATURE_LABEL = { P: "Pattern", T: "Subject template", D: "Sender domain", N: "Network", Z: "Size bucket", R: "Reply link" };
-export const CONFLICT_LABEL = { threat_list: "on the threat list", full_chain: "full chain", lookalike_domain: "look-alike domain", novel_source_net: "new source network", own_domain_spoof: "own domain from an unknown network" };
-export const conflictLabel = labelOf(CONFLICT_LABEL);
+export const SIGNATURE_LABEL = { P: "Pattern", T: "Subject template", D: "Sender domain", N: "Network", Z: "Message size", R: "Reply link" };
+/** One value of a campaign signature in words. Size z means 2^(z-1) to under 2^z KB. */
+export const signatureText = (key, v) => (key === "Z" && /^[0-9]+$/.test(v) ? (Number(v) ? `${2 ** (v - 1)} to under ${2 ** v} KB` : "under 1 KB")
+  : key === "R" ? { wrote_to_suspect: "wrote to a suspect sender" }[v] || readable(v).toLowerCase() : String(v));
+/** Why an allow-listed finding is still shown: a full chain, or the signal that must not be hidden
+ * (for an address or domain entry, every severity 3 signal of an external sender). */
+export const conflictLabel = (k) => { const s = k === "full_chain" ? "Full kill chain" : sigLabel(k); return /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s; };
+/** The links between sessions that the engine marks, and their fields */
+export const MARK_LABEL = { distributed: "Same subject from many domains", after_block: "Delivered after a block", forwarding: "Forwarding", forged: "Own addresses from an unknown network (suspected)", reply_to_suspect: "Reply to a suspect sender" };
+export const markLabel = labelOf(MARK_LABEL);
+export const MARK_FIELD = { delay_s: "after", first_block: "first blocked", first_ok: "first delivered", basis: "linked by", to: "to", count: "messages", exact: "with the same message id", share: "share of its mail in that time",
+  nets: "networks", net: "network", domains: "sender domains", senders: "senders", template: "subject", suspect_session: "suspect session", delivered: "messages delivered" };
+export const markField = (k) => MARK_FIELD[k] || readable(k).toLowerCase();
 export const DRIFT_LABEL = { stable: "Stable", drift_up: "More than usual", drift_down: "Less than usual", vanished: "Vanished" };
 export const driftLabel = labelOf(DRIFT_LABEL);
 

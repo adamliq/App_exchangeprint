@@ -44,8 +44,8 @@ _UNVARIED = _f("tpl_variety", "<=", 0.5, 1.0, "few different subjects in its his
 _LURE = "credential_lure|payment_lure|document_lure"
 _IMITATION = "lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike"
 # What ordinary mail does not do: counts against every benign pattern.
-_NOT_BENIGN = Pred("sig", "novel_source_net|recipient_fanout|internal_spread|external_forwarding|"
-                   "large_external_send|reply_to_suspect|" + _IMITATION,
+_NOT_BENIGN = Pred("sig", "threat_list|novel_source_net|recipient_fanout|internal_spread|"
+                   "external_forwarding|large_external_send|reply_to_suspect|" + _IMITATION,
                    weight=2.0, text="unusual behaviour")
 
 LIBRARY: tuple[PatternDef, ...] = (

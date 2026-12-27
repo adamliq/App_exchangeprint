@@ -71,7 +71,7 @@ counts are quantised to 2^j - 1, so `ln(1+qn)` is `j * LN2` with `LN2 = 0.693147
 exchangeprint/        Python package (stdlib + numpy; numpy only in store.py)
 tests/                pytest
 splunk/app/exchangeprint/   the Splunk app      splunk/ui/   JS engine, UI, build, tests
-splunk/{README,APPINSPECT}.md       docs/{CATALOGUE.md,demo/,.nojekyll}   screenshots/   releases/
+splunk/{README,APPINSPECT}.md       docs/{CATALOGUE.md,demo/,.nojekyll}
 ```
 
 Python and JS modules have the same names (`splunk/ui/src/engine/<name>.js`) and the same function
@@ -89,7 +89,7 @@ Flat dataclass `Config`, `to_dict()`, `from_dict()` (unknown keys ignored, types
 | own_domains | [] | accepted domains; `*.x` not needed, subdomains are own too |
 | partner_domains, protected_domains, vips | [] | extra look-alike targets; `vips` are local parts (`jane.doe`) |
 | known_senders | [] | authorised simulation / bulk tools (address, domain or CIDR): stay in the report, `suppressed: "known sender"`, risk capped at 2. Every message must match. An address is only a claim, so an address or domain entry does not count beside `threat_list`, `novel_source_net` or `own_domain_spoof`; a CIDR entry always does |
-| threat_senders | [] | address, domain or CIDR; signal `threat_list` |
+| threat_senders | [] | address, domain or CIDR; signal `threat_list`; its sessions are always PATTERN, however ordinary they look or well known they are |
 | subject_mode | "redacted" | `redacted` or `none` |
 | idle_gap / max_session | 7200 / 86400 | seconds |
 | min_events_rcp | 10 | |
@@ -307,7 +307,7 @@ analyst's churn list below; such sessions are results, not anomalies). **CLUSTER
 sender domain for `snd:`/`dom:` external, else entity; `net:` copies do not count) at ≥ cluster_threshold, each with a signal of severity 3, or of severity 2 when some
 mail was not blocked and nn < cluster_max_nn (blocked spam runs look alike every day). The search is quadratic, so it compares at
 most 3,000 different vectors, delivered mail and the strongest signals first; `cluster_skipped` counts sessions left out.
-**PATTERN** top match of family attack or abuse, score ≥ pattern_flag_score, at the pattern's own maximum confidence.
+**PATTERN** top match of family attack or abuse, score ≥ pattern_flag_score, at the pattern's own maximum confidence; and every session with the `threat_list` signal.
 **CAMPAIGN** in a campaign with a flagged attack member and ≥ 2 days or ≥ 2 cluster keys.
 `tune`: leave-one-out over at most `tune_max_queries` rows by even stride, without the warm-up days; a session with nothing but
 everyday change can be no outlier and scores 1. `suggested = round(clamp(p0.1 - 0.02, 0.6, 0.8), 4)`: about one ordinary session in a
@@ -464,13 +464,22 @@ App id, view, bundle and macro prefix are all `exchangeprint`. Macros (admin-wri
 sentinel row `received="~end"`. `StartDate`, `EndDate` and `Index` are not fetched.
 
 Because `_time` can differ from `Received`, slices are padded by an hour and rows outside the
-window by `Received` are dropped. Slices are one day (one hour above 200k rows a day); export endpoint with job
-fallback; retries; missing sentinel = incomplete slice = retry, then error, never a silent partial. Row cap 1 000 000 per
+window by `Received` are dropped. When the rows show a larger difference (a time zone read wrongly), the ends are read as
+far out as that, up to 24 hours; beyond that a warning says that mail may be missing. Slices are one day (one hour above 200k rows a day); export endpoint with job
+fallback; retries; missing sentinel = incomplete slice = retry, then error, never a silent partial. The census ends with a sentinel too, a slice
+must bring at least the events that the census counted in the hours it holds whole, and a finished job whose messages say that results are incomplete is
+retried like a failed one; other warnings of a job are passed on. Row cap 1 000 000 per
 job (configurable), refused before fetching with the choices.
 
 One engine worker (`engine.worker.mjs` + `engine.host.mjs`), page-thread fallback. RPC as webprint; methods `init, setConfig,
 getConfig, plan, buildBaseline, tune, detect, importState, exportState, clear, layoutGraph, cancel`. The worker returns the report;
-the page-side `ReportModel` answers every view query. No network call except Splunk's own REST on the same origin.
+the page-side `ReportModel` answers every view query. A job can be cancelled until its result is kept: from the progress event
+with `final` on it runs to its end, and the page reports what the engine answers, not what it asked for. The demo keeps its baseline
+and settings in memory only.
+
+`own_domains` and `subject_mode` shape what a baseline learns. A change of them is saved but waits: the baseline goes on with
+the values it was built with (`built_with` in its summary) until it is rebuilt, and the page says so. Only own domains equal to those
+the baseline already uses apply at once, as a confirmation. No network call except Splunk's own REST on the same origin.
 
 Views: `overview, anomalies, patterns, campaigns, senders (Threat senders), mailboxes, graph, investigate, data, settings`.
 
@@ -493,7 +502,9 @@ fires and does not fire, patterns, campaigns and chain, analyst caps, allow-list
 CLI exit codes, `test_end_to_end` (every planted scenario and trap; false positives on ordinary sessions ≤ max(3, 2 %) flagged and 0 likely
 malicious), `test_js_parity` (canonical report and state equal; second seed; allow-list; Graph-shaped input), `test_splunk_app` (deterministic package, check_package,
 AppInspect when installed), `test_wording` (forbidden claims: "opened", "clicked", "SPF failed", "malicious attachment", "credentials stolen",
-"spoofing confirmed"). JS: node tests and Playwright specs (every tab and theme, demo parity badge, Data view against a mocked splunkd).
+"spoofing confirmed"). JS: node tests and Playwright specs (every tab and theme, demo parity badge, and
+`splunk.spec.cjs`: the Data view with the real engine against a mocked splunkd, whose report must equal the Python engine's). The hand-written
+test report must keep the engine's report shape and library version (`node tools/fixture_library.mjs`).
 
 ## 15. Left out of v1, on purpose
 

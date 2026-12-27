@@ -2,7 +2,7 @@
 // proportion bars, sparklines and the copy button.
 import { copyText } from "../download.js";
 import { DASH } from "../format.js";
-import { TYPE_LABEL, VERDICT_LABEL } from "../labels.js";
+import { conflictLabel, TYPE_LABEL, VERDICT_LABEL } from "../labels.js";
 
 export const Card = ({ title, sub, actions, children, style, className = "" }) => (
   <section class={`ep-card ${className}`} style={style}>
@@ -132,7 +132,7 @@ export const forcedColors = () => { try { return matchMedia("(forced-colors: act
 export function AllowBadge({ mark, conflicts }) {
   if (!mark) return null;
   return mark === "conflict"
-    ? <span class="ep-tag ep-al conflict" data-testid="al-conflict" title={`On the allow-list, but shown because of: ${(conflicts || []).join(", ")}`}><span aria-hidden="true">{"\u26a0"} </span>Allow-listed, conflict</span>
+    ? <span class="ep-tag ep-al conflict" data-testid="al-conflict" title={`On the allow-list, but shown because of: ${(conflicts || []).map(conflictLabel).join(", ")}`}><span aria-hidden="true">{"\u26a0"} </span>Allow-listed, conflict</span>
     : <span class="ep-tag ep-al" data-testid="al-badge" title="On the allow-list: left out of totals and ranked last. Scores are unchanged.">Allow-listed</span>;
 }
 

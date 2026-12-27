@@ -45,6 +45,9 @@ export async function* chunksOf(stream) {
   }
 }
 
+/** What Splunk says of a search that ended without all of its events, although the job is "done". */
+const INCOMPLETE = /\bincomplete\b|partial results|ended prematurely|terminated (early|prematurely)|unable to distribute|only part of/i;
+
 function messagesOf(json) {
   const m = json?.messages || json?.entry?.[0]?.content?.messages || [];
   return m.map((x) => `${x.type}: ${x.text}`);
@@ -171,14 +174,13 @@ export class SplunkClient {
     return json?.entry?.[0]?.content || {};
   }
 
+  /** The warnings and errors of a finished job. One that says the result lacks events throws, as a
+   * fault that may pass; any other (a broken automatic lookup, say) does not touch the rows. */
   static jobWarnings(c) {
-    const out = [];
-    if (c.isFinalized === true || c.isFinalized === "1") out.push("The search was finalized (stopped early) - results cover only part of the time range.");
-    for (const m of c.messages || []) {
-      const type = String(m.type || "").toUpperCase();
-      if (type === "ERROR" || type === "FATAL" || type === "WARN") out.push(`${type}: ${m.text}`);
-    }
-    return out;
+    const said = (c.messages || []).filter((m) => /^(WARN|ERROR|FATAL)$/i.test(m.type)).map((m) => `${String(m.type).toUpperCase()}: ${m.text}`);
+    const lost = said.find((t) => t.startsWith("FATAL") || INCOMPLETE.test(t));
+    if (lost) throw new SplunkError(`Splunk could not read every event: ${lost}`, { messages: said, job: c, transient: true });
+    return said;
   }
 
   /** Poll until done; failed jobs throw; finalized jobs throw with finalized=true. */
@@ -216,9 +218,9 @@ export class SplunkClient {
   /**
    * A search run as a job, its results streamed as one CSV text (header once). Pages are
    * requested `pagesInFlight` at a time and delivered in order; `onPage({offset, rows})` marks
-   * checkpoints. The job is deleted at the end, on success or failure.
+   * checkpoints, `onWarning(text)` passes on what Splunk said about the search. The job is deleted at the end, on success or failure.
    */
-  jobCsv(search, { earliest, latest, signal, onProgress, onPage, startOffset = 0 } = {}) {
+  jobCsv(search, { earliest, latest, signal, onProgress, onWarning, onPage, startOffset = 0 } = {}) {
     const self = this;
     const enc = new TextEncoder();
     let sid = null, total = 0, offset = startOffset, header = null, done = false;
@@ -236,6 +238,7 @@ export class SplunkClient {
         sid = await self.createJob(search, { earliest, latest, signal });
         try {
           const st = await self.waitForJob(sid, { signal, onProgress });
+          for (const w of SplunkClient.jobWarnings(st)) onWarning?.(w);
           total = Number(st.resultCount || 0);
         } catch (e) { await self.deleteJob(sid); throw e; }
         for (let k = 0; k < self.pagesInFlight; k++) next();

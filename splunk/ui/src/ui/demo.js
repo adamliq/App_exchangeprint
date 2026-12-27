@@ -2,7 +2,7 @@
 // the canonical report with the Python engine's digest (manifest.json). Without the browser engine
 // it opens the Python report itself after checking its digest, and says so.
 import { canonical } from "../engine/jsonio.js";
-import { readMaybeGzip } from "./download.js";
+import { readText } from "../ingest/files.js";
 
 export async function sha256Hex(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -19,7 +19,7 @@ export async function runDemo(api, base, { entries = null, signal = null, onProg
   const man = await (await get(`${base}manifest.json`)).json();
   const want = man.report.canonical_sha256;
   if (!api.has("detect")) {
-    const text = await readMaybeGzip(await (await get(base + man.report.file)).arrayBuffer());
+    const text = await readText(await (await get(base + man.report.file)).arrayBuffer());
     const report = JSON.parse(text);
     const got = await sha256Hex(canonical(report));
     return { run: api.open(report, { label: "demo", source: "python" }), badge: got === want

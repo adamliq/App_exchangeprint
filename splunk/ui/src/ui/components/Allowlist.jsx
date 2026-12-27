@@ -23,10 +23,10 @@ export function checkEntry({ item, reason, expires }) {
 export function AllowNote() {
   const { model, showListed, setShowListed, investigate } = useContext(Ctx);
   const a = model.r.allowlist;
-  if (!a) return null;
-  const entities = [...new Set(a.conflicts.map((c) => c.entity))];
+  const entities = [...new Set((a?.conflicts || []).map((c) => c.entity))];
+  if (!a || !(a.suppressed.anomalies || entities.length)) return null;
   return (
-    <div data-testid="al-note">
+    <div class="ep-al-note" data-testid="al-note">
       {a.suppressed.anomalies > 0 && <div class="ep-row ep-small">
         <button class={`ep-btn sm${showListed ? " on" : ""}`} type="button" aria-pressed={showListed ? "true" : "false"} data-testid="al-toggle" onClick={() => setShowListed(!showListed)}>Show allow-listed ({fmtNum(a.suppressed.anomalies)})</button>
         <span class="ep-muted">Findings of senders on the allow-list are left out of the totals. Their scores are unchanged.</span></div>}
@@ -57,8 +57,8 @@ export function AllowDialog({ item: first, onClose }) {
   return (
     <Modal title="Add to the allow-list" onClose={onClose} testid="al-dialog">
       <form class="ep-form" onSubmit={save}>
-        <p class="ep-small ep-muted">Findings of an allow-listed sender are still analysed and marked, but left out of the totals and ranked last. The sender address is as claimed, so mail that arrives
-          from a network new for that sender, look-alike domains, threat-list hits and full chains are always shown.</p>
+        <p class="ep-small ep-muted">Findings of an allow-listed sender are still analysed and marked, but left out of the totals and ranked last. Threat-list hits, look-alike domains and
+          full chains are always shown. A sender address is only a claim, so for an address or a domain, mail from a new network and every severity 3 signal are shown too. An IP address or range covers a sender only when all its mail came from there.</p>
         <label class="ep-field">Address, domain, IP address or range<input value={item} data-testid="al-item" onInput={(e) => { setItem(e.target.value); setError(""); }} spellcheck={false} /></label>
         {domain && <button class="ep-link ep-small" type="button" onClick={() => setItem(domain)}>Use the whole domain {domain} instead</button>}
         <label class="ep-field">Reason<input value={reason} maxLength={REASON_MAX} data-testid="al-reason" onInput={(e) => { setReason(e.target.value); setError(""); }} /></label>
@@ -90,7 +90,7 @@ function ImportDialog({ file, onClose }) {
 }
 
 export function AllowCard() {
-  const { allow, changeAllow, askAllow, api } = useContext(Ctx);
+  const { allow, changeAllow, askAllow, allowStorage } = useContext(Ctx);
   const [file, setFile] = useState(null);
   const input = useRef(null);
   const pick = async (f) => { if (f) setFile({ name: f.name, ...parseText(new Uint8Array(await f.arrayBuffer()), null, f.name) }); };
@@ -111,7 +111,7 @@ export function AllowCard() {
           <td><span class="ep-row" style={{ flexWrap: "nowrap" }}><button class="ep-btn sm" type="button" aria-label={`Edit ${e.item}`} onClick={() => askAllow(e.item)}>Edit</button>
             <button class="ep-btn sm" type="button" aria-label={`Remove ${e.item}`} onClick={() => changeAllow(allow.filter((x) => x.item !== e.item))}>Remove</button></span></td></tr>)}</tbody></table></div>
         : <p class="ep-muted">The list is empty.</p>}
-      <p class="ep-small ep-muted">Kept in this browser only{api.storage === "memory" ? ", until this tab closes" : ""}. To use it with the command line, export it and pass <span class="ep-mono">--allowlist FILE</span>.</p>
+      <p class="ep-small ep-muted">Kept in this browser only{allowStorage === "memory" ? ", until this tab closes" : ""}. To use it with the command line, export it and pass <span class="ep-mono">--allowlist FILE</span>.</p>
       {file && <ImportDialog file={file} onClose={() => setFile(null)} />}
     </Card>
   );

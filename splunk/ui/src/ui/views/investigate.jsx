@@ -17,7 +17,7 @@ function Found({ title, rows, cols, onOpen, name }) {
   return (
     <Card title={`${title} (${fmtNum(rows.length)})`}>
       <div class="ep-table-wrap"><table class="ep-table"><thead><tr>{cols.map(([l, , n]) => <th key={l} class={n ? "num" : ""}>{l}</th>)}</tr></thead>
-        <tbody>{rows.slice(0, 20).map((r) => <tr key={name(r)}>{cols.map(([l, f, n], i) => <td key={l} class={n ? "num" : i ? "" : "ep-wrap"}>{i || !onOpen ? f(r) : <button class="ep-link ep-mono" type="button" onClick={() => onOpen(r)}>{f(r)}</button>}</td>)}</tr>)}</tbody></table></div>
+        <tbody>{rows.slice(0, 20).map((r) => <tr key={name(r)}>{cols.map(([l, f, n], i) => <td key={l} class={n ? "num" : i ? "" : "ep-wrap ep-name"}>{i || !onOpen ? f(r) : <button class="ep-link ep-mono" type="button" onClick={() => onOpen(r)}>{f(r)}</button>}</td>)}</tr>)}</tbody></table></div>
       {rows.length > 20 && <p class="ep-small ep-muted">The first 20 of {fmtNum(rows.length)}.</p>}
     </Card>
   );
@@ -43,18 +43,19 @@ export function InvestigateView() {
   return (
     <div>
       <Card title={<span class="ep-break">{q}</span>} sub={`Searched as ${{ text: "words in subjects and descriptions", ip: "an IP address or range", entity: "an entity", campaign: "a campaign", address: "an address", domain: "a domain and its subdomains" }[f.q.kind]}. Only this run is searched, nothing is fetched.`}
-        actions={<>{f.q.kind === "entity" && f.sessions.length > 0 && <button class="ep-btn sm" type="button" onClick={() => showGraph({ scope: "entity", value: f.q.value })}>Show in graph</button>}
+        actions={<>{f.q.kind === "entity" && model.graph({ scope: "entity", value: f.q.value }).nodes.length > 0 && <button class="ep-btn sm" type="button" onClick={() => showGraph({ scope: "entity", value: f.q.value })}>Show in graph</button>}
           <button class="ep-btn sm" type="button" onClick={() => investigate("")}>New search</button></>}>
         {nothing ? <Empty title="Not in this run">Nothing matches. The sender and mailbox tables list every flagged entity but only the 500 busiest others, so a quiet, unremarkable sender may be missing here and still be in the raw events.</Empty>
           : <dl class="ep-kv" data-testid="lookup-summary">
             <dt>Sessions</dt><dd>{fmtNum(f.sessions.length)}, {fmtNum(f.sessions.filter((s) => s.types.length).length)} flagged</dd>
             <dt>Highest risk</dt><dd>{f.maxRisk >= 0 ? <Risk score={f.maxRisk} /> : DASH}</dd>
+            {f.received && <><dt>Suspicious mail received</dt><dd>{fmtNum(f.received.delivered)} delivered (may be in Junk), {fmtNum(f.received.blocked)} blocked</dd></>}
             <dt>Found as</dt><dd>{[[f.senders, "sender"], [f.domains, "domain"], [f.networks, "network"]].filter(([l]) => l.length).map(([l, n]) => plural(l.length, n)).concat(f.mailboxes.length ? [plural(f.mailboxes.length, "mailbox", "mailboxes")] : []).join(", ") || DASH}</dd>
             <dt>Campaigns</dt><dd>{f.campaigns.length ? f.campaigns.map((c, i) => <span key={c}>{i ? ", " : ""}<button class="ep-link" type="button" onClick={() => openCampaign(c)}>{c}</button></span>) : DASH}</dd></dl>}
       </Card>
       {!nothing && <div class="ep-grid split" style={{ marginTop: "14px" }}>
         <div class="ep-grid">
-          <Card title={`Sessions (${fmtNum(rows.length)})`} sub="Sessions of a matching entity, and anomalies whose sender and recipient pairs match.">
+          <Card title={`Sessions (${fmtNum(rows.length)})`} sub="Sessions of a matching entity, anomalies whose sender and recipient pairs match, and those of a mailbox's suspicious senders. An anomaly lists at most 25 of its pairs, so other recipients may be missing here.">
             <VirtualTable columns={columns} rows={rows} sort={sort} onSort={setSort} height={360} freeze={2} selectedKey={focus.session} onRowClick={(r) => setFocus((x) => ({ ...x, session: r.session_id }))} label="Matching sessions" />
           </Card>
           <Found title="Senders" rows={f.senders} name={(r) => r.key} cols={senderCols("Address")} onOpen={goEntity("snd")} />
@@ -63,7 +64,7 @@ export function InvestigateView() {
           <Found title="Mailboxes" rows={f.mailboxes} name={(r) => r.address} onOpen={goEntity("rcp", "address")} cols={[["Mailbox", (r) => r.address], ["Risk", (r) => <Risk score={r.max_risk} />, 1], ["Furthest stage", (r) => (r.stage ? stageLabel(r.stage) : DASH)],
             ["Suspicious delivered", (r) => fmtNum(r.suspicious_delivered), 1], ["Blocked", (r) => fmtNum(r.suspicious_blocked), 1], ["Replied", (r) => (r.engaged ? "yes" : "no")], ["Unusual sending", (r) => (r.misuse || []).map(sigLabel).join(", ") || DASH]]} />
         </div>
-        <SideCard><SessionPanel sid={focus.session || (rows.length === 1 ? rows[0].session_id : null)} /></SideCard>
+        <SideCard open={focus.session}><SessionPanel sid={focus.session || (rows.length === 1 ? rows[0].session_id : null)} /></SideCard>
       </div>}
     </div>
   );

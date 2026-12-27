@@ -1,14 +1,15 @@
 // Everything about one session: triage, signals, patterns with their evidence, timing, campaign and
 // cluster, who wrote to whom, neighbours and the fingerprint.
-import { useContext } from "preact/hooks";
+import { useContext, useEffect, useRef } from "preact/hooks";
 import { Ctx } from "../app.jsx";
 import { AllowBadge, Card, CopyButton, Empty, FamilyTag, InvestigateButton, MixBar, Risk, TypeBadge, Verdict } from "./basic.jsx";
 import { VirtualTable } from "./VirtualTable.jsx";
 import { partsOf, STATUS_ORDER } from "../charts.jsx";
 import { DASH, fmtBytes, fmtDur, fmtNum, fmtPct, fmtScore, fmtTime, plural } from "../format.js";
-import { directionLabel, kindLabel, NOTE, outcomeLabel, readable, sendingLabel, sigLabel, statusLabel, timingLabel } from "../labels.js";
+import { directionLabel, kindLabel, markField, markLabel, NOTE, outcomeLabel, readable, sendingLabel, sigLabel, statusLabel, timingLabel } from "../labels.js";
 import { rawEventsSpl } from "../env.js";
 import { splitEntity } from "../model/report.js";
+import { claimed } from "../../engine/config.js";
 
 /** A link to the raw events in Splunk's search, or a disabled button outside Splunk. */
 export function RawEvents({ entity, start, end }) {
@@ -40,11 +41,22 @@ const EDGE_COLUMNS = [
 ];
 /** One value of a cross-session mark: times and durations in readable form. */
 const markValue = (k, x) => (/^first/.test(k) ? fmtTime(x) : k === "delay_s" ? fmtDur(x) : k === "share" ? fmtPct(x) : Array.isArray(x) ? x.join(", ") : String(x));
-const MARK_LABEL = { delay_s: "after" };
-const markText = (m) => Object.entries(m).filter(([, x]) => x !== null).map(([k, x]) => `${MARK_LABEL[k] || readable(k).toLowerCase()} ${markValue(k, x)}`).join("; ");
+const markText = (m) => Object.entries(m).filter(([, x]) => x !== null).map(([k, x]) => `${markField(k)} ${markValue(k, x)}`).join("; ");
+/** The address a rewritten (SRS) sender claims to forward for: "srs=<domain>=<user>@<forwarder>". */
+export function Forwarded({ address }) {
+  const from = claimed(String(address ?? ""));
+  return from ? <><dt>Forwarded</dt><dd>Exchange or another forwarder rewrote this sender. <span class="ep-mono ep-break">{address.split("@").pop()}</span> passed on mail that claims to come from <span class="ep-mono ep-break">{from}</span>. Only the forwarder vouches for that.</dd></> : null;
+}
+/** The source addresses of an anomaly or a table row, and how much of its mail has none. */
+export function Sources({ x }) {
+  const ips = x?.source_ips || [], n = x?.n_ips ?? ips.length;
+  if (!x || (!n && !x.no_ip)) return null;
+  return <><dt>Source addresses</dt><dd data-testid="sources">{n ? <><span class="ep-mono ep-break">{ips.join(", ")}</span>{n > ips.length ? ` and ${fmtNum(n - ips.length)} more` : ""}</> : "None usable"}
+    {x.no_ip > 0 && <span class="ep-muted">{n ? "; " : ": "}{plural(x.no_ip, "message")} without a usable address (blank, private or Microsoft), so an IP entry of the allow-list does not cover this sender</span>}</dd></>;
+}
 
 export function SessionPanel({ sid }) {
-  const { model, toast, openSession, openCampaign, showGraph, investigate, askAllow } = useContext(Ctx);
+  const { api, model, toast, openSession, openCampaign, showGraph, investigate, askAllow } = useContext(Ctx);
   const d = sid ? model.session(sid) : null;
   if (!d) return <Empty title={sid ? "Not in this report" : "Select a session"}>{sid ? `${sid} is a baseline session: the report keeps its id only.` : "Pick a row to see its triage, signals, matched patterns and nearest baseline sessions."}</Empty>;
   const a = d.analysis, [kind, id] = splitEntity(d.entity);
@@ -55,18 +67,20 @@ export function SessionPanel({ sid }) {
       <h2 class="ep-mono ep-break">{d.session_id}</h2>
       <div class="ep-row" style={{ margin: "6px 0" }}>
         <RawEvents entity={d.entity} start={d.start} end={d.end} />
-        {d.anomaly && <CopyButton label="Copy LLM prompt" toast={toast} title="A prompt with the local parts of addresses masked, to paste into an LLM you are allowed to use. The page sends nothing." text={() => model.prompt(d.session_id)} />}
+        {d.anomaly && <CopyButton label="Copy LLM prompt" toast={toast} title="A prompt with the local parts of addresses and the names of VIPs masked, to paste into an LLM you are allowed to use. The page sends nothing." text={() => model.prompt(d.session_id, api.config?.vips)} />}
         {d.anomaly && <button class="ep-btn sm" type="button" onClick={() => showGraph({ scope: "entity", value: d.entity })}>Show in graph</button>}
         {kind !== "rcp" && id !== "<>" && <button class="ep-btn sm" type="button" onClick={() => askAllow(id)}>Allow-list{"\u2026"}</button>}
       </div>
       {d.display && <p class="ep-break" style={{ margin: "4px 0" }}>{d.display}</p>}
       <dl class="ep-kv">
         <dt>Entity</dt><dd><span class="ep-mono">{d.entity}</span> <span class="ep-muted">({d.own ? "own " : ""}{kindLabel(d.kind).toLowerCase()})</span> <InvestigateButton entity={d.entity} onInvestigate={investigate} /></dd>
+        <Forwarded address={id} />
         <dt>Window</dt><dd>{fmtTime(d.start)} {"\u2192"} {fmtTime(d.end)} ({fmtDur(d.end - d.start)})</dd>
         <dt>Volume</dt><dd>{plural(d.messages, "message")}, {plural(d.recipients, "recipient row")}{d.directions ? ` (${Object.keys(d.directions).map(directionLabel).join(", ").toLowerCase()})` : ""}</dd>
         <dt>Result</dt><dd>{d.types?.length ? <span class="ep-ev">{d.types.map((t) => <TypeBadge type={t} key={t} />)}</span> : "Not flagged"} <AllowBadge mark={d.mark} conflicts={d.allowlisted?.conflicts} /></dd>
         <dt>Outcome</dt><dd data-testid="session-outcome">{outcomeLabel(d.outcome)}</dd>
         <dt>Similarity</dt><dd>{fmtScore(d.nn_score)}{typeof d.own_history_score === "number" ? ` (own history ${fmtScore(d.own_history_score)})` : ""}{d.nn_session && <> to <Sid s={d.nn_session} /></>}</dd>
+        <Sources x={d.features} />
         {d.timing && <><dt>Timing</dt><dd>{timingLabel(d.timing)}</dd></>}
         {d.sending && <><dt>Looks sent by</dt><dd title="Descriptive only: never changes the risk">{sendingLabel(d.sending.mode || d.sending)}{d.sending.reasons?.length ? `: ${d.sending.reasons.join("; ")}` : ""}</dd></>}
         {d.clusterInfo && <><dt>Cluster</dt><dd>{d.clusterInfo.id}: {plural(d.clusterInfo.size, "near-identical session")}, {d.clusterInfo.cluster_keys} separate senders, similarity {fmtScore(d.clusterInfo.min_similarity)}{"\u2013"}{fmtScore(d.clusterInfo.max_similarity)}</dd></>}
@@ -87,12 +101,13 @@ export function SessionPanel({ sid }) {
       </>}
       <h3>Key signals</h3>
       {d.signals.length ? d.signals.map((s, i) => (
-        <div class="ep-sig" key={i}><span class="sev">{s.severity ? `${s.pillar} \u00b7 sev ${s.severity}` : "signal"}</span><span class="ep-break"><b>{sigLabel(s.kind)}</b>{s.text ? `: ${s.text}` : ""}</span></div>))
+        <div class="ep-sig" key={i}><span class="sev">{s.severity ? `${s.pillar} \u00b7 sev ${s.severity}` : "signal"}</span><span class="ep-break"><b>{sigLabel(s.kind)}</b>{s.text ? `: ${s.text}` : ""}
+          {s.details?.length > 0 && <span class="ep-sig-details">{s.details.slice(0, 6).map((x, j) => <span key={j}>{x}</span>)}{s.details.length > 6 && <span>{fmtNum(s.details.length - 6)} more</span>}</span>}</span></div>))
         : <div class="ep-muted ep-small">None: the session matched the baseline.</div>}
       {d.anomaly && <><h3>Matched patterns</h3>
         {d.matched_patterns?.length ? d.matched_patterns.map((m) => <PatternEvidence key={m.id} m={m} model={model} />) : <div class="ep-muted ep-small">No library pattern matched.</div>}</>}
       {d.marks && Object.keys(d.marks).length > 0 && <><h3>Links to other sessions</h3>
-        <dl class="ep-kv">{Object.entries(d.marks).map(([k, v]) => [<dt key={k}>{readable(k)}</dt>, <dd key={`${k}-v`}>{markText(v)}</dd>])}</dl></>}
+        <dl class="ep-kv">{Object.entries(d.marks).map(([k, v]) => [<dt key={k}>{markLabel(k)}</dt>, <dd key={`${k}-v`} class="ep-break">{markText(v)}</dd>])}</dl></>}
       {d.related?.length > 0 && <><h3>Related sessions</h3><div class="ep-ev ep-small">{d.related.map((r) => <Sid s={r} key={r} />)}</div></>}
       {d.edges?.length > 0 && <><h3>Who wrote to whom ({fmtNum(d.edges.length)})</h3>
         <p class="ep-small ep-muted">{NOTE.delivered} {NOTE.subject}</p>
@@ -104,6 +119,11 @@ export function SessionPanel({ sid }) {
   );
 }
 
-/** The sticky card at the right of a split view. */
-export const SideCard = ({ children }) => <Card className="ep-side">{children}</Card>;
+/** The sticky card at the right of a split view. In a narrow window it stands below the table, so a
+ * newly opened item (`open`, its key) is scrolled into view there. */
+export function SideCard({ open = null, children }) {
+  const box = useRef(null);
+  useEffect(() => { if (open && matchMedia("(max-width: 1200px)").matches) box.current?.scrollIntoView({ block: "start" }); }, [open]);
+  return <div class="ep-side-box" ref={box}><Card className="ep-side">{children}</Card></div>;
+}
 

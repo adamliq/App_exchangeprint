@@ -13,7 +13,7 @@ import { download } from "../download.js";
 export const sessionColumns = (model, investigate) => [
   { key: "risk", label: "Risk", width: 96, num: true, render: (r) => <Risk score={r.risk} /> },
   { key: "entity", label: "Entity", width: 260, render: (r) => <EntityCell entity={r.entity} onInvestigate={investigate} /> },
-  { key: "verdict", label: "Verdict", width: 136, render: (r) => (r.mark ? <AllowBadge mark={r.mark} /> : <Verdict verdict={r.verdict} />), title: (r) => VERDICT_LABEL[r.verdict] || "Not flagged" },
+  { key: "verdict", label: "Verdict", width: 158, render: (r) => (r.mark ? <AllowBadge mark={r.mark} /> : <Verdict verdict={r.verdict} />), title: (r) => VERDICT_LABEL[r.verdict] || "Not flagged" },
   { key: "signals", label: "Signals", width: 270, grow: true, sortable: false, render: (r) => r.signals.map(sigLabel).join(", ") || DASH },
   { key: "types", label: "Types", width: 96, sortable: false, render: (r) => <TypeChips types={r.types} />, title: (r) => r.types.map((t) => TYPE_LABEL[t] || t).join("\n") || "Not flagged" },
   { key: "pattern", label: "Top pattern", width: 200, render: (r) => (r.pattern ? model.patternName(r.pattern) : DASH) },
@@ -30,7 +30,7 @@ export const sessionColumns = (model, investigate) => [
 
 export function AnomaliesView() {
   const { model, focus, setFocus, investigate, showListed, toast } = useContext(Ctx);
-  const [f, setF] = useState(() => ({ scope: "anomalies", type: "", verdict: "", kind: "", pattern: "", campaign: "", text: "", ...(focus.filter || {}) }));
+  const [f, setF] = useState(() => ({ scope: "anomalies", type: "", verdict: "", kind: "", pattern: "", campaign: "", text: "", entity: "", ...(focus.filter || {}) }));
   const [sort, setSort] = useState({ key: "risk", dir: "desc" });
   useEffect(() => { if (focus.filter) setFocus((x) => ({ ...x, filter: null })); }, []);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -55,13 +55,14 @@ export function AnomaliesView() {
           <FacetSelect label="Pattern" any="Any pattern" value={f.pattern} options={facets.patterns} onChange={set("pattern")} name={(v) => model.patternName(v)} />
           <FacetSelect label="Campaign" any="Any campaign" value={f.campaign} options={facets.campaigns} onChange={set("campaign")} />
           <input class="ep-input" type="search" placeholder="Filter entity, text or signal" aria-label="Filter entity, text or signal" value={f.text} onInput={(e) => set("text")(e.target.value)} style={{ flex: "1 1 180px" }} />
-          {filtered && <button class="ep-btn sm" type="button" onClick={() => setF((x) => ({ scope: x.scope, type: "", verdict: "", kind: "", pattern: "", campaign: "", text: "" }))}>Clear filters</button>}
+          {f.entity && <span class="ep-small" data-testid="entity-filter">Only the anomalies of <b class="ep-mono ep-break">{f.entity}</b></span>}
+          {filtered && <button class="ep-btn sm" type="button" onClick={() => setF((x) => ({ scope: x.scope, type: "", verdict: "", kind: "", pattern: "", campaign: "", text: "", entity: "" }))}>Clear filters</button>}
         </div>
         <VirtualTable columns={columns} rows={rows} sort={sort} onSort={setSort} height={620} freeze={2} selectedKey={focus.session} label={f.scope === "all" ? "Sessions" : "Anomalies"}
           onRowClick={(r) => setFocus((x) => ({ ...x, session: r.session_id }))} rowClass={(r) => (r.mark === "listed" ? "ep-al-dim" : "")} />
         {facets.signals.length > 0 && <p class="ep-small ep-muted">Most common signals: {facets.signals.slice(0, 8).map(([k, n]) => `${sigLabel(k)} (${fmtNum(n)})`).join(", ")}.</p>}
       </Card>
-      <SideCard><SessionPanel sid={focus.session} /></SideCard>
+      <SideCard open={focus.session}><SessionPanel sid={focus.session} /></SideCard>
     </div>
   );
 }

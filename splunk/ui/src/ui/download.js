@@ -21,12 +21,3 @@ export async function copyText(text) {
   ta.remove();
   return ok;
 }
-
-/** gzip-aware text of a File or ArrayBuffer. */
-export async function readMaybeGzip(file) {
-  const buf = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer());
-  if (buf[0] === 0x1f && buf[1] === 0x8b) {
-    return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
-  }
-  return new TextDecoder().decode(buf);
-}

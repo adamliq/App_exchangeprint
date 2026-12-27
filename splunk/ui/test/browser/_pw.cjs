@@ -18,12 +18,12 @@ function loadPlaywright() {
 const pw = loadPlaywright();
 const skip = !pw ? "Playwright is not installed" : !fs.existsSync(path.join(DIST, "index.html")) ? "no built page: run node build.mjs --harness" : false;
 
-/** A browser and a server for one spec: {browser, server, open, openReport, close}. mock: serve mock-engine.mjs as the engine. */
-async function start({ mock = false } = {}) {
+/** A browser and a server for one spec: {browser, server, open, openReport, close}. mock: serve mock-engine.mjs as the engine; roots: more folders to serve; routes(req, res, url, body): a mock splunkd, asked first. */
+async function start({ mock = false, roots = {}, routes: own = null } = {}) {
   const send = (res, file, type) => { res.writeHead(200, { "content-type": type, "cache-control": "no-store" }); res.end(fs.readFileSync(file)); return true; };
-  const routes = (req, res, url) => (mock && url.pathname === "/engine.host.mjs" ? send(res, path.join(__dirname, "mock-engine.mjs"), "text/javascript")
+  const routes = (req, res, url, body) => (own?.(req, res, url, body) ? true : mock && url.pathname === "/engine.host.mjs" ? send(res, path.join(__dirname, "mock-engine.mjs"), "text/javascript")
     : url.pathname === "/fixture-report.json" ? send(res, FIXTURE, "application/json") : false);
-  const server = await serve({ roots: { "/": DIST, "/demo-data/": DEMO }, routes });
+  const server = await serve({ roots: { "/": DIST, "/demo-data/": DEMO, ...roots }, routes });
   const browser = await pw.chromium.launch({ headless: true });
   const contexts = [];
   /** Open the page; query e.g. "?source=files". Errors of the page are collected. */

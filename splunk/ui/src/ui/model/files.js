@@ -1,10 +1,13 @@
 // What a dropped file is, from its name and first characters.
-const REPORT = /^\s*\{[\s\S]{0,4000}?"exchangeprint"\s*:/;
+const REPORT = /^\s*\{(?:\s*"(?:allowlist|anomalies)"\s*:|[\s\S]{0,4000}?"exchangeprint"\s*:)/;
+// a field of a message trace: such a file is events, whatever its name ("message trace report.json")
+const TRACE = /"(?:message_?trace_?id|recipient_?address)\\?"\s*:/i;
 
 /** "report" | "state" | "config" | "allowlist" | "events" | "unknown" */
 export function classifyFile(name, head = "") {
   const n = String(name).toLowerCase();
   if (/^state.*\.json(\.gz)?$/.test(n) || head.includes('"exchangeprint_state"')) return "state";
+  if (!REPORT.test(head) && TRACE.test(head)) return "events";
   if (/(allow|white)[-_. ]?list/.test(n) && /\.(csv|txt|json)$/.test(n)) return "allowlist";
   if (/config.*\.json$/.test(n)) return "config";
   if (REPORT.test(head) || /report.*\.json(\.gz)?$/.test(n)) return "report";

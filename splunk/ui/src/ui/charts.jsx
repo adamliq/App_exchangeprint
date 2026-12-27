@@ -51,7 +51,7 @@ const zoom = (t, extra = {}) => [{ type: "inside", ...extra }, { type: "slider",
   selectedDataBackground: { lineStyle: { color: t.s1 }, areaStyle: { color: t.s1, opacity: 0.25 } }, handleStyle: { color: t.surface, borderColor: t.axis },
   moveHandleStyle: { color: t.axis }, textStyle: { color: t.text2 }, labelFormatter: (v) => fmtTime(v / 1000), ...extra }];
 const timeLabels = { year: "{yyyy}", month: "{MMM}", day: "{MMM} {d}", hour: "{HH}:{mm}", minute: "{HH}:{mm}", second: "{HH}:{mm}:{ss}" };
-const timeAxis = (t) => ({ type: "time", ...axis(t), axisLabel: { ...axis(t).axisLabel, formatter: timeLabels, hideOverlap: true } });
+const timeAxis = (t) => ({ type: "time", boundaryGap: ["2%", "2%"], ...axis(t), axisLabel: { ...axis(t).axisLabel, formatter: timeLabels, hideOverlap: true } });
 const muted = (t, s) => `<span style="color:${t.text2}">${s}</span>`;
 export const verdictColor = (t, v) => ({ likely_malicious: t.critical, suspicious: t.serious, benign: t.good }[v] || t.base);
 
@@ -101,6 +101,9 @@ export function timelineOption({ points, thresholds }) {
   };
 }
 
+/** A phone or a narrow pane: axis labels must leave room for the marks. */
+const narrow = () => { try { return matchMedia("(max-width: 760px)").matches; } catch { return false; } };
+
 /** Horizontal bars, first item at the top: items [{label, value}] */
 export function rankedBarsOption({ items, valueName }) {
   const t = themeVars();
@@ -108,7 +111,7 @@ export function rankedBarsOption({ items, valueName }) {
     animation: false, grid: { left: 8, right: 40, top: 8, bottom: 8, containLabel: true },
     tooltip: tip(t, { trigger: "item", formatter: (p) => `<b>${fmtNum(p.value)}</b> ${esc(valueName)}<br/>${esc(p.name)}` }),
     xAxis: { type: "value", minInterval: 1, ...axis(t) },
-    yAxis: { type: "category", inverse: true, data: items.map((r) => r.label), ...axis(t), axisLabel: { color: t.text2, fontSize: 11, width: 240, overflow: "truncate" } },
+    yAxis: { type: "category", inverse: true, data: items.map((r) => r.label), ...axis(t), axisLabel: { color: t.text2, fontSize: 11, width: narrow() ? 150 : 240, overflow: "truncate" } },
     series: [{ type: "bar", data: items.map((r) => ({ value: r.value, name: r.label })), barMaxWidth: 16, itemStyle: { color: t.s1, borderRadius: [0, 4, 4, 0] },
       label: { show: true, position: "right", color: t.text2, fontSize: 11 } }],
   };
@@ -121,8 +124,8 @@ export function heatmapOption({ entities, kinds, cells }) {
   return {
     animation: false, grid: { left: 8, right: 16, top: 8, bottom: max > 1 ? 44 : 8, containLabel: true },
     tooltip: tip(t, { formatter: (p) => `<b>${fmtNum(p.value[2])}</b> session${p.value[2] === 1 ? "" : "s"}<br/>${esc(entities[p.value[1]])}<br/>${esc(labels[p.value[0]])}` }),
-    xAxis: { type: "category", position: "top", data: labels, ...axis(t), axisLabel: { color: t.text2, fontSize: 11, rotate: 35, width: 150, overflow: "truncate", interval: 0 }, splitLine: { show: false } },
-    yAxis: { type: "category", inverse: true, data: entities, ...axis(t), axisLabel: { color: t.text2, fontSize: 11, width: 190, overflow: "truncate", interval: 0 }, splitLine: { show: false } },
+    xAxis: { type: "category", position: "top", data: labels, ...axis(t), axisLabel: { color: t.text2, fontSize: 11, rotate: narrow() ? 90 : 35, width: 150, overflow: "truncate", interval: 0 }, splitLine: { show: false } },
+    yAxis: { type: "category", inverse: true, data: entities, ...axis(t), axisLabel: { color: t.text2, fontSize: 11, width: narrow() ? 110 : 190, overflow: "truncate", interval: 0 }, splitLine: { show: false } },
     visualMap: { show: max > 1, min: 0, max, calculable: false, orient: "horizontal", right: 16, bottom: 0, itemHeight: 100, itemWidth: 10, text: [`${max} sessions`, "0"],
       inRange: { color: max === 1 ? [t.s1, t.s1] : t.dark ? [...RAMP].reverse() : RAMP }, textStyle: { color: t.text2, fontSize: 11 } },
     series: [{ type: "heatmap", data: cells.map(([e, k, n]) => [k, e, n]), itemStyle: { borderColor: t.surface, borderWidth: 2, borderRadius: 3 } }],

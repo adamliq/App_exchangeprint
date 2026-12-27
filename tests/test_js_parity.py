@@ -222,18 +222,23 @@ def test_short_baseline_and_variants(world, tmp_path):
     for r in _records(w["baseline"][0]):
         parts[r["Received"] >= "2026-12-12"].append(r)
     early, late = (_ndjson(tmp_path / f"{n}.jsonl", p) for n, p in zip(("early", "late"), parts))
+    known = sorted({r["SenderAddress"] for r in _records(w["baseline"][0])
+                    if r["SenderAddress"] and not r["SenderAddress"].endswith("contoso.com") and "@" in r["SenderAddress"]})
     odd = {"outlier_threshold": 0.8, "cluster_threshold": 0.8, "cluster_min_entities": 2, "min_history": 1,
            "warmup_days": 0, "profile_set_cap": 20, "idle_gap": 900, "profile_ttl_days": 2, "tune_max_queries": 101,
            "known_senders": ["198.51.100.0/24", "litware.example"], "threat_senders": ["2001:db8::/32", "203.0.113.0/25"]}
     cases = [{**w, "name": "own-config"}, {**w, "name": "inferred", "config": {}},
              {**w, "name": "own-domains", "config": {"own_domains": ["contoso.com"]}},
              {**w, "name": "no-subjects", "config": {**w["config"], "subject_mode": "none"}},
+             {**w, "name": "threat-list", "config": {**w["config"], "threat_senders": known}},
              {**w, "name": "odd-config", "config": {**w["config"], **odd}},
              {**w, "name": "append", "baseline": [early], "append": [late]}]
     results = compare(cases, tmp_path / "out")
     reports = {name: assert_whole(py, "after", "next") for name, py in results.items()}
     assert "append" in results["append"]
     assert reports["inferred"]["own_domains"]["source"] == "inferred"
+    listed = [x for x in reports["threat-list"]["results"] if "threat_list" in x["signals"]]
+    assert len(listed) > 50 and all("PATTERN" in x["types"] for x in listed)
     assert len({canonical(r["anomalies"]) for r in reports.values()}) >= 4      # the settings do something
 
 

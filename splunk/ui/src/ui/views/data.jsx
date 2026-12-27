@@ -6,8 +6,9 @@ import { Card, Seg } from "../components/basic.jsx";
 import { NotAvailable } from "../model/api.js";
 import { classifyFile, headOf } from "../model/files.js";
 import { runDemo } from "../demo.js";
-import { DASH, fmtBytes, fmtDay, fmtMinute, fmtNum, fmtScore, fmtTime, plural } from "../format.js";
-import { download, readMaybeGzip } from "../download.js";
+import { DASH, fmtBytes, fmtDay, fmtMinute, fmtNum, fmtScore, fmtTime, plural, tuneNote } from "../format.js";
+import { download } from "../download.js";
+import { readText } from "../../ingest/files.js";
 
 const DAY = 86400;
 /** A date-time field's value (UTC) for an epoch, and back. */
@@ -53,7 +54,7 @@ export function DataView() {
       try {
         const kind = classifyFile(f.name, await headOf(f));
         if (kind === "events") events.push(f);
-        else if (kind === "report") { setRun(api.openText(await readMaybeGzip(await f.arrayBuffer()), f.name, allow)); setBadge(null); }
+        else if (kind === "report") { setRun(api.openText(await readText(await f.arrayBuffer()), f.name, allow)); setBadge(null); }
         else if (kind === "state") await runOp(`Import ${f.name}`, async () => { const r = await api.importState(await f.arrayBuffer()); return `Baseline of ${plural(r.state.sessions, "session")} imported.`; });
         else if (kind === "config" || kind === "allowlist") { toast(`Import ${f.name} on the Settings tab`, "warn"); setTab("settings"); }
         else toast(`${f.name}: not a file this app can read`, "error");
@@ -129,7 +130,9 @@ export function DataView() {
             <dt>Sessions</dt><dd>{fmtNum(b.sessions)}</dd><dt>Window</dt><dd>{fmtDay(b.from)} {"\u2013"} {fmtDay(b.to)}, {plural(b.days, "day")} with mail</dd>
             <dt>Own domains</dt><dd>{(b.own_domains?.domains || b.own_domains || []).join(", ") || DASH}{b.own_domains?.source ? ` (${b.own_domains.source})` : ""}</dd>
             <dt>Thresholds</dt><dd>outlier {fmtScore(b.thresholds?.outlier)}, cluster {fmtScore(b.thresholds?.cluster)}</dd></dl>}
-          {tuned && <p data-testid="tuned">Suggested outlier threshold: <b>{fmtScore(tuned.suggested)}</b>, now {fmtScore(tuned.current)}. <button class="ep-btn sm" type="button" disabled={busy} onClick={() => tune(true)}>Apply it</button></p>}
+          {api.waiting.length > 0 && <p class="ep-err" role="status" data-testid="waiting">You changed {api.waiting.map((k) => ({ own_domains: "your own domains", subject_mode: "the handling of subjects" }[k])).join(" and ")} after this baseline was built. Rebuild it for that to apply: extending it keeps the old setting.</p>}
+          {tuned && <div data-testid="tuned"><p>Suggested outlier threshold: <b>{fmtScore(tuned.suggested)}</b>, now {fmtScore(tuned.current)}. <button class="ep-btn sm" type="button" disabled={busy || tuned.suggested === tuned.current} onClick={() => tune(true)}>Apply it</button></p>
+            <p class="ep-small ep-muted">{tuneNote(tuned)}</p></div>}
           <p class="ep-small ep-muted">Kept in {api.storage === "indexeddb" ? "this browser" : "memory until this tab closes"}. The exported file (state.json.gz) also works with the command line; to import one, drop it under "Open files".</p>
         </Card>
         <Card title={`Analyses in this tab (${api.runs.length})`} sub="The last eight. Export a report from the Anomalies tab to keep it.">

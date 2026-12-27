@@ -28,13 +28,25 @@ export const stateFromText = (text) => engine.State.fromJSON(text);
 export const copyState = (state) => stateFromText(stateToText(state));
 export const stateConfig = (state) => engine.configToDict(state.config);
 
-/** The same baseline judged with another configuration. */
+/** Settings that shape what a baseline learns: which mail is inbound, and what a subject looks like. */
+export const BASELINE_KEYS = ["own_domains", "subject_mode"];
+const sameSet = (a, b) => a.length > 0 && a.length === b.length && new Set([...a, ...b]).size === a.length;
+
+/**
+ * The same baseline judged with another configuration. BASELINE_KEYS stay as the baseline was built,
+ * since a live window read in another way could not be compared with it; the page compares them with
+ * the configuration (`built_with`) and asks for a new baseline. Own domains that are exactly those
+ * the baseline uses confirm them, which needs no new one.
+ */
 export function withConfig(state, dict) {
-  state.config = checked(dict);
+  const { subject_mode, own_domains: built } = stateConfig(state), given = checkConfig(dict).own_domains;
+  const confirmed = sameSet(given, state.own_domains.domains);
+  if (confirmed) state.own_domains = { ...state.own_domains, source: "configured" };
+  state.config = checked({ ...dict, subject_mode, own_domains: confirmed ? given : built });
   return state;
 }
 
-/** What the Data tab shows about a baseline: {sessions, from, to, days, own_domains, thresholds}. */
+/** What the Data tab shows about a baseline: {sessions, from, to, days, own_domains, thresholds, built_with}. */
 export function stateSummary(state) {
   const s = JSON.parse(stateToText(state));
   const starts = (s.vectors || []).map((v) => v[2]);
@@ -47,5 +59,6 @@ export function stateSummary(state) {
     days: Array.isArray(s.days) ? s.days.length : Object.keys(s.days || {}).length,
     own_domains: s.own_domains ?? null,
     thresholds: { outlier: s.config?.outlier_threshold ?? null, cluster: s.config?.cluster_threshold ?? null },
+    built_with: Object.fromEntries(BASELINE_KEYS.map((k) => [k, s.config?.[k] ?? null])),
   };
 }

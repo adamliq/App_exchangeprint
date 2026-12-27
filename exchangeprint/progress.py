@@ -1,7 +1,7 @@
 """Progress lines for long commands: `EXCHANGEPRINT_PROGRESS {json}` on stderr, never in a report.
 
-The stage ids and labels are shared with splunk/ui/src/engine/progress.js (exported by
-jsexport). `eta_secs` gives a time left only when it can be known.
+The stage ids and labels are shared with the page's job panel (jsexport writes them to tables.json,
+splunk/ui/src/ui/components/progress-text.js reads them). `eta_secs` gives a time left only when it can be known.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ STAGES = (
     ("clusters", "Clustering sessions"),
     ("archetypes", "Finding archetypes"),
     ("campaigns", "Linking campaigns"),
-    ("analyst", "Analyst checks"),
+    ("analyst", "Heuristic triage"),
     ("tables", "Building the sender and mailbox tables"),
     ("tune", "Tuning the outlier threshold"),
     ("save", "Saving the baseline"),

@@ -10,21 +10,24 @@
 //   init         {user, storage?: "auto" | "memory", splunk?: {splunkdPath, csrf, app}, demoBase?}
 //                → {storage: "indexeddb" | "memory", state: Summary | null, config, defaults, methods}
 //   getConfig    {} → {config, defaults}
-//   setConfig    {config, replace? (default true)} → {config}   an invalid key rejects, naming it
+//   setConfig    {config, replace? (default true)} → {config, state: Summary | null}   an invalid key rejects,
+//                naming it; own_domains and subject_mode wait for the next baseline (engine.js withConfig)
 //   plan         {earliest, latest, cap?} → Plan (ingest/collect.js planSlices): events, slices, over, choices
 //   buildBaseline {source, earliest, latest, cap?, files?, append?} → {state: Summary, ingest}
 //   tune         {apply?} → the engine's tuning result
-//   detect       {source, earliest, latest, cap?, files?, learn?, allow?} → {report, ingest}
+//   detect       {source, earliest, latest, cap?, files?, learn?, allow?} → {report, ingest, state?: Summary (learn)}
 //   importState  {data: ArrayBuffer} → {state: Summary, config}
 //   exportState  {} → {name, data: ArrayBuffer}
 //   clear        {scope?: "state" | "all"} → {cleared}
 //   layoutGraph  {n, src, dst, size?, iterations?, seed?} → {pos: Float32Array [x0, y0, x1, y1, ...]}
-//   cancel       {callId?} → {cancelled}
+//   cancel       {callId?} → {cancelled}   a cancelled call rejects with AbortError and has changed nothing;
+//                one that is already keeping its result (progress with final: true) runs to its end
 //
 // source is "splunk" (default), "files" (files: [{name, data: ArrayBuffer}]) or "demo". Times are
 // epoch seconds or Splunk time modifiers ("-7d@d"). A search above the row cap rejects with
-// name "RowCapError" and detail = the Plan. Summary = {sessions, from, to, days, own_domains, thresholds}.
+// name "RowCapError" and detail = the Plan. Summary = {sessions, from, to, days, own_domains, thresholds, built_with}.
 import * as browserEngine from "./engine.js";
+import { BASELINE_KEYS } from "./engine.js";
 import { openStore } from "./store.js";
 import { layoutGraph } from "./layout.js";
 import { SplunkSource } from "../ingest/collect.js";
@@ -49,6 +52,7 @@ export class EngineHost {
   constructor(emit = () => {}, engine = browserEngine) {
     this.emit = emit;
     this.engine = engine;
+    this.openStore = openStore;
     this.calls = new Map();           // RPC call id → AbortController
     this.chain = Promise.resolve();   // tail of the EXCLUSIVE queue
     this.state = null;
@@ -66,14 +70,16 @@ export class EngineHost {
   }
 
   async init({ user = "anonymous", storage = "auto", splunk = null, demoBase = "data/" }) {
-    this.store = await openStore(user, storage);
+    this.store = await this.openStore(user, storage);
     this.client = splunk ? new SplunkClient({ splunkdPath: splunk.splunkdPath, csrf: splunk.csrf, app: splunk.app }) : null;
     this.demo = new DemoSource({ base: demoBase });
     try {
       const saved = await this.store.get("config");
       if (saved) this.config = this.engine.checkConfig(saved);
       const bytes = await this.store.get("state");
-      if (bytes) this.adopt(this.engine.stateFromText(await readText(bytes)));
+      const state = bytes ? this.engine.stateFromText(await readText(bytes)) : null;
+      if (state && saved) this.state = this.engine.withConfig(state, this.config);
+      else if (state) this.adopt(state);
     } catch (e) {
       this.warn(`The saved baseline could not be read (${e.message}); build or import it again`);
     }
@@ -83,21 +89,29 @@ export class EngineHost {
   warn(message) { this.emit({ type: "log", level: "warn", message }); }
   summary() { return this.state ? this.engine.stateSummary(this.state) : null; }
 
-  /** Make a state current; its configuration becomes the current one. */
+  /** Make a state and its configuration the current ones. */
   adopt(state) {
     this.state = state;
     this.config = this.engine.stateConfig(state);
   }
 
   /** Keep the state and the configuration in the browser; a full disk is a warning, not a failure. */
-  async save(onProgress = () => {}) {
-    onProgress({ stage: "save", done: 0, total: null });
+  async save() {
     try {
       await this.store.set("config", this.config);
       if (this.state) await this.store.set("state", await gzip(this.engine.stateToText(this.state)));
     } catch (e) {
       this.warn(`The baseline could not be saved in this browser (${e.message}); export it from the Data tab to keep it`);
     }
+  }
+
+  /** The end of a job that changes what is kept: a last look at the cancel signal, then the change
+   * and its save, which are not cancelled any more. `final` tells the page so. */
+  async commit(change, { signal, onProgress }) {
+    await checkpoint(signal);
+    onProgress({ stage: "save", done: 0, total: null, final: true });
+    change();
+    await this.save();
   }
 
   needState() {
@@ -111,7 +125,7 @@ export class EngineHost {
     this.config = this.engine.checkConfig(replace ? config : { ...this.config, ...config });
     if (this.state) this.state = this.engine.withConfig(this.state, this.config);
     await this.save();
-    return { config: this.config };
+    return { config: this.config, state: this.summary() };
   }
 
   splunk() {
@@ -134,16 +148,17 @@ export class EngineHost {
     const { chunks, ingest } = await this.rows(args, "baseline", { signal, onProgress });
     onProgress({ stage: "sessions", done: 0, total: null });
     const state = await this.engine.buildBaseline(chunks, this.config, before, { onProgress });
-    await checkpoint(signal);
-    this.adopt(state);
-    await this.save(onProgress);
+    await this.commit(() => { this.state = state; }, { signal, onProgress });
     return { state: this.summary(), ingest };
   }
 
-  async tune({ apply = false }, { onProgress }) {
+  async tune({ apply = false }, { signal, onProgress }) {
     onProgress({ stage: "tune", done: 0, total: null });
-    const result = await this.engine.tune(this.needState(), apply);
-    if (apply) { this.adopt(this.state); await this.save(onProgress); }
+    const state = apply ? this.engine.copyState(this.needState()) : this.needState();
+    const result = await this.engine.tune(state, apply);
+    if (!apply) { await checkpoint(signal); return result; }
+    const waiting = Object.fromEntries(BASELINE_KEYS.filter((k) => k in this.config).map((k) => [k, this.config[k]]));
+    await this.commit(() => { this.adopt(state); this.config = { ...this.config, ...waiting }; }, { signal, onProgress });
     return result;
   }
 
@@ -154,9 +169,9 @@ export class EngineHost {
     const { chunks, ingest } = await this.rows(args, "live", { signal, onProgress });
     onProgress({ stage: "sessions", done: 0, total: null });
     const report = await this.engine.detect(chunks, state, { learn, allow: args.allow ?? null, onProgress });
-    await checkpoint(signal);
-    if (learn) { this.adopt(state); await this.save(onProgress); }
-    return { report, ingest };
+    if (!learn) { await checkpoint(signal); return { report, ingest }; }
+    await this.commit(() => { this.state = state; }, { signal, onProgress });
+    return { report, ingest, state: this.summary() };
   }
 
   async importState({ data }) {
@@ -191,9 +206,9 @@ export class EngineHost {
   }
 }
 
-/** Serve the RPC protocol on a worker scope. */
-export function serve(scope) {
-  const host = new EngineHost((ev) => scope.postMessage({ type: "event", ev }));
+/** Serve the RPC protocol on a worker scope (engine: tests pass their own). */
+export function serve(scope, engine) {
+  const host = new EngineHost((ev) => scope.postMessage({ type: "event", ev }), engine);
   scope.onmessage = async ({ data }) => {
     const { id, method, args } = data || {};
     if (id === undefined) return;

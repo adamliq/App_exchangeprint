@@ -3,8 +3,8 @@
 
 /** The rows of one time range, ended by a row whose received is "~end". */
 export const ROWS_SEARCH = "`exchangeprint_rows`";
-/** Events per hour: columns t (epoch), count. */
-export const CENSUS_SEARCH = "| `exchangeprint_census` | eval t=_time | fields t count";
+/** Events per hour: columns t (epoch), count, ended by a row whose t is "~end". */
+export const CENSUS_SEARCH = '| `exchangeprint_census` | eval t=_time | table t count | append [| makeresults | eval t="~end" | table t]';
 export const SENTINEL = "~end";
 
 /** The first `max` cells of one CSV record (quotes undone). */
@@ -86,10 +86,11 @@ export function epochOf(v) {
   return t;
 }
 
-/** Census CSV → sorted [[hour start, events]], hours without events left out. */
+/** Census CSV → sorted [[hour start, events]], hours without events left out; null when its last row is missing. */
 export function parseCensus(text) {
-  const hours = new Map();
-  for (const o of csvObjects(text)) {
+  const hours = new Map(), rows = csvObjects(text);
+  if (!rows.some((o) => o.t === SENTINEL)) return null;
+  for (const o of rows) {
     const t = Math.floor(epochOf(o.t ?? o._time) / 3600) * 3600;
     const n = Number(o.count);
     if (Number.isFinite(t) && n > 0) hours.set(t, (hours.get(t) || 0) + n);

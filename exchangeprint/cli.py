@@ -65,16 +65,19 @@ def _when(ts: float) -> str:
 # ------------------------------------------------------------------------------ arguments
 
 def _count(s: str) -> int:
-    n = int(s)
+    n = int(s) if re.fullmatch(r"\s*[0-9]+\s*", s) else -1
     if n < 0:
-        raise argparse.ArgumentTypeError("must be 0 or more")
+        raise argparse.ArgumentTypeError(f"must be a whole number, 0 or more, not {s!r}")
     return n
 
 
 def _similarity(s: str) -> float:
-    x = float(s)
+    try:
+        x = float(s)
+    except ValueError:
+        x = -1.0
     if not 0 <= x <= 1:
-        raise argparse.ArgumentTypeError("must be between 0 and 1")
+        raise argparse.ArgumentTypeError(f"must be a number between 0 and 1, not {s!r}")
     return x
 
 
@@ -237,8 +240,13 @@ def cmd_detect(args) -> int:
     if args.learn:
         state.cfg.outlier_threshold = stored
         state.save(args.state)
-    print_report(report, args.min_risk)
-    return EXIT_FOUND if _alerts(report, args.min_risk) else EXIT_OK
+    code = EXIT_FOUND if _alerts(report, args.min_risk) else EXIT_OK
+    try:
+        print_report(report, args.min_risk)
+        sys.stdout.flush()
+    except BrokenPipeError:                  # `detect | head`: the finding stands
+        _no_stdout()
+    return code
 
 
 def _alerts(report: dict, min_risk: int) -> list[dict]:
@@ -443,21 +451,28 @@ COMMANDS = {"synth": cmd_synth, "baseline": cmd_baseline, "tune": cmd_tune, "det
             "allowlist": cmd_allowlist, "demo": cmd_demo, "macros": cmd_macros}
 
 
+def _no_stdout() -> None:
+    """The reader of the output (head, less) has seen enough: drop the rest quietly."""
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):         # a console that cannot show a character is no error
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
     try:
         args = build_parser().parse_args(argv)
-        return COMMANDS[args.cmd](args)
+        code = COMMANDS[args.cmd](args)
+        sys.stdout.flush()
+        return code
     except UsageError as e:
         _say(str(e), err=True)
         return EXIT_USAGE
     except KeyboardInterrupt:
         _say("interrupted", err=True)
         return EXIT_INTERRUPTED
-    except BrokenPipeError:                  # the reader (head, less) has seen enough
-        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    except BrokenPipeError:
+        _no_stdout()
         return EXIT_OK
     except (OSError, ValueError) as e:
         _say(f"exchangeprint: error: {e}", err=True)

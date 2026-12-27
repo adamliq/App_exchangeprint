@@ -6,6 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { EngineHost, METHODS, serve } from "../src/worker/host.js";
 import * as seam from "../src/worker/engine.js";
 import { EngineClient } from "../src/app/engine-client.js";
+import { Api } from "../src/ui/model/api.js";
 
 const events = (n) => Array.from({ length: n }, (_, i) => JSON.stringify({ MessageTraceId: `t${i}`, RecipientAddress: "a@contoso.com" })).join("\n") + "\n";
 const file = (name, text) => ({ name, data: new TextEncoder().encode(text).buffer });
@@ -142,12 +143,115 @@ test("the client runs on the page thread when there is no worker, with progress 
   assert.equal(c.pending.size, 0);
 });
 
-test("the seam finds every function it needs in the engine", async (t) => {
-  let config;
-  try { config = seam.checkConfig({ outlier_threshold: 0.6 }); seam.stateFromText("{}"); } catch (e) {
-    if (/not in this build/.test(e.message)) { t.skip("the engine is a placeholder"); return; }
+/** Run a call and cancel it at its first progress event that `when` accepts; → {error?, result?, last}. */
+async function cancelAt(h, method, args, when) {
+  const ctl = new AbortController(), seen = [];
+  h.emit = (ev) => { if (ev.type === "progress") { seen.push(ev); if (when(ev)) ctl.abort(); } };
+  const out = { seen };
+  try { out.result = await h.call(method, args, { signal: ctl.signal, id: 1 }); } catch (e) { out.error = e; }
+  return out;
+}
+const keptBy = async (h) => ({ state: h.engine.stateToText(h.state), config: h.config, stored: Buffer.from(await h.store.get("state")).toString("hex"), storedConfig: await h.store.get("config") });
+
+test("a cancel before the result is kept changes nothing; one after it is too late, and both say so", async () => {
+  for (const [method, args] of [["buildBaseline", files(9)], ["buildBaseline", { ...files(9), append: true }], ["tune", { apply: true }], ["detect", { ...files(9), learn: true }]]) {
+    const { h } = await host();
+    await h.call("buildBaseline", files(4));
+    const before = await keptBy(h), name = `${method} ${JSON.stringify(Object.keys(args))}`;
+    const early = await cancelAt(h, method, args, (ev) => !ev.final);
+    assert.equal(early.error?.name, "AbortError", name);
+    assert.deepEqual(await keptBy(h), before, name);
+    assert.ok(!early.seen.some((ev) => ev.stage === "save"), name);
+    const late = await cancelAt(h, method, args, (ev) => ev.final);
+    assert.ok(late.result, name);
+    assert.deepEqual(late.seen.filter((ev) => ev.final).map((ev) => ev.stage), ["save"], name);
+    const after = await keptBy(h);
+    assert.notDeepEqual([after.state, after.config], [before.state, before.config], name);
+    assert.deepEqual(after.storedConfig, after.config, name);
+    assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(after.stored, "hex"))).config, h.state.config, name);
   }
-  assert.equal(config.outlier_threshold, 0.6);
+});
+
+test("a check of the threshold can be cancelled too, and learning returns the new summary", async () => {
+  const { h } = await host();
+  await h.call("buildBaseline", files(4));
+  assert.equal((await cancelAt(h, "tune", {}, () => true)).error?.name, "AbortError");
+  assert.equal((await h.call("detect", files(3))).state, undefined);
+  assert.deepEqual((await h.call("detect", { ...files(3), learn: true })).state, { sessions: 7 });
+});
+
+/** A page's client whose worker is an EngineHost in this process, a message away. */
+async function pageApi(engine) {
+  const c = new EngineClient("./"), scope = { postMessage: (m) => queueMicrotask(() => c._onMessage(structuredClone(m))) };
+  serve(scope, engine);
+  c.worker = { postMessage: (data) => setTimeout(() => scope.onmessage({ data: structuredClone(data) }), 0) };
+  c.mode = "worker";
+  return new Api(c, await c.init({ user: "u", storage: "memory" }));
+}
+
+test("the page learns from the engine whether a cancelled job had already changed something", async () => {
+  const api = await pageApi(fakeEngine());
+  await api.buildBaseline(files(4));
+  const run = async (stage) => { const ctl = new AbortController(); await api.buildBaseline(files(9), { signal: ctl.signal, onProgress: (ev) => ev.stage === stage && ctl.abort() }); };
+  await assert.rejects(run("read"), { name: "AbortError" });
+  assert.equal(api.baseline.sessions, 4);
+  await run("save");
+  assert.equal(api.baseline.sessions, 9, "too late to cancel: the call ends with its result");
+  await api.detect({ ...files(3), learn: true });
+  assert.equal(api.baseline.sessions, 12, "learning shows at once");
+});
+
+test("a restarted worker: the page follows what its storage still holds", async () => {
+  const api = await pageApi(fakeEngine());
+  await api.buildBaseline(files(4));
+  api.engine._startWorker = async () => { const { worker } = (await pageApi(fakeEngine())).engine; api.engine.worker = worker; api.engine.call = async () => ({ state: null, config: { threshold: 0.7 } }); };
+  await api.engine._crashed("test");
+  assert.equal(api.baseline, null);
+});
+
+const REAL = Array.from({ length: 6 }, (_, d) => [0, 5].map((i) => JSON.stringify({ MessageTraceId: `t${d}-${i}`, MessageId: `<${d}-${i}@fabrikam.example>`, Received: `2025-12-0${d + 1}T1${i}:00:00`,
+  Organization: "contoso.onmicrosoft.com", SenderAddress: "sam@fabrikam.example", RecipientAddress: "a@contoso.com", Subject: "Weekly report", Status: "Delivered", FromIP: "192.0.2.10", Size: 1000 }))).flat().join("\n");
+const real = { source: "files", files: [file("b.jsonl", REAL)] };
+
+test("own domains: confirming the guess is enough, a correction waits for a new baseline and says so", async () => {
+  const api = await pageApi();
+  const own = async () => (await api.detect(real)).report.own_domains;
+  await api.buildBaseline(real);
+  const guess = await own();
+  assert.equal(guess.source, "inferred");
+  await api.setConfig({ ...api.config, own_domains: [...guess.domains].reverse() });
+  assert.deepEqual([api.waiting, await own(), api.baseline.own_domains.source], [[], { ...guess, source: "configured" }, "configured"]);
+
+  await api.setConfig({ ...api.config, own_domains: ["contoso.com", "sister.example"], subject_mode: "none", vips: ["jane.doe"] });
+  assert.deepEqual(api.waiting, ["own_domains", "subject_mode"]);
+  assert.deepEqual(api.config.own_domains, ["contoso.com", "sister.example"]);
+  assert.deepEqual((await own()).domains, guess.domains, "still those the profiles were learned with");
+  await api.tune(true);
+  await api.detect({ ...real, source: "files", files: [file("n.jsonl", REAL.replaceAll("2025-12-0", "2025-12-1"))], learn: true });
+  assert.deepEqual([api.waiting, api.config.vips, api.config.subject_mode], [["own_domains", "subject_mode"], ["jane.doe"], "none"], "tuning and learning keep what waits");
+
+  await api.buildBaseline(real);
+  assert.deepEqual(api.waiting, []);
+  assert.deepEqual(await own(), { domains: ["contoso.com", "contoso.onmicrosoft.com", "sister.example"], source: "configured" });
+  const { report } = await api.detect(real);
+  assert.ok(!JSON.stringify(report).includes("eekly report"), "no subject text any more");
+});
+
+test("what waits for a new baseline is still known after a reload", async () => {
+  const h = new EngineHost();
+  await h.call("init", { user: "u", storage: "memory" });
+  await h.call("buildBaseline", real);
+  await h.call("setConfig", { config: { ...h.config, own_domains: ["other.example"], outlier_threshold: 0.66 } });
+  const again = new EngineHost(), { store } = h;
+  again.openStore = async () => store;
+  const init = await again.call("init", { user: "u" });
+  assert.deepEqual([init.config.own_domains, init.config.outlier_threshold, init.state.thresholds.outlier], [["other.example"], 0.66, 0.66]);
+  assert.deepEqual(new Api(null, init).waiting, ["own_domains"]);
+});
+
+test("the seam finds every function it needs in the engine", async () => {
+  assert.equal(seam.checkConfig({ outlier_threshold: 0.6 }).outlier_threshold, 0.6);
+  assert.throws(() => seam.stateFromText("{}"), /not an exchangeprint state/);
   const day = (d, i) => JSON.stringify({ MessageTraceId: `t${d}-${i}`, MessageId: `<${d}-${i}@fabrikam.example>`, Received: `2025-12-0${d}T1${i}:00:00`,
     SenderAddress: "sam@fabrikam.example", RecipientAddress: "a@contoso.com", Subject: "Weekly report", Status: "Delivered", FromIP: "192.0.2.10", Size: 1000 });
   const h = new EngineHost();

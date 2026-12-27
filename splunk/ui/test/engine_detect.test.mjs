@@ -224,3 +224,13 @@ test("progress: the stages of progress.py in order; errors without a baseline", 
   assert.deepEqual(stages, ["sessions", "fingerprint", "neighbours", "patterns", "clusters", "archetypes", "campaigns", "analyst", "tables"]);
   assert.throws(() => detect([text(LIVE)], new State(configFromDict({}))), /no baseline/);
 });
+
+test("a listed sender is a finding however well known: a newsletter, a notifier, a partner", () => {
+  for (const listed of ["news@litware.example", "litware.example", "198.51.100.99", "status@proseware.example", "fabrikam.com"]) {
+    const cfg = configFromDict({ ...CFG, threat_senders: [listed] });
+    const r = detect([text(ordinary(8))], buildBaseline([text(BASE)], cfg));
+    const hit = r.results.filter((x) => x.signals.includes("threat_list"));
+    assert.ok(hit.length > 0 && hit.every((x) => x.types.includes("PATTERN")), listed);
+    assert.deepEqual(hit.map((x) => x.session_id).sort(), r.anomalies.map((a) => a.session_id).sort(), listed);
+  }
+});

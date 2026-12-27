@@ -36,14 +36,20 @@ export function splunkEnv(scriptSrc, win = globalThis) {
 
 const quoted = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
+/** Mail without a sender: a blank or "<>" address, or the name of a mail system. */
+const NULL_SENDER = 'eval s=lower(trim(coalesce(json_extract(_raw, "SenderAddress"), json_extract(_raw, "senderAddress"), "")))'
+  + ' | where in(s, "", "<>", "null", "none", "-") OR match(s, "^(postmaster|mailer-daemon|microsoftexchange[0-9a-f]+)@")';
+
 /** The SPL that shows an entity's raw events: the base macro and the literal parts of its key. */
 export function rawEventsSpl(entity) {
   const e = String(entity || "");
-  const id = e.replace(/^(snd|dom|net|rcp):/, "");
+  // a rewritten (SRS) sender stands in the event as "...=<domain>=<user>@<forwarder>"
+  const id = e.replace(/^(snd|dom|net|rcp):/, "").replace(/^srs=/, "");
   let terms;
   if (e.startsWith("net:")) terms = [id.replace(/\.0\/24$/, ".").replace(/::\/64$/, ":").replace(/\/\d+$/, "")];
-  else if (id === "<>") terms = ["postmaster@"];
-  // "#" stands for digits or hex characters taken out of a rotating address: search the parts around it
-  else terms = id.split("#").filter((x) => x.length > 1);
+  else if (id === "<>") return `\`exchangeprint_base\` | ${NULL_SENDER}`;
+  // "#" stands for digits or hex characters taken out of a rotating address: search the parts around
+  // it. Splunk matches whole words, so a part that ends in a letter or digit there needs a wildcard.
+  else terms = id.split("#").map((x, i, all) => (x.length < 2 ? "" : `${i && /^[a-z0-9]/i.test(x) ? "*" : ""}${x}${i < all.length - 1 && /[a-z0-9]$/i.test(x) ? "*" : ""}`)).filter(Boolean);
   return `\`exchangeprint_base\` ${terms.map(quoted).join(" ")}`.trim();
 }

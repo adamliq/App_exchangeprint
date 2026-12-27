@@ -73,14 +73,18 @@ export function App({ api, env, boot }) {
   useEffect(() => api.engine?.on((ev) => {
     if (ev.type === "log") { log(ev.level, ev.message); if (ev.level !== "info") toast(ev.message, ev.level); }
     else if (ev.type === "fatal") { log("error", ev.message); toast(`The engine stopped: ${ev.message}`, "error"); }
+    else if (ev.type === "restarted") refresh((x) => x + 1);
   }), []);
 
-  /** Run one long operation with the job panel; fn({signal, onProgress}) → a summary text, or nothing. */
+  /** Run one long operation with the job panel; fn({signal, onProgress}) → a summary text, or nothing.
+   * A cancelled job ends when the engine says so, and what changed before that is read, not assumed. */
   const runOp = useCallback(async (title, fn) => {
     if (ctl.current) { toast("Another job is running. Wait for it or cancel it first.", "warn"); return false; }
     ctl.current = new AbortController();
     const t0 = Date.now();
     let last = null;
+    const kept = () => ({ "the baseline": JSON.stringify(api.baseline), "the settings": JSON.stringify(api.config) }), before = kept();
+    const changed = () => { const now_ = kept(), names = Object.keys(now_).filter((k) => now_[k] !== before[k]); return names.length ? `Changed before that: ${names.join(" and ")}.` : ""; };
     setNow(t0);
     setJob({ title, t0, status: "running" });
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -90,11 +94,11 @@ export function App({ api, env, boot }) {
         if (ev.stage !== last) { last = ev.stage; log("info", `${title}: ${ev.stage}`); }
         setJob((j) => (j?.status === "running" ? { ...j, ev } : j));
       } });
-      finish("done", summary);
+      finish("done", ctl.current.signal.aborted ? `Finished before it could be cancelled. ${summary || ""}`.trim() : summary);
       return true;
     } catch (e) {
-      if (e?.name === "AbortError") finish("cancelled", "Nothing was changed.");
-      else { finish("failed", e?.message || String(e)); toast(e?.message || String(e), "error"); }
+      if (e?.name === "AbortError") finish("cancelled", changed() || "Nothing was changed.");
+      else { finish("failed", `${e?.message || String(e)} ${changed()}`.trim()); toast(e?.message || String(e), "error"); }
       return false;
     } finally { clearInterval(timer); ctl.current = null; refresh((x) => x + 1); }
   }, []);
@@ -118,10 +122,14 @@ export function App({ api, env, boot }) {
     document.getElementById(`tab-${TABS[to][0]}`)?.focus();
     setTab(TABS[to][0]);
   };
+  const cancel = () => { ctl.current?.abort(); setJob((j) => (j?.status === "running" ? { ...j, cancelling: true } : j)); };
+  const guess = run?.model.r.own_domains?.source === "inferred" ? run.model.r.own_domains.domains || [] : null;
+  const named = api.config?.own_domains || [], waiting = api.waiting.includes("own_domains");
+  const confirmed = named.length > 0 && guess?.length === named.length && guess.every((d) => named.includes(d));
   const summary = run ? run.model.summary() : null;
   const View = TABS.find(([k]) => k === tab)[2];
   const ctx = { api, env, run, setRun, model: run?.model || null, summary, runOp, busy: job?.status === "running", toast, setTab, go, investigate, focus, setFocus, theme, setTheme, logs,
-    setBadge, allow, changeAllow, askAllow: setAllowAsk, showListed, setShowListed, demoBase: boot.demoBase, refresh: () => refresh((x) => x + 1),
+    setBadge, allow, allowStorage: boot.allowlist.store.kind, changeAllow, askAllow: setAllowAsk, showListed, setShowListed, demoBase: boot.demoBase, refresh: () => refresh((x) => x + 1),
     openSession: (sid) => go("anomalies", { session: sid }), openCampaign: (id) => go("campaigns", { campaign: id }), showGraph: (graph) => go("graph", { graph }) };
 
   return (
@@ -147,15 +155,19 @@ export function App({ api, env, boot }) {
       </div>
       <div class="ep-banners">
         {boot.engineError && <div class="ep-banner error" role="alert">The browser engine did not start ({boot.engineError}). Reports still open read-only.</div>}
-        {!boot.engineError && api.storage === "memory" && <div class="ep-banner">Browser storage is not available here (private window or policy): the baseline is lost when this tab closes. Export it from the Data tab to keep it.</div>}
-        {run && run.model.r.own_domains?.source === "inferred" && tab !== "settings" && <div class="ep-banner" data-testid="own-inferred">
-          <span>Your own mail domains were guessed from the traffic: <b>{(run.model.r.own_domains.domains || []).join(", ") || "none found"}</b>. Direction and look-alike checks depend on them.{" "}
-            <button class="ep-link" type="button" onClick={() => setTab("settings")}>Confirm them in Settings</button></span></div>}
+        {!boot.engineError && api.storage === "memory" && env.source !== "demo" && <div class="ep-banner">Browser storage is not available here (private window or policy): the baseline is lost when this tab closes. Export it from the Data tab to keep it.</div>}
+        {tab !== "settings" && (waiting ? <div class="ep-banner" data-testid="own-waiting">
+          <span>You changed your own mail domains. The baseline still uses <b>{(api.baseline.own_domains?.domains || []).join(", ") || "none"}</b>, and so does every analysis until you{" "}
+            <button class="ep-link" type="button" onClick={() => setTab("data")}>rebuild the baseline</button>.</span></div>
+          : guess && !confirmed && <div class="ep-banner" data-testid="own-inferred">
+            <span>Your own mail domains were guessed from the traffic: <b>{guess.join(", ") || "none found"}</b>. Direction and look-alike checks depend on them.{" "}
+              {named.length ? "This analysis was made before you entered them: run it again to use yours."
+                : <button class="ep-link" type="button" onClick={() => setTab("settings")}>Confirm them in Settings</button>}</span></div>)}
       </div>
       <main class="ep-main" id="ep-panel" role="tabpanel" tabIndex={-1} aria-labelledby={`tab-${tab}`}>
         {run || ["data", "settings"].includes(tab) ? <View key={`${tab}:${run?.id}`} /> : <NoRun setTab={setTab} />}
       </main>
-      <Progress job={job} now={now} onCancel={() => ctl.current?.abort()} onDismiss={() => { setJob(null); document.getElementById("ep-panel")?.focus({ preventScroll: true }); }} />
+      <Progress job={job} now={now} onCancel={cancel} onDismiss={() => { setJob(null); document.getElementById("ep-panel")?.focus({ preventScroll: true }); }} />
       {allowAsk && <AllowDialog item={allowAsk} onClose={() => setAllowAsk(null)} />}
       <div class="ep-toasts" onMouseEnter={() => { hover.current = true; }} onMouseLeave={() => { hover.current = false; }} onFocusIn={() => { hover.current = true; }} onFocusOut={() => { hover.current = false; }}>{toasts.map((t) => (
         <div key={t.id} class={`ep-toast ${t.level}`} role={t.level === "error" || t.level === "warn" ? "alert" : "status"}>

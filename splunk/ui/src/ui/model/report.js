@@ -4,6 +4,7 @@
 import { epochOf } from "../format.js";
 import { sigLabel, stageLabel, VERDICT_LABEL, kindLabel } from "../labels.js";
 import { redactedPrompt } from "./prompt.js";
+import { rollupKeys } from "../../engine/allowlist.js";
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -12,6 +13,7 @@ const sum = (o) => Object.values(obj(o)).reduce((s, n) => s + (Number(n) || 0), 
 /** "snd:a@b" → ["snd", "a@b"] */
 export const splitEntity = (e) => { const m = /^(snd|dom|net|rcp):(.*)$/s.exec(String(e ?? "")); return m ? [m[1], m[2]] : ["", String(e ?? "")]; };
 export const BLOCKED = ["spam", "quarantined"];
+const TABLE = { snd: "senders", dom: "domains", net: "networks" };
 
 /** Parse and check a report's text. Throws a readable error on anything else. */
 export function parseReportText(text) {
@@ -65,6 +67,17 @@ export class ReportModel {
   /** The allow-list mark of an anomaly or a table row: null | "listed" | "conflict" (never hidden) */
   markOf(x) { return x?.allowlisted ? (arr(x.allowlisted.conflicts).length ? "conflict" : "listed") : null; }
 
+  /** The anomalies that a row of the sender tables counts ("dom:x.example": those of its addresses
+   * too, "net:192.0.2.0/24": those that used it), or those of any other entity. */
+  anomaliesOf(entity) {
+    this.byRow ??= this.r.anomalies.reduce((m, a) => {
+      for (const k of new Set([a.entity, ...rollupKeys(a).map(([table, key]) => `${table} ${key}`)])) m.set(k, [...(m.get(k) || []), a]);
+      return m;
+    }, new Map());
+    const [kind, key] = splitEntity(entity);
+    return this.byRow.get(TABLE[kind] ? `${TABLE[kind]} ${key}` : entity) || [];
+  }
+
   /** Anomalies that count: allow-listed ones are left out unless they conflict or are asked for. */
   shown(all = false) { return all ? this.r.anomalies : this.r.anomalies.filter((a) => this.markOf(a) !== "listed"); }
 
@@ -76,7 +89,7 @@ export class ReportModel {
       anomalies: an.length, hidden: r.anomalies.length - an.length,
       types: Object.fromEntries(["OUTLIER", "CLUSTER", "PATTERN", "CAMPAIGN"].map((t) => [t, count((a) => arr(a.types).includes(t))])),
       verdicts: Object.fromEntries(Object.keys(VERDICT_LABEL).map((v) => [v, count((a) => a.analysis?.verdict === v)])),
-      clusters: arr(r.clusters).length, emerging: arr(r.emerging).length, vanished: arr(r.vanished).length,
+      clusters: arr(r.clusters).length, clusterSkipped: r.cluster_skipped || 0, emerging: arr(r.emerging).length, vanished: arr(r.vanished).length,
       campaigns: { total: arr(r.campaigns).length, new: arr(r.campaigns).filter((c) => c.new).length, full: arr(r.campaigns).filter((c) => c.kill_chain?.full_chain).length },
     };
   }
@@ -126,11 +139,11 @@ export class ReportModel {
     };
   }
 
-  /** The Anomalies table: {rows, total}. scope "anomalies" | "all" (every session). */
-  sessions({ scope = "anomalies", type, verdict, kind, pattern, campaign, text, sort = { key: "risk", dir: "desc" }, listed = false } = {}) {
+  /** The Anomalies table: {rows, total}. scope "anomalies" | "all" (every session); entity: anomaliesOf only. */
+  sessions({ scope = "anomalies", type, verdict, kind, pattern, campaign, text, entity, sort = { key: "risk", dir: "desc" }, listed = false } = {}) {
     const src = scope === "all" ? this.r.results : this.shown(true).map((a) => this.resultOf.get(a.session_id) || a);
-    const q = String(text || "").trim().toLowerCase();
-    const rows = src.map((x) => this.sessionRow(x)).filter((x) => (listed || x.mark !== "listed")
+    const q = String(text || "").trim().toLowerCase(), of = entity ? new Set(this.anomaliesOf(entity).map((a) => a.session_id)) : null;
+    const rows = src.map((x) => this.sessionRow(x)).filter((x) => (listed || x.mark !== "listed") && (!of || of.has(x.session_id))
       && (!type || x.types.includes(type)) && (!verdict || x.verdict === verdict) && (!kind || x.kind === kind)
       && (!pattern || x.pattern === pattern) && (!campaign || x.campaign === campaign)
       && (!q || `${x.session_id} ${x.display} ${x.signals.map(sigLabel).join(" ")} ${x.pattern ? this.patternName(x.pattern) : ""}`.toLowerCase().includes(q)));
@@ -178,14 +191,16 @@ export class ReportModel {
     const all = arr(this.r[table]);
     const test = { all: () => true, anomalous: (s) => s.anomalies > 0, malicious: (s) => s.verdict === "likely_malicious", new: (s) => s.new, after_block: (s) => s.delivered_after_block }[filter];
     const q = text.trim().toLowerCase();
-    const rows = all.filter((s) => test(s) && (listed || this.markOf(s) !== "listed" || !s.anomalies)
+    // the tiles that filter the list count what the list shows: own senders too, allow-listed ones not
+    const shown = all.filter((s) => listed || this.markOf(s) !== "listed" || !s.anomalies);
+    const rows = shown.filter((s) => test(s)
       && (!q || `${s.key} ${arr(s.sender_domains).join(" ")} ${arr(s.networks).join(" ")} ${arr(s.subjects).join(" ")}`.toLowerCase().includes(q)));
     const ext = all.filter((s) => !s.own);
     const total = (f) => ext.reduce((n, s) => n + (Number(f(s)) || 0), 0);
     return { rows: sortRows(rows, sort, (s, k) => (k === "types" ? arr(s.types).length : s[k])), listed: all.length, total: this.r.tables_total?.[table] ?? all.length,
-      tiles: { external: ext.length, malicious: ext.filter((s) => s.verdict === "likely_malicious").length, new: ext.filter((s) => s.new).length,
+      tiles: { external: ext.length, malicious: shown.filter((s) => s.verdict === "likely_malicious").length, new: shown.filter((s) => s.new).length,
         messages: total((s) => s.messages), delivered: total((s) => s.delivered), blocked: total((s) => s.blocked), failed: total((s) => s.failed), other: total((s) => s.other),
-        after_block: ext.filter((s) => s.delivered_after_block).length } };
+        after_block: shown.filter((s) => s.delivered_after_block).length } };
   }
 
   /** Mailboxes: filter "all" | "received" (suspicious mail delivered) | "misuse" (behaves unlike its history) | "engaged" */
@@ -205,8 +220,9 @@ export class ReportModel {
    * | "all" anomalies | "entity" | "campaign" | "cluster", with value. Nodes are capped by weight.
    */
   graph({ scope = "flagged", value = "", maxNodes = 300 } = {}) {
+    const mine = scope === "entity" ? new Set(this.anomaliesOf(value)) : null;
     const an = this.shown(scope === "entity").filter((a) => (scope === "all" ? true : scope === "campaign" ? a.campaign === value : scope === "cluster" ? a.cluster === value
-      : scope === "entity" ? a.entity === value || arr(a.edges).some((e) => `snd:${e.sender}` === value || `rcp:${e.recipient}` === value)
+      : scope === "entity" ? mine.has(a) || arr(a.edges).some((e) => `snd:${e.sender}` === value || `rcp:${e.recipient}` === value)
         : a.analysis?.verdict !== "benign"));
     const nodes = new Map(), edges = new Map();
     const node = (id, kind, weight, extra = {}) => {
@@ -244,8 +260,8 @@ export class ReportModel {
     return { nodes: kept, edges: drawn, index, total: order.length };
   }
 
-  /** The prompt an analyst can paste into an LLM they are allowed to use (nothing is sent). */
-  prompt(sid) { const s = this.session(sid); return s?.anomaly ? redactedPrompt(s, this) : null; }
+  /** The prompt an analyst can paste into an LLM they are allowed to use (nothing is sent); vips: names to mask. */
+  prompt(sid, vips = []) { const s = this.session(sid); return s?.anomaly ? redactedPrompt(s, this, vips) : null; }
 
   /** {name, text, mime} of the report ("json"), its sessions ("jsonl") or the anomalies ("csv"). */
   exportRun(format) {

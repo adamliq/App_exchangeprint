@@ -28,6 +28,29 @@ test("stages, verdicts, outcomes and statuses of a report are labelled", () => {
   }
   for (const s of Object.keys(report.status)) assert.ok(L.STATUS_LABEL[s], s);
 });
+test("every value that the engine's own tables and code can emit is labelled", () => {
+  const json = (f) => JSON.parse(readFileSync(join(root, "src/engine/generated", f), "utf8"));
+  assert.deepEqual(Object.keys(L.SIGNAL_LABEL).sort(), Object.keys(json("catalogue.json").signals).sort());
+  assert.deepEqual(Object.keys(L.LURE_LABEL).sort(), Object.keys(json("tables.json").LURES).sort());
+  const py = (f) => readFileSync(join(root, "../../exchangeprint", f), "utf8");
+  const outcomes = [...py("sending.py").split("def outcome")[1].split("\ndef ")[0].matchAll(/return[^\n]*/g)].flatMap((m) => [...m[0].matchAll(/(?<!\()"([a-z_]+)"/g)].map((x) => x[1]));
+  assert.deepEqual(outcomes.sort(), Object.keys(L.OUTCOME_LABEL).sort());
+  const code = readdirSync(join(root, "../../exchangeprint")).filter((f) => f.endsWith(".py")).map(py).join("\n");
+  const marks = new Set([...code.matchAll(/marks\["([a-z_]+)"\]/g)].map((m) => m[1]));
+  assert.ok(marks.size >= 5);
+  assert.deepEqual(Object.keys(L.MARK_LABEL).sort(), [...marks].sort());
+});
+test("a conflict is named by its signal, whichever severity 3 signal it is", () => {
+  assert.equal(L.conflictLabel("full_chain"), "full kill chain");
+  assert.equal(L.conflictLabel("delivered_after_block"), "delivered after a block");
+  assert.equal(L.conflictLabel("vip_lookalike"), "VIP name at an external domain");
+});
+test("a campaign's size bucket is a range in KB", () => {
+  assert.equal(L.signatureText("Z", "0"), "under 1 KB");
+  assert.equal(L.signatureText("Z", "5"), "16 to under 32 KB");
+  assert.equal(L.signatureText("R", "wrote_to_suspect"), "wrote to a suspect sender");
+  assert.equal(L.signatureText("T", "5"), "5");
+});
 test("an unknown key is readable text, never empty and never a prototype member", () => {
   assert.equal(L.sigLabel("some_new_signal"), "Some new signal");
   assert.equal(L.sigLabel("constructor"), "Constructor");

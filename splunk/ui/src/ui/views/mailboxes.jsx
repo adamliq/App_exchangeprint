@@ -11,7 +11,7 @@ import { NOTE, sigLabel, stageLabel } from "../labels.js";
 const columnsOf = (investigate) => [
   { key: "max_risk", label: "Risk", width: 96, num: true, render: (r) => <Risk score={r.max_risk} /> },
   { key: "address", label: "Mailbox", width: 240, render: (r) => <EntityCell entity={r.address} onInvestigate={investigate} />, title: (r) => r.address },
-  { key: "stage", label: "Furthest stage", width: 156, headTitle: "Furthest mail kill-chain stage of a campaign that touched it (inferred)", render: (r) => (r.stage ? stageLabel(r.stage) : DASH) },
+  { key: "stage", label: "Furthest stage", width: 156, headTitle: "Furthest kill-chain stage seen for this mailbox, from the suspicious mail it received and what it sent (inferred)", render: (r) => (r.stage ? stageLabel(r.stage) : DASH) },
   { key: "suspicious_delivered", label: "Suspicious delivered", width: 142, num: true, render: (r) => fmtNum(r.suspicious_delivered) },
   { key: "suspicious_blocked", label: "Suspicious blocked", width: 134, num: true, render: (r) => fmtNum(r.suspicious_blocked) },
   { key: "engaged", label: "Replied", width: 70, headTitle: "Wrote to a suspect sender after receiving its mail", render: (r) => (r.engaged ? "yes" : "") },
@@ -60,14 +60,15 @@ export function MailboxesView() {
   const [sel, setSel] = useState(null);
   const m = useMemo(() => model.mailboxes({ filter, text, sort }), [model, filter, text, sort]);
   const columns = useMemo(() => columnsOf(investigate), []);
+  const pick = (f) => { setFilter(f); setText(""); };
   const t = m.tiles;
   return (
     <div>
       <div class="ep-tiles">
-        <Tile label="Mailboxes" value={fmtNum(t.mailboxes)} note="own addresses in this run" />
-        <Tile label="Received suspicious mail" value={fmtNum(t.received)} note="delivered, may be in Junk" onClick={() => setFilter("received")} />
-        <Tile label="Replied to a suspect" value={fmtNum(t.engaged)} note="inferred from mail flow" onClick={() => setFilter("engaged")} />
-        <Tile label="Unusual sending" value={fmtNum(t.misuse)} note="unlike their own history" onClick={() => setFilter("misuse")} />
+        <Tile label="Mailboxes" value={fmtNum(t.mailboxes)} note="own addresses that exchanged mail with outside" />
+        <Tile label="Received suspicious mail" value={fmtNum(t.received)} note="delivered, may be in Junk" onClick={() => pick("received")} />
+        <Tile label="Replied to a suspect" value={fmtNum(t.engaged)} note="inferred from mail flow" onClick={() => pick("engaged")} />
+        <Tile label="Unusual sending" value={fmtNum(t.misuse)} note="unlike their own history" onClick={() => pick("misuse")} />
         <Tile label="Suspicious rows blocked" value={fmtNum(t.blocked)} note="filtered as spam or quarantined" />
       </div>
       <div class="ep-grid split">
@@ -79,7 +80,7 @@ export function MailboxesView() {
           <VirtualTable columns={columns} rows={m.rows} rowKey={(r) => r.address} sort={sort} onSort={setSort} height={600} freeze={2} selectedKey={sel?.address ?? null} onRowClick={setSel} label="Mailboxes" />
           {m.listed < m.total && <p class="ep-small ep-muted">The report lists every affected mailbox and the 500 busiest others: {fmtNum(m.listed)} of {fmtNum(m.total)}.</p>}
         </Card>
-        <SideCard><MailboxPanel m={sel && m.rows.find((r) => r.address === sel.address)} /></SideCard>
+        <SideCard open={sel?.address}><MailboxPanel m={sel && m.rows.find((r) => r.address === sel.address)} /></SideCard>
       </div>
     </div>
   );

@@ -4,6 +4,9 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +14,7 @@ from conftest import DAY, HOUR, flat, mail
 from exchangeprint import cli
 from exchangeprint.cli import main, terminal_safe
 
+ROOT = Path(__file__).resolve().parent.parent
 STAFF = [f"user{i:02d}@contoso.com" for i in range(12)]
 WORDS = ("budget", "roof", "travel", "audit", "summer", "parking")
 
@@ -208,3 +212,22 @@ def test_damaged_files_give_one_line(world, tmp_path, capsys):
 
 def test_hidden_characters_are_shown_by_number():
     assert terminal_safe("a\u3164b\U000e0041c") == "a\\u3164b\\U000e0041c"
+
+
+def test_the_exit_code_survives_a_reader_that_stops_early(world):
+    """`detect ... | head`: 2 still means anomalies found, whether the pipe breaks in the middle or at the end."""
+    for name, code in (("live.jsonl", cli.EXIT_FOUND), ("quiet.jsonl", cli.EXIT_OK)):
+        p = subprocess.Popen([sys.executable, "-m", "exchangeprint", "detect", str(world / name), "--state", str(world / "state")],
+                             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        p.stdout.close()
+        assert (p.stderr.read(), p.wait(timeout=120)) == (b"", code), name
+
+
+@pytest.mark.parametrize("option, value, wanted", [
+    ("--outlier-threshold", "abc", "a number between 0 and 1"), ("--outlier-threshold", "7", "a number between 0 and 1"),
+    ("--outlier-threshold", "nan", "a number between 0 and 1"), ("--min-risk", "x", "a whole number, 0 or more"),
+    ("--min-risk", "-1", "a whole number, 0 or more")])
+def test_a_bad_number_is_explained(world, option, value, wanted, capsys):
+    assert detect(world, "quiet.jsonl", f"{option}={value}") == cli.EXIT_USAGE
+    err = capsys.readouterr().err
+    assert wanted in err and value in err and "_similarity" not in err and "_count" not in err
