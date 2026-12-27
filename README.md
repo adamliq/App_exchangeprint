@@ -91,7 +91,7 @@ You need message trace events in Splunk, the `search` capability and read access
 or Chrome 120 or later. Installing the app and changing its macros needs `sc_admin`.
 
 1. **Check the package.** Take the `.spl` from [releases/](releases/) and compare it with its checksum:
-   `cd releases && sha256sum -c exchangeprint-0.1.2-COMMIT.spl.sha256`
+   `cd releases && sha256sum -c exchangeprint-0.1.2-99bf674.spl.sha256`
 2. **Install it.** *Apps > Manage Apps > Install app from file* (or *Upload App*). Splunk Cloud vets private apps with
    AppInspect during the upload. There is no setup page.
 3. **Point it at your index.** In *Settings > Advanced search > Search macros*, app `exchangeprint`, set
