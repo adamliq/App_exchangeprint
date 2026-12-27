@@ -60,6 +60,10 @@ class Config:
     distributed_window: int = 86400
     after_block_window: int = 86400
     reply_window: int = 259200
+    varied_wordings: int = 6            # different wordings of one lure
+    varied_share: float = 0.6           # ... and this share of the messages
+    varied_recipients: int = 6
+    adapt_blocked: int = 3              # mailboxes with a blocked copy, and rows delivered after the change
     # --- detection
     outlier_threshold: float = 0.70
     cluster_threshold: float = 0.97

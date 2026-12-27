@@ -18,6 +18,7 @@ from typing import Iterable, Mapping, Sequence
 
 from .config import Config, is_freemail
 from .parser import OK, tpl_words
+from .wording import group_key
 
 ATTACK_MIN = 0.6                 # pattern score of a candidate
 SESSIONS_MAX = 200
@@ -34,7 +35,8 @@ CAVEAT = ("Inferred from mail flow alone: a message trace shows no sign-in, no c
           "rule. Check the mailbox before you act on it.")
 
 LURED = frozenset({"credential_lure", "payment_lure", "lookalike_domain", "brand_lookalike",
-                   "document_lure", "own_domain_spoof", "vip_lookalike", "threat_list"})
+                   "document_lure", "own_domain_spoof", "vip_lookalike", "threat_list",
+                   "adaptive_retry", "polymorphic_lure"})
 MISUSE = frozenset({"novel_source_net", "recipient_fanout", "volume_spike", "message_burst"})
 SPREADING = frozenset({"internal_spread", "external_forwarding", "large_external_send"})
 
@@ -124,6 +126,8 @@ def link(cands: Sequence[Candidate], usual, cfg: Config) -> None:
             c.links.append("M|" + a.entity)                  # one mailbox, several sessions
         if "distributed" in a.marks:
             c.links.append("DT|" + a.marks["distributed"]["template"])
+        if group_key(a):
+            c.links.append("AD|" + group_key(a))             # one linked group of senders
         reply = a.marks.get("reply_to_suspect")
         if reply:
             c.links.append("S|" + reply["suspect_session"])

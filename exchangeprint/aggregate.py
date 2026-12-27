@@ -14,6 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Sequence
 
+from . import wording
 from .config import Context, claimed, domain_of, is_freemail, registrable
 from .lexicons import STRONG_LURES
 from .messages import Message
@@ -312,6 +313,7 @@ def mark(aggs: list[SessionAgg], messages: Sequence[Message], profiles: "Profile
     _mark_distributed(aggs, messages, usual, first, profiles, ctx)
     _mark_after_block(aggs, messages, usual, profiles, ctx)
     _mark_forged(aggs, messages, usual, profiles)
+    wording.mark(aggs, messages, profiles, ctx, lambda who, ts: _wrote_to(first, who, ts), max_distinct_in_window)
     if ctx.target:
         return
     _mark_forwarding(aggs, messages, ctx)
@@ -581,6 +583,8 @@ def suspect(a: SessionAgg, profiles: "Profiles", ctx: Context) -> bool:
         return True
     if profiles.history(a.entity) >= ctx.cfg.min_history:
         return False
+    if "adapted" in a.marks or a.marks.get("varied", {}).get("theme"):
+        return True
     return (any(a.status.get(s) for s in BLOCKED) or bool(ctx.brand(dom))
             or first_contact(a, profiles) and (
                 bool(ctx.vip(a.address))

@@ -378,7 +378,7 @@ def estate(tmp_path_factory):
 
 
 # What a targeted run may lack; nothing may be added.
-NEEDS_ALL_MAIL = {"delivered_after_block", "distributed_template", "external_forwarding", "reply_to_suspect"}
+NEEDS_ALL_MAIL = {"delivered_after_block", "distributed_template", "external_forwarding", "reply_to_suspect", "adaptive_retry"}
 
 
 def test_an_attacker_looks_as_in_the_full_run(estate):

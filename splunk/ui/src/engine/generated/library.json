@@ -105,6 +105,21 @@
   ],
   [
    "sig",
+   "polymorphic_lure",
+   "subject"
+  ],
+  [
+   "sig",
+   "adaptive_retry",
+   "subject"
+  ],
+  [
+   "sig",
+   "varied_wording",
+   "subject"
+  ],
+  [
+   "sig",
    "distributed_template",
    "subject"
   ]
@@ -990,6 +1005,102 @@
      "value": 2,
      "weight": 0.5,
      "what": "f"
+    }
+   ],
+   "timing": "any"
+  },
+  {
+   "against": [
+    {
+     "arg": "established",
+     "op": "==",
+     "text": "a sender with history",
+     "weight": 1.5,
+     "what": "f"
+    },
+    {
+     "arg": "blocked_share",
+     "text": "Exchange stopped every row",
+     "what": "f"
+    }
+   ],
+   "any_of": [
+    {
+     "arg": "adaptive_retry",
+     "text": "changed after a block, then delivered",
+     "value": 2,
+     "what": "sig"
+    },
+    {
+     "arg": "polymorphic_lure",
+     "text": "one lure in many different wordings",
+     "value": 2,
+     "what": "sig"
+    }
+   ],
+   "catalogue": [
+    "MSG-016",
+    "COR-010"
+   ],
+   "family": "attack",
+   "id": "adaptive_phish",
+   "kinds": [
+    "snd",
+    "dom",
+    "net"
+   ],
+   "max_confidence": "medium",
+   "mitre": [
+    "T1566 Phishing"
+   ],
+   "name": "Suspected adaptive phishing (varied or changing wording; AI involvement unconfirmed)",
+   "note": "Behaviour only: a program that rewrites its text for every message can leave this trace, and so can templates, a paid service or a person. A trace has no message text, and AI use by itself is no sign of malice. Not evaluated when subjects are left out. T1588.007 (Obtain Capabilities: Artificial Intelligence) would fit only if AI use were confirmed, so it is not listed as a technique.",
+   "require": [
+    {
+     "arg": "own",
+     "op": "==",
+     "text": "external sender",
+     "value": 0,
+     "what": "f"
+    }
+   ],
+   "support": [
+    {
+     "arg": "new_sender|new_domain",
+     "text": "a sender without history",
+     "weight": 0.5,
+     "what": "sig"
+    },
+    {
+     "arg": "ok_share",
+     "text": "{v:.0%} of the rows delivered",
+     "value": 0.01,
+     "weight": 0.5,
+     "what": "f"
+    },
+    {
+     "arg": "blocked_mail",
+     "text": "blocked mail of this sender",
+     "weight": 0.05,
+     "what": "sig"
+    },
+    {
+     "arg": "lookalike_domain|own_domain_spoof|vip_lookalike|brand_lookalike",
+     "text": "an imitated name or domain",
+     "weight": 0.05,
+     "what": "sig"
+    },
+    {
+     "arg": "polymorphic_lure:fast",
+     "text": "a fast pace",
+     "weight": 0.05,
+     "what": "sig"
+    },
+    {
+     "arg": "polymorphic_lure:personalised",
+     "text": "names of recipients in the subjects",
+     "weight": 0.05,
+     "what": "sig"
     }
    ],
    "timing": "any"
@@ -2086,5 +2197,5 @@
   }
  ],
  "top_k": 3,
- "version": "6afa65f4c453"
+ "version": "839828992e52"
 }

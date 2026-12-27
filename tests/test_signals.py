@@ -455,3 +455,17 @@ def test_a_known_sender_is_not_believed_against_the_evidence(lab):
 def test_threat_list_sees_through_changing_digits(lab):
     ms = flat(mail(LIVE, "news-1001@bulk.test", "bob@contoso.com"), mail(LIVE + 60, "news-1002@bulk.test", "bob@contoso.com"))
     assert live(lab, ms, threat_senders=["news-1001@bulk.test"]).signals("snd:news-#@bulk.test")["threat_list"] == 3
+
+
+def test_varied_and_changing_wording(lab):
+    """The three kinds of section 17 in short; tests/test_varied.py has the rest."""
+    to = [f"user{i}@contoso.com" for i in range(6)]
+    lures = ("Your password expires", "Confirm the new login", "Mailbox closes at noon", "Account locked after a visit", "Unusual sign-in found", "Verify who you are")
+    plain = ("Lunch on Friday", "Our trip to the coast", "Three chairs for sale", "Photos from the workshop", "Rain expected at noon", "A question about bees")
+
+    def sent(texts, status="Delivered", at=0.0):
+        return flat(*(mail(LIVE + at + i * MIN, "a@new.test", (to[i], status), t, ip=OUTSIDE) for i, t in enumerate(texts)))
+    assert live(lab, sent(lures)).signals("snd:a@new.test")["polymorphic_lure"] == 2
+    assert live(lab, sent(plain)).signals("snd:a@new.test")["varied_wording"] == 1
+    x = live(lab, flat(sent(["Password reset notice"] * 5, "Quarantined"), sent(lures, at=2 * HOUR)))
+    assert x.signals("snd:a@new.test")["adaptive_retry"] == 2

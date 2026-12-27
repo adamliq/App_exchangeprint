@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Sequence
 
+from .catalogue import signal_ids
 from .fingerprint import SIGNAL_KINDS
 from .jsonio import whole
 from .target import PAST_SIGNALS
@@ -56,7 +57,8 @@ _NEEDS = {("f", "n_nets"): OBS_NET, ("sig", "novel_source_net"): OBS_NET,
           ("f", "n_tpls"): OBS_SUBJECT, ("f", "tpl_top_share"): OBS_SUBJECT,
           ("f", "reply_share"): OBS_SUBJECT, ("sig", "credential_lure"): OBS_SUBJECT,
           ("sig", "payment_lure"): OBS_SUBJECT, ("sig", "document_lure"): OBS_SUBJECT,
-          ("sig", "thread_claim"): OBS_SUBJECT,
+          ("sig", "thread_claim"): OBS_SUBJECT, ("sig", "polymorphic_lure"): OBS_SUBJECT,
+          ("sig", "adaptive_retry"): OBS_SUBJECT, ("sig", "varied_wording"): OBS_SUBJECT,
           ("sig", "distributed_template"): OBS_SUBJECT}
 
 
@@ -296,6 +298,16 @@ def evaluate(d: PatternDef, v: PatternView):
             [b for _, b in because[:6]], against, missing)
 
 
+def _ids(d: PatternDef, v: PatternView) -> list[str]:
+    """The catalogue ids of a match. A pattern that asks for little more than one of several signals, and
+    whose ids are theirs, brings only those of the signals that are there: the others say what was not seen."""
+    either = {k: signal_ids(k) for p in d.any_of if p.what == "sig" for k in (a.split(":", 1)[0] for a in p.arg.split("|"))}
+    if len(d.require) > 1 or not set(d.catalogue) <= {i for ids in either.values() for i in ids}:
+        return list(d.catalogue)
+    there = {i for k, ids in either.items() if k in v.sigs for i in ids}
+    return [i for i in d.catalogue if i in there]
+
+
 def match(defs: Sequence[PatternDef], v: PatternView, keep_all: bool = False) -> list[PatternMatch]:
     """The best TOP_K matches with score >= MIN_SCORE by (-score, family, id); every applicable
     pattern with keep_all (explain)."""
@@ -320,5 +332,5 @@ def match(defs: Sequence[PatternDef], v: PatternView, keep_all: bool = False) ->
         if CONFIDENCES.index(conf) > CONFIDENCES.index(d.max_confidence):
             conf = d.max_confidence
         out.append(PatternMatch(d.id, d.name, d.family, score, conf, cov, margin, because, against,
-                                missing, list(d.mitre), list(d.catalogue)))
+                                missing, list(d.mitre), _ids(d, v)))
     return out

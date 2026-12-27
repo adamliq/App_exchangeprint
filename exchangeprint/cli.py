@@ -343,7 +343,7 @@ def _print_target(r: dict) -> None:
              + (f"; {got['unreadable']} records could not be read" if got["unreadable"] else ""))
     _say("  not evaluated: " + ", ".join(NOT_EVALUATED[k] for k in t["not_evaluated"] if k != "learn")
          + ". That none is listed here does not mean that there was none")
-    _say("  a sender that also uses other addresses appears only with its mail from here, so it can look worse than it is; campaigns, blocked copies and "
+    _say("  a sender that also uses other addresses appears only with its mail from here, so it can look worse than it is; campaigns, blocked copies, linked wordings and "
          "distributed subjects are partial")
     if against and against["before"] + against["within"]:
         _say(f"  {against['within']} rows are from the period of the baseline and {against['before']} from before it: such mail can look "

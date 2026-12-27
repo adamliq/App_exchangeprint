@@ -33,6 +33,45 @@ describe("demo", { skip: why }, () => {
     assert.deepEqual(errors, []);
   });
 
+  test("varied and changing wording: from the pattern to its sessions and their evidence", { timeout: 180000 }, async () => {
+    for (const options of [{}, { colorScheme: "dark" }, { viewport: { width: 390, height: 844 } }]) {
+      const { page, errors } = await s.open("?source=demo", { options });
+      await tab(page, "Patterns");
+      await page.locator(".ep-vt-row", { hasText: "Suspected adaptive phishing" }).click();
+      const text = await page.locator("#ep-panel").innerText();
+      assert.match(text, /AI involvement unconfirmed/);
+      assert.match(text, /AI use by itself is no sign of malice/);
+      await page.getByRole("button", { name: "List its sessions" }).click();
+      await page.locator(".ep-vt-row", { hasText: "notice@staff-desk-portal.example" }).click();
+      const seen = page.getByTestId("wording-evidence");
+      assert.match(await seen.innerText(), /AI involvement is unconfirmed/);
+      assert.match(await seen.innerText(), /also over other sessions than this one/);
+      assert.match(await page.getByTestId("wording-varied").innerText(), /20 different wordings in 20 messages/);
+      assert.match(await page.getByTestId("wording-varied").innerText(), /named by 19 of 20 subjects; English word list/);
+      assert.equal(await page.getByTestId("wording-adapted").count(), 0);
+      await page.locator(".ep-vt-row", { hasText: /office@/ }).click();
+      await page.getByTestId("wording-adapted").waitFor();
+      assert.match(await page.getByTestId("wording-adapted").innerText(), /Changed after a block: wording, sender address, sender domain, source network\./);
+      assert.ok(await page.getByTestId("wording-adapted").locator("tbody tr").count() >= 3);
+      const rounds = await page.getByTestId("wording-adapted").locator("tbody tr").allInnerTexts();
+      assert.deepEqual(rounds.map((x) => Number(x.trim().split(/\s/)[0])), rounds.map((_, i) => i + 1));
+      assert.deepEqual(rounds.map((x) => x.includes("(got through)")).slice(0, 3), [false, false, true]);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "wider than the window");
+      assert.deepEqual(errors, []);
+      if (process.env.EP_SHOTS) {
+        const name = options.colorScheme || options.viewport?.width || "light";
+        await seen.screenshot({ path: path.join(process.env.EP_SHOTS, `adapted-${name}.png`) });
+        await page.locator(".ep-vt-row", { hasText: "notice@staff-desk-portal.example" }).click();
+        await page.getByTestId("wording-varied").waitFor();
+        await seen.screenshot({ path: path.join(process.env.EP_SHOTS, `varied-${name}.png`) });
+        await page.screenshot({ path: path.join(process.env.EP_SHOTS, `page-${name}.png`) });
+        await tab(page, "Patterns");
+        await page.locator(".ep-vt-row", { hasText: "Suspected adaptive phishing" }).click();
+        await page.screenshot({ path: path.join(process.env.EP_SHOTS, `pattern-${name}.png`) });
+      }
+    }
+  });
+
   test("the published page works below a folder, on a phone's width, and asks no other host", { timeout: 180000 }, async () => {
     const { page, ctx, errors } = await s.open("some/folder/demo/", { options: { viewport: { width: 390, height: 844 } }, ready: false });
     const away = [];

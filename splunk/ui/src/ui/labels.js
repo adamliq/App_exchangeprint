@@ -9,7 +9,8 @@ const labelOf = (table) => (k) => (Object.hasOwn(table, k) ? table[k] : readable
 export const SIGNAL_LABEL = {
   threat_list: "On the threat list", lookalike_domain: "Look-alike domain", brand_lookalike: "Brand look-alike domain",
   own_domain_spoof: "Own domain from an unknown network", vip_lookalike: "VIP name at an external domain",
-  recipient_harvest: "Recipient harvest", delivered_after_block: "Delivered after a block",
+  recipient_harvest: "Recipient harvest", adaptive_retry: "Changed after a block, then delivered", polymorphic_lure: "One lure in many wordings",
+  varied_wording: "Many differently worded subjects", delivered_after_block: "Delivered after a block",
   distributed_template: "Same subject from many domains", inbound_flood: "Inbound flood", external_forwarding: "Forwarding to an external address",
   reply_to_suspect: "Reply to a suspect sender", internal_spread: "Internal spread", recipient_fanout: "Recipient fan-out",
   blocked_mail: "Blocked mail", delivery_failures: "Delivery failures", bounce_flood: "Bounce flood",
@@ -68,6 +69,13 @@ export const markLabel = labelOf(MARK_LABEL);
 export const MARK_FIELD = { delay_s: "after", first_block: "first blocked", first_ok: "first delivered", basis: "linked by", to: "to", count: "messages", exact: "with the same message id", share: "share of its mail in that time",
   nets: "networks", net: "network", domains: "sender domains", senders: "senders", template: "subject", suspect_session: "suspect session", delivered: "messages delivered" };
 export const markField = (k) => MARK_FIELD[k] || readable(k).toLowerCase();
+/** Varied and changing wording (DESIGN.md 17) */
+export const THEME_LABEL = { credential: "Password or account", money: "Money", document: "Document or message to open", delivery: "Parcel delivery", "": "No known lure theme" };
+export const themeLabel = labelOf(THEME_LABEL);
+export const CHANGE_LABEL = { wording: "wording", sender: "sender address", domain: "sender domain", network: "source network" };
+export const changeLabel = labelOf(CHANGE_LABEL);
+export const LINK_LABEL = { domain: "the same sender domain", network: "the same source network and theme", recipients: "the same mailboxes and theme, after a block" };
+export const linkLabel = labelOf(LINK_LABEL);
 export const DRIFT_LABEL = { stable: "Stable", drift_up: "More than usual", drift_down: "Less than usual", vanished: "Vanished" };
 export const driftLabel = labelOf(DRIFT_LABEL);
 
@@ -101,6 +109,7 @@ export const NOTE = {
   sender: "The sender address is as claimed. Message trace has no sender authentication result, so spoofing is suspected, never confirmed.",
   blocked: "Blocked means filtered as spam or quarantined: Microsoft's decision, not proof of malice.",
   subject: "Subjects are written by the sender and are shown redacted.",
+  wording: "Behaviour seen in subjects and delivery only. AI involvement is unconfirmed: templates, a paid service or a person can leave the same trace, and message trace has no message text to compare.",
   verdict: "The verdict is a heuristic first triage from the session's signals and patterns, not proof.",
   chain: "Inferred from mail flow alone. Sign-in and mailbox audit logs would confirm or refute it.",
 };
@@ -115,19 +124,20 @@ export const notEvaluatedLabel = labelOf(NOT_EVALUATED_LABEL);
 export const PARTIAL_LABEL = {
   sender_sessions: "senders: one that uses several addresses appears only with its mail from here", campaigns: "campaigns: members at other addresses are missing",
   kill_chain: "kill chains: stages that show only in other mail are missing", distributed: "one subject from many domains: only the domains that wrote from here count",
-  after_block: "delivered after a block: a blocked copy from another address is not known", allowlist: "allow-list: an IP entry covers a sender here, although it may have other addresses",
+  after_block: "delivered after a block: a blocked copy from another address is not known", wording_groups: "varied or changing wording: linked senders and blocked mail at other addresses are not known, so an adaptation can be missed", allowlist: "allow-list: an IP entry covers a sender here, although it may have other addresses",
   own_domains: "own domains: guessed from this little mail",
 };
 export const partialLabel = labelOf(PARTIAL_LABEL);
 export const OVERSTATE_LABEL = {
   sender_sessions: "a sender that also uses other addresses (its ordinary mail from there is not counted, so shares and patterns can look stronger)",
   first_contact: "first contact (your side may have written first)", own_domain_spoof: "own domain from an unknown network (the sender may have written outside from there)",
+  varied_wording: "many wordings (repeated subjects sent from other addresses, or mail your side wrote first, are not counted)",
   unknown_history: "every sender (one known for years is judged like a stranger)",
 };
 export const overstateLabel = labelOf(OVERSTATE_LABEL);
 export const WITHOUT_BASELINE_LABEL = {
   outlier: "outliers", new_sender: "new senders and domains", source_network: "new source networks", subjects: "new subjects", recipients: "new recipient domains", usual_hours: "usual hours", usual_volume: "usual volume",
-  own_domain_spoof: "own domains from an unknown network", thread_claim: "claimed threads", internal_spread: "internal spread", correspondent_lookalike: "look-alikes of your correspondents", archetypes: "archetypes", campaign_history: "campaigns of earlier runs",
+  own_domain_spoof: "own domains from an unknown network", thread_claim: "claimed threads", varied_wording: "whether a sender with many wordings is a known one", internal_spread: "internal spread", correspondent_lookalike: "look-alikes of your correspondents", archetypes: "archetypes", campaign_history: "campaigns of earlier runs",
 };
 export const withoutBaselineLabel = labelOf(WITHOUT_BASELINE_LABEL);
 /** Why an item of the "Analyse one IP" field is refused; the codes are those of engine/target.js */

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ReportModel, csvCell, parseReportText, sortRows } from "../src/ui/model/report.js";
 import { maskAddresses, vipMask } from "../src/ui/model/prompt.js";
+import { splitWordingMarks } from "../src/ui/model/wording.js";
 import { classifyFile } from "../src/ui/model/files.js";
 import { lookup } from "../src/ui/model/lookup.js";
 import { apply } from "../src/engine/allowlist.js";
@@ -356,4 +357,30 @@ test("a report of an earlier version, without source addresses, still loads and 
   assert.deepEqual([m.anomaliesOf("ip:198.51.100.7"), lookup(m, "198.51.100.7").ips], [[], null]);
   assert.deepEqual(lookup(m, "198.51.100.7").networks.map((s) => s.key), ["198.51.100.0/24"]);
   assert.ok(!("ips" in apply(structuredClone(old), [{ item: "198.51.100.0/24" }])));
+});
+test("varied and changing wording: marks for the panel, counts in the prompt, nothing from a broken file", () => {
+  const { marks } = m.r.anomalies[0], { varied, adapted, others } = splitWordingMarks(marks);
+  assert.equal(varied.wordings, marks.varied.wordings);
+  assert.deepEqual(adapted.changed, ["wording", "sender", "domain", "network"]);
+  assert.deepEqual(Object.keys(others), Object.keys(marks).filter((k) => k !== "varied" && k !== "adapted"));
+  assert.deepEqual(splitWordingMarks(undefined), { varied: null, adapted: null, others: {} });
+  for (const bad of [null, 5, {}, { ...marks.adapted, rounds: [null] }, { ...marks.adapted, rounds: [{}] }, { ...marks.adapted, changed: "all" }]) assert.equal(splitWordingMarks({ adapted: bad }).adapted, null);
+  const p = m.prompt(m.r.anomalies[0].session_id);
+  assert.match(p, /"wordings": 20/);
+  assert.match(p, /"changed_after_block"/);
+  assert.match(p, /does not show that AI was used, and AI use by itself is not malicious/);
+});
+test("a report of version 0.1.1 opens: its own library, and no evidence that it does not have", () => {
+  const old = new ReportModel(JSON.parse(gunzipSync(readFileSync(new URL("../../../tests/fixtures/report_0.1.1.json.gz", import.meta.url)))));
+  assert.ok(old.r.anomalies.length > 0 && !old.patterns().library.some((x) => x.id === "adaptive_phish"));
+  for (const a of old.r.anomalies) {
+    const { varied, adapted } = splitWordingMarks(old.session(a.session_id).marks);
+    assert.equal(varied ?? adapted, null);
+    assert.doesNotMatch(old.prompt(a.session_id), /varied_wording|changed_after_block/);
+  }
+  assert.ok(old.senders().rows.length > 0 && old.campaigns);
+});
+test("the pattern filter lists the sessions of the pattern", () => {
+  const { rows } = demo.sessions({ scope: "all", pattern: "adaptive_phish" });
+  assert.ok(rows.some((r) => r.entity === "snd:notice@staff-desk-portal.example") && rows.every((r) => demo.session(r.session_id).types.length));
 });

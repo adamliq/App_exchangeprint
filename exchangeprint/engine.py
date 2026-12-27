@@ -562,7 +562,7 @@ def _campaigns(lives: Sequence[_Live], state: State) -> tuple[list[dict], list[d
         if m and m.score < campaigns.ATTACK_MIN:
             m = None
         if x.suppressed or not (m or x.types and x.fp.max_severity >= 2
-                                or x.a.session_id in suspects):
+                                or x.a.session_id in suspects or "adapted" in x.a.marks):
             continue
         by_sid[x.a.session_id] = x
         cands.append(campaigns.Candidate(x.a, x.severities, m.id if m else "", m.family if m else "",

@@ -5,6 +5,7 @@
 // subject or address can write the end marker itself.
 import { fmtTime } from "../format.js";
 import { VERDICT_LABEL } from "../labels.js";
+import { splitWordingMarks } from "./wording.js";
 import { INVISIBLE } from "../../engine/lexicons.js";
 
 /** "jane.doe@contoso.com" → "j***@contoso.com" anywhere in a text. A rewritten sender
@@ -39,6 +40,14 @@ const deep = (v, text) => (typeof v === "string" ? text(v) : Array.isArray(v) ? 
 /** JSON that cannot hold the markers */
 const fenced = (data) => JSON.stringify(data, null, 1).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
 
+/** Counts of section 17 of DESIGN.md; the subjects are in the signals' details */
+function wordingData(marks) {
+  const { varied: v, adapted: x } = splitWordingMarks(marks);
+  return {
+    ...(v && { varied_wording: { theme: v.theme, wordings: v.wordings, messages_compared: v.compared, messages_on_theme: v.themed, recipients: v.recipients, linked_senders: v.senders } }),
+    ...(x && { changed_after_block: { theme: x.theme, changed: x.changed, blocked_before: x.blocked_before, delivered_after: x.delivered_after } }) };
+}
+
 /** s: ReportModel.session(); vips: names from the settings, beside those that the report's own
  * signals name. */
 export function redactedPrompt(s, model, vips = []) {
@@ -53,7 +62,7 @@ export function redactedPrompt(s, model, vips = []) {
     signals: (s.signals || []).map((x) => ({ kind: x.kind, severity: x.severity, text: x.text, details: (x.details || []).slice(0, 10) })),
     patterns: (s.matched_patterns || []).map((p) => ({ name: p.name || model.patternName(p.id), score: p.score, because: p.because, against: p.against })),
     sample_mail: (s.edges || []).slice(0, 15).map((e) => ({ sender: e.sender, recipient: e.recipient, subject: e.subject, messages: e.messages, status: e.status })),
-    campaign: s.campaign || null,
+    ...wordingData(s.marks), campaign: s.campaign || null,
   }, text);
   // outside the markers stands nothing that a report file could have made up
   const verdict = Object.hasOwn(VERDICT_LABEL, a.verdict) ? VERDICT_LABEL[a.verdict].toLowerCase() : "none";
@@ -62,7 +71,7 @@ export function redactedPrompt(s, model, vips = []) {
   return `You are helping a security analyst triage one anomaly found in Exchange Online message trace data.
 
 What the data can show: envelope sender as claimed, recipient, redacted subject, delivery status, source IP, size and time.
-What it cannot show: message content, attachments, links, sender authentication, or whether anyone read or acted on a message. "Delivered" may mean the Junk folder.
+What it cannot show: message content, attachments, links, sender authentication, or whether anyone read or acted on a message. "Delivered" may mean the Junk folder. Varied or changing wording is behaviour: it does not show that AI was used, and AI use by itself is not malicious.
 
 ${about}The heuristic triage said: ${verdict}, risk ${risk} of 10. "status" counts recipient rows.
 

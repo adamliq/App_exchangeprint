@@ -86,7 +86,7 @@ def test_bad_predicates_are_refused(pred):
 def test_library_holds_every_family_with_unique_valid_entries():
     assert len(BY_ID) == len(LIBRARY)
     assert {f: sum(d.family == f for d in LIBRARY) for f in ("attack", "abuse", "benign")} == {
-        "attack": 19, "abuse": 3, "benign": 7}
+        "attack": 20, "abuse": 3, "benign": 7}
     for d in LIBRARY:
         d.validate()
         assert set(d.catalogue) <= catalogue.RULES.keys(), d.id

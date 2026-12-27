@@ -41,6 +41,7 @@ Splunk search (CSV) or files (NDJSON, JSON array, {"value":[]}, {"result":{}} ex
   sessionize.py   Message → views (snd:, dom:, net:, rcp:) → activity sessions
   aggregate.py    session → SessionAgg; cross-session marks (distributed template, delivered after
                   block, forwarding, reply to suspect)
+  wording.py      cross-session marks for varied and changing wording (section 17)
   baseline.py     per-entity history and global popularity, learned in order
   fingerprint.py  Key Signals → text and weighted tokens
   embed.py store.py   2048-d signed hashing vector; exact sparse cosine
@@ -110,6 +111,8 @@ Flat dataclass `Config`, `to_dict()`, `from_dict()` (unknown keys ignored, types
 | distributed_domains / distributed_window | 6 / 86400 | |
 | after_block_window | 86400 | |
 | reply_window | 259200 | |
+| varied_wordings / varied_share / varied_recipients | 6 / 0.6 / 6 | section 17: different wordings, their share of the messages, mailboxes |
+| adapt_blocked | 3 | section 17: mailboxes with a blocked copy, and rows delivered after the change |
 | outlier_threshold / cluster_threshold / cluster_max_nn | 0.70 / 0.97 / 0.98 | first is recalibrated by `tune` |
 | cluster_min_entities | 3 | |
 | stop_df / stop_min_sessions | 0.5 / 200 | |
@@ -235,9 +238,10 @@ Cross-session marks (`aggregate.mark(aggs, messages, history)`):
   answers, and mail that went to the first sender as well. `share`: of what M received in that time.
 * `forged`: ≥ 3 own addresses send one new template to colleagues from one public network that no own sender uses (before, or
   for outside mail now): `{net, template, senders}`.
+* `varied`, `adapted`: one lure in many wordings; wording or source changed after a block (section 17).
 * `reply_to_suspect`: own mailbox M writes to external address A (or its domain, not freemail), where
   A earlier (≤ `reply_window`) sent M mail and A's session is suspect (`aggregate.suspect`): threat list, a look-alike of severity ≥ 2,
-  or, without history, a blocked row, a brand look-alike, or first contact with a VIP's name or an alarming subject (bank
+  or, without history, `adapted` or `varied` with a theme, a blocked row, a brand look-alike, or first contact with a VIP's name or an alarming subject (bank
   details, credential, gift card, payroll, or two kinds of lure; a first invoice is not): `{to, suspect_session, delay_s}`.
 
 ## 7. Profiles and signals
@@ -263,6 +267,8 @@ Order = `SIGNAL_KINDS`:
 | own_domain_spoof | structure | own-domain sender, inbound path: usable public address not in `known_own_nets`, own recipients, and the sender did not write outside from that network (2; 3 with a blocked row or a lure; for an established sender a lone payment word is not enough, it needs a credential lure or two kinds of lure); mark `forged` (3) |
 | vip_lookalike | structure | VIP local part at a freemail or other external domain (2) |
 | recipient_harvest | structure | external, ≥ harvest_recipients distinct failed recipients at ≥ share (3) |
+| adaptive_retry | structure | mark `adapted` (2; 3 when two kinds of thing changed or it happened twice) |
+| polymorphic_lure | structure | mark `varied` with a theme (2; 3 when partly blocked, beside an imitated name, or from several linked domains) |
 | delivered_after_block | structure | mark (no history: 3 with a lure or an imitated name, else 2, or 1 for a `net:` copy; established: 1, or 2 with an imitated name: filters stop a part of ordinary bulk mail) |
 | distributed_template | structure | mark (2; 3 with a lure from a sender without history, or when partly blocked) |
 | inbound_flood | pace | `rcp:` thresholds and ≥ volume_factor × its history (3) |
@@ -277,6 +283,7 @@ Order = `SIGNAL_KINDS`:
 | credential_lure, payment_lure | structure | lures credential / payment, payroll, giftcard, bank_details in the subject; external without history (2); established, one we wrote to, or own (1). 2 as well for an established external sender in a sudden blast (`recipient_fanout` with a subject new to it), or when it announces new bank details |
 | document_lure | structure | external: subjects with a document, delivery or urgency lure and none of the above (1; without history 2 when it reached ≥ 5 own mailboxes or one subject has two of these kinds; established 2 in a sudden blast; official domains of the brand list always 1 unless in a blast) |
 | thread_claim | structure | reply/forward subject from an address never seen and never written to (1; 2 with a lure) |
+| varied_wording | structure | mark `varied` without a known theme (1, everyday change) |
 | message_burst | pace | max_10m ≥ burst_messages, and not usual for the entity (2) |
 | volume_spike | pace | messages ≥ factor × max_messages and ≥ volume_min, established (2) |
 | novel_source_net | novelty | established sender with 1 to 8 known usable nets sends from a new one that fewer than 5 senders use (2) |
@@ -326,7 +333,7 @@ Attack: `phishing_blast, credential_phish, bec_payment_lure, payroll_diversion,
 lookalike_domain_sender, brand_impersonation, own_domain_spoof, thread_hijack_lure,
 vendor_account_compromise (established external sender; with a lure, beside a new network, a sudden blast or new bank
 details), snowshoe_campaign,
-filter_evasion_retry, recipient_harvest, mail_bomb, compromised_mailbox_outbound,
+filter_evasion_retry, adaptive_phish (section 17), recipient_harvest, mail_bomb, compromised_mailbox_outbound,
 internal_phish_spread, auto_forward_exfil, bulk_external_exfil, engaged_with_lure, threat_list_hit`.
 Abuse: `unsolicited_bulk, backscatter, misconfigured_sender` (failures from an own system).
 Benign: `newsletter, automated_notifier, scheduled_report, person_to_person, internal_broadcast,
@@ -347,10 +354,10 @@ days weighted by their sessions (neither the first days, when every sender is ne
 vanished: on ≥ 5 of the last 7 baseline days, E ≥ 5, O ≤ E/10, window ≥ 20 h). Emerging: live sessions at < 0.6 to every
 archetype, leader-clustered at 0.9, ≥ 3 cluster keys.
 
-**Campaigns**: candidates = attack/abuse match ≥ 0.6 or flagged with severity ≥ 2. Signature `P`
+**Campaigns**: candidates = attack/abuse match ≥ 0.6, flagged with severity ≥ 2, or marked `adapted` (its blocked senders look like everyday spam). Signature `P`
 pattern (or `anom:<signal>`), `T` top template (if not popular), `D` registrable sender domain (external),
 `N` net (usable, not Microsoft), `Z` size bucket, `R` replied/suspect link. Bands: `T`(≥ 3 words)`+Z`, `P+T`, `P+D`, `P+N`, `D+N`;
-plus explicit links from marks (`reply_to_suspect.suspect_session`, `distributed`, and an own mailbox that engaged or
+plus explicit links from marks (`reply_to_suspect.suspect_session`, `distributed`, `adapted` or a themed `varied` (`AD|theme|first sender`), and an own mailbox that engaged or
 received → its later misused or spreading session; a new network alone is no such link). Union-find; join stored campaigns by band keys;
 a new campaign needs a flagged member, and ≥ 2 cluster keys, ≥ 2 days, an explicit link, or a high-confidence attack member. `K0001..`.
 A stored campaign keeps the span of each session (`spans`), so a session seen again in an overlapping window is counted once.
@@ -368,11 +375,11 @@ one of the last three, in order, within `chain_window`. Always with the caveat t
 
 **Analyst**: webprint's risk sum (severities, +2 cluster, +1 nn<0.5, +1 high attack match, +1
 multi-day or multi-source campaign (not beside a one-day cluster: the same evidence), +3 full chain, else +2 for engagement or
-later in a campaign of ≥ 2 sessions; +1 delivered attack mail; `new_sender`, and `novel_source_net` beside `own_domain_spoof`, add nothing; of
+later in a campaign of ≥ 2 sessions; +1 delivered attack mail; `new_sender`, and `novel_source_net` beside `own_domain_spoof`, add nothing, nor does `delivered_after_block` beside `adaptive_retry`; of
 recipient_fanout, message_burst and volume_spike only the strongest counts: one rush of mail) and caps: all signals churn
 (`new_* novel_template unusual_hour periodic_send novel_recipients(1) blocked_mail(1)
-delivered_after_block(1) credential_lure(1) payment_lure(1) document_lure(1) lookalike_domain(1)`) 2; high-confidence abuse match 6; benign top match at high
-confidence and no severity 3: 4; `outcome` blocked: 6; a new external sender's fan-out, delivered in full, with nothing imitated,
+delivered_after_block(1) credential_lure(1) payment_lure(1) document_lure(1) lookalike_domain(1) varied_wording`) 2; high-confidence abuse match 6; benign top match at high
+confidence and no severity 3: 4; `outcome` blocked: 6; a new external sender's fan-out or `polymorphic_lure`, delivered in full, with nothing imitated,
 blocked or answered: 6 (a newly introduced service looks the same; the advice says how to register it);
 `suppressed` 2. A cap is itself a negative factor, so the factors always add up to the risk. Verdict ≥ 7 likely_malicious, ≥ 3 suspicious, else benign. `outcome` = `none |
 blocked | partly_delivered | delivered | sent (own sender)`; `blocked` only when every row is final and at least one was filtered or
@@ -569,7 +576,10 @@ newsletters, notifiers, scheduled reports, distribution lists (`Expanded`), one-
 filtered, NDRs, duplicates and `Pending`→final pairs. Each attack pattern has at least one planted scenario, one of them a full chain
 (look-alike lure → delivered → reply → mailbox misuse from a new network → internal spread → external sends). Benign traps: marketing blast by the own
 marketing mailbox with history, new supplier, all-staff mail, payroll run, password-reset notifier, authorised
-phishing simulation (`known_senders`), large but usual external send, vanished newsletter.
+phishing simulation (`known_senders`), large but usual external send, vanished newsletter; and mail whose subjects all differ (section 17.6): sales outreach,
+a paper that sends each reader another article, code hosting, a new ticket system, personalised marketing, a supplier that resends a quarantined invoice, outreach about payments
+(a known false alarm), the people of a new partner firm, and a new supplier who writes to a distribution list after spam to it was stopped.
+New parts are planted last, so the rows of the others stay as they are.
 
 ## 14. Tests
 
@@ -660,13 +670,14 @@ Results that would be *wrong* on part of the mail are left out. Results that are
 | `kill_chain` | stages that a targeted run cannot see are in the chain's `not_evaluated`, not in `missing` |
 | `distributed` | one subject from many domains counts only domains that used the target. Messages marked as replies are not counted: without the outgoing mail they could be answers to it |
 | `after_block` | a blocked copy that came from another address is not known |
+| `wording_groups` | linked senders at other addresses, and their blocked mail, are not known: `adaptive_retry` can be missed, and the number of wordings can be too low. Messages marked as replies are left out |
 | `allowlist` | an IP entry covers a sender here when it covers the target; the sender may have other addresses |
 | `own_domains` | only without a baseline and without configured own domains: inferred from little mail |
 
 `can_overstate` names what may look *worse* than in a full run, because mail that speaks for the sender is not here: `sender_sessions`
 (the ordinary mail that a sender sent from other addresses is not counted, so its shares of blocked mail, of one subject or of few
 recipients are higher, and an attack pattern can match more strongly than on the whole session), `first_contact` (an own mailbox may have written first, within the window), `own_domain_spoof` (the sender may have written outside from another
-address of that network at the time) and, without a baseline, `unknown_history` (a sender of many years is judged like a stranger).
+address of that network at the time), `varied_wording` (repeated subjects sent from other addresses, or mail that your side wrote first, would make a sender with many wordings look ordinary) and, without a baseline, `unknown_history` (a sender of many years is judged like a stranger).
 
 The rows of `ips` are the exception: all mail of the address in the window is here, so its counts are complete.
 
@@ -688,7 +699,8 @@ that such a run never gives (`PAST_SIGNALS`), when it names no other. Texts that
 (`COLD_TEXT`: "a large amount of data sent outside"). No subject counts as routine because it was seen on several days (section 7 does so
 for a first baseline): an attacker repeats subjects too, and a longer window must not hide what a shorter one shows. No OUTLIER, so only strong patterns, the threat list and campaigns flag a
 session, and 0 flagged is possible while `results` lists every session. `without_baseline` = `outlier, new_sender, source_network, subjects,
-recipients, usual_hours, usual_volume, own_domain_spoof, thread_claim, internal_spread, correspondent_lookalike, archetypes, campaign_history`.
+recipients, usual_hours, usual_volume, own_domain_spoof, thread_claim, varied_wording (it is evaluated, but a known sender whose subjects always differ counts as a stranger),
+internal_spread, correspondent_lookalike, archetypes, campaign_history`.
 
 ### 16.5 `report.target`
 
@@ -772,3 +784,110 @@ window (both ends or none).
   signal or feature the run does not have (`ReportModel.outOfReach`).
   Kill-chain stages of `not_evaluated` are not called "not seen". The digest badge of the demo belongs to the full run. Export names carry the address; the
   copied prompt says that only mail of the address was read. `report.target` of an opened file is not trusted (`model/target.js`).
+
+## 17. Varied and changing wording: AI-assisted-looking phishing (`wording.py`)
+
+### 17.1 What is claimed, and what never is
+
+A program that rewrites its text for every mailbox, or keeps changing until the filter lets it through, leaves a trace in the mail flow. This
+section detects **that behaviour**. It does not detect AI. Templates with many slots, a paid service or a patient person leave the same
+trace, and somebody who uses AI for one good text leaves none. So the pattern is called "Suspected adaptive phishing (varied or
+changing wording; AI involvement unconfirmed)", its confidence is never above medium, and no text says that AI was used.
+
+* A message trace has no message text: **writing style is not analysed**, and cannot be.
+* Words such as "ChatGPT" or "ignore previous instructions" in a subject are the sender's claim. No signal reads them.
+* AI use by itself is no sign of malice: honest sales tools use it too. Without a lure or an adaptation nothing here rises above risk 2.
+* ATT&CK has T1588.007 "Obtain Capabilities: Artificial Intelligence". It would fit only if AI use were confirmed. The pattern's note says so;
+  it is not in the list of techniques, because lists lose such a remark when they are exported.
+
+### 17.2 Whose mail is compared
+
+Inbound mail of senders without history (fewer than `min_history` sessions of the address and, unless free mail, of its domain) that nobody here wrote to before.
+A *unit* is one such sender key. Units are linked into a *group* when they share
+
+* the registrable domain (not free mail);
+* a public network that no known sender uses and of whose inbound mail in the batch ≥ 75 % is theirs and about one theme (shared mail hosts fail this); or
+* mailboxes: ≥ 3, and at least half of the larger side, of those that got a **blocked** copy from an earlier unit on the same theme, at most `after_block_window` before; and
+  both units wrote to ≥ 3 different sets of mailboxes. Everybody who writes to one distribution list has its mailboxes in common: a new supplier is not linked with the spam that was
+  stopped on the way to the same accounts desk. The price: attackers who write only to one list, however often, are not linked either.
+
+The mail of a group is cut into *runs* where it is silent for a day. Slow senders are therefore judged beyond the two hours of a session; the
+sessions of one run all carry its marks, and the numbers are those of the run, not of the session; the page says so. Varied wording is looked for in the first 300 messages of a run. A change
+after a block is looked for in the whole run, however long the blocked part is, with at most 45,000 comparisons of two subjects (about 300 wholly different ones, or tens of
+thousands that are alike); after them a subject not seen before counts as no wording, and `compared` < `messages`.
+
+### 17.3 Wordings and themes
+
+* **Words**: the subject template (digits, addresses, links and reply prefixes are gone) without the words of the recipient's own address (messages to
+  ≤ 5 recipients). A word of a script written without blanks (Thai, Lao, Myanmar, Khmer, kana, Han) is read as its pairs of neighbouring characters.
+* **One wording**: two subjects share half of their words (Dice), or a common beginning and end make up half of the longer one. Each subject joins the
+  first wording it is like. This knows no language.
+* **Mail merge**: when one pair of neighbouring words, or one first word, stands in half of the different subjects ("Ticket … updated", "[shop/stock] …"), the
+  subjects are one frame with slots, and `varied` is not set. A lure that always begins alike escapes by this rule; that is the price for ticket, build and calendar mail.
+* **Theme**: `credential`, `money` (payment, payroll, bank details, gift card), `document` or `delivery`, when ≥ half of the messages carry such a lure (section 5). The
+  lure lexicon is English, so **themes are too**. Urgency alone is no theme.
+
+### 17.4 Marks
+
+* `varied`: ≥ `varied_wordings` wordings, which are ≥ `varied_share` of the messages compared, to ≥ `varied_recipients` mailboxes, and no mail merge. A linked group that does not reach this is
+  looked at again sender by sender, so that repeats of one address do not hide another that varies. Without a
+  theme only for a single sender. Not for a group that is linked by its domain alone, whose senders wrote fewer than two messages each on average, and of which fewer than `adapt_blocked` rows were
+  blocked: those are the people of a new partner firm. With a theme it is `polymorphic_lure`, else `varied_wording`, which says little and is counted as everyday change: it is
+  what a foreign-language lure gives, and so does an honest seller.
+  `{theme, themed, linked_by[], first_sender, messages, compared, recipients, senders, domains, networks, delivered, blocked, wordings, max_wordings_10m, names, samples[≤6]}`.
+  `themed`: how many of the compared messages name the theme; the texts give the number when it is not all of them. `names`: how many different recipient names stand in subjects. Only the number is kept. The names themselves can stand in `samples`, which are redacted subjects as everywhere else.
+* `adapted`: the run is themed and has ≥ 2 subject templates. It is cut into *rounds*: a new one begins with a source (address and network) new to the run, and when
+  a known source comes back after ten minutes with a new wording. A round is an adaptation when something in it is new (`wording`, `sender`, `domain`, `network`), everything earlier has
+  fallen silent, earlier mail within `after_block_window` was blocked for ≥ `adapt_blocked` mailboxes and for ≥ 60 % of its rows, and of the round's own rows
+  ≥ `adapt_blocked` and ≥ 60 % were delivered. What changed is counted from the last blocked mail on, and once until
+  mail is blocked again (`times`). Of these rounds only those with delivered rows are `adapted` ("got through"): one whose mail failed is not. A changed number in the same subject, or another address of the same /24, is no change: `delivered_after_block` says that.
+  The first fields to `networks`, `delivered`, `blocked` as above, and `{changed[], times, n_rounds, blocked_before, delivered_after, first_block, first_ok,
+  rounds[≤8 {n, start, end, sender, network, messages, delivered, blocked, wordings, subject, changed[], adapted}]}`. Of more than eight rounds the first, those that got through and the blocked one before each are
+  kept before others; `n` is the number of the round. `blocked_before` and `delivered_after` count the whole run.
+
+A `dom:` or `net:` session carries a mark only when at least half of its messages are in the run. Tags of the signals: the theme, `fast` (≥ 8 wordings within ten minutes), `personalised` (≥ 3
+names), `group`; or what changed. Pace and names are tags, not signals: alone they describe any mailing.
+
+Not evaluated: with `subject_mode: none` (templates are hashes), while a first baseline is built (everybody is new), and for senders that are established
+or own: a hijacked partner or mailbox that words every mail differently is left to the other signals.
+
+### 17.5 Pattern, risk, campaign
+
+`adaptive_phish` needs an external sender and one of the two signals at severity 2; it is supported by a missing history, delivered rows, and, each by itself, blocked mail, an imitated name, `fast` and
+`personalised`; history and a wholly blocked session speak against it. A match lists only the catalogue ids of the signals that are there. `polymorphic_lure` has severity 3 when part of the mail was
+blocked and part delivered, or a name is imitated, else 2: several domains alone do not raise it, because the customers of one new billing host look like that.
+Varied wording that was delivered in full, with nothing blocked, imitated or answered, lifts no risk above 6 (suspicious), also when the linked group is a cluster: a new
+adviser or a newsletter on security looks the same. A risk that is above 6 without it stays there. Adaptation is not capped, so with a lure it reaches "likely malicious". Of it and
+`delivered_after_block` the stronger one counts: the blocks are the same. The bonus for a match of high confidence passes over `adaptive_phish`, which never has it. So the new signals never lower a risk.
+Both signals count as lures for the kill chain; sessions of one group become one campaign; an answer to such a sender is `reply_to_suspect`.
+Catalogue: MSG-016, MSG-017, COR-010 (all partial) and the gap MSG-018, "Mail written with an AI tool".
+
+### 17.6 Measured on synthetic data, and limits
+
+Synthetic data shows that the rules do what is written here, not how often they are right on real mail.
+
+* 24 seeds with the rows of version 0.1.1: the same 1366 anomalies as before, with the same signals, risks and texts, every one. On the new rows, the lure (20 wordings, one sender) and the group of
+  three domains are found in 24 of 24 seeds. Sales outreach and the paper give `varied_wording` and are not flagged; code hosting, the ticket system, the offer, the resent invoice, the
+  ten people of a new partner firm and the supplier who writes after stopped spam to the same distribution list give none of the new signals.
+* What it changes against 0.1.1 on the same new rows: the delivered sender of the group goes from suspicious (3; once 7) or no finding (3 seeds) to likely malicious (10) in every seed,
+  its two blocked senders from no finding to suspicious (6). The varied lure was already suspicious (6) through its sign-in words and fan-out, and stays there: it gains the
+  pattern and the evidence, not risk. Outreach of a payments tool goes from no finding (12 seeds) or 3 (12 seeds) to 6: a false alarm, see below.
+* Some honest look-alikes are flagged by signals that were there before, and exactly as by 0.1.1: a personalised parcel offer from a new shop (`document_lure`, suspicious 5, and its
+  network 4 to 5), the domain of the new partner firm (3; not its people), and the resent invoice below.
+* Lures drawn from 20 wordings by one new sender: found in 40 of 40 trials at 6 messages or more, in 0 of 40 at 4 or 5.
+* **Known to be flagged wrongly** (suspicious, not above 6 by this; measured in 6 seeds each with a second generator, 0.1.1 in brackets). New senders whose honest subjects are about a lure theme, in many wordings:
+  a newsletter about passwords (3 to 5), an accountant who writes about invoices, payroll and payments (3), a sales tool for payments (0), a recruiter whose subjects name the salary (3), a payroll or HR
+  service (3), and the customers of a billing host that is new here, each with an own domain (0). Nothing in a trace tells them from a lure that was delivered.
+  Above 6: a security mailing list without a tag whose subjects begin with "Re:" was likely malicious before (7) and is now 9; most of that comes from `thread_claim`.
+* A supplier who resends a quarantined invoice to two mailboxes gives neither signal; `delivered_after_block` beside a payment word already judged such mail as likely malicious, and still does.
+  A new sender whose honest mail on one theme is first blocked for three mailboxes and then let through under other subjects is an adaptation by these rules.
+* **Missed**: fewer than six wordings or mailboxes (`slow_varied_lure` in the synthetic data); a fixed beginning or word pair; subjects put together from slots with synonyms, or the same words in another order (one
+  wording by the rule above); a set of wordings that is sent about twice or more, because then fewer than 60 % of the messages are worded differently (20 wordings: found in 33 messages, not in 34; a lower share
+  would flag new finance and parcel services); a new address of one domain for every message, with little blocked (the price for new partner firms); one message, or many, to one distribution list from different senders; a group
+  that changes domain, network *and* mailboxes; a straggler of the old mail after the change; a pause of
+  more than a day; lures without a word of the lexicon in half of the subjects (at most `varied_wording`); one good text for everybody.
+
+### 17.7 States and reports of version 0.1.1
+
+A state holds nothing new. Its configuration lacks the four keys of section 4 and gets their defaults. Stored campaigns are kept. A report of 0.1.1 opens as before; it has neither marks nor
+pattern, and the page shows the library that the report brings. In the other direction, 0.1.1 ignores unknown keys of a newer state's configuration.

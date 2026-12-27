@@ -10,13 +10,16 @@ import { MONEY_LURES, STRONG_LURES } from "./lexicons.js";
 import { BLOCKED, FAILED, OK } from "./parser.js";
 import { round6 } from "./pyfmt.js";
 import { cmpStr, pyCmp, sorted } from "./pystr.js";
+import { NAMED_MIN } from "./wording.js";
 
 // Report order within a severity.
 export const SIGNAL_KINDS = ["threat_list", "lookalike_domain", "brand_lookalike", "own_domain_spoof",
-  "vip_lookalike", "recipient_harvest", "delivered_after_block", "distributed_template", "inbound_flood",
+  "vip_lookalike", "recipient_harvest", "adaptive_retry", "polymorphic_lure", "delivered_after_block",
+  "distributed_template", "inbound_flood",
   "external_forwarding", "reply_to_suspect", "internal_spread", "recipient_fanout",
   "blocked_mail", "delivery_failures", "bounce_flood", "large_external_send",
-  "credential_lure", "payment_lure", "document_lure", "thread_claim", "message_burst", "volume_spike",
+  "credential_lure", "payment_lure", "document_lure", "thread_claim", "varied_wording", "message_burst",
+  "volume_spike",
   "novel_source_net", "novel_recipients", "novel_template", "unusual_hour", "new_domain",
   "new_sender", "periodic_send"];
 const ORDER = new Map(SIGNAL_KINDS.map((k, i) => [k, i]));
@@ -32,6 +35,10 @@ const HOUR_SESSIONS = 5;
 const BOUNCES_MIN = 20;
 const STRANGERS_MIN = 10;          // recipient domains that nobody here ever wrote to
 const DOCUMENT_RCPTS = 5;
+const FAST_WORDINGS = 8;           // different wordings within ten minutes
+const ABOUT = { credential: "accounts or sign-in", money: "money", document: "a document or message to open",
+  delivery: "a delivery" };
+const IMITATED = ["lookalike_domain", "brand_lookalike", "vip_lookalike"];
 const SPREAD_LURES = [...STRONG_LURES, "document"];
 // Learned stop-lists never stop these: they carry the direction of the vector.
 const NEVER_STOP_PREFIXES = ["sig:", "pillar:", "kind:", "lure:"];
@@ -181,8 +188,7 @@ class Checks {
     }
     let m = a.marks.after_block;
     if (m) {
-      const imitated = this.out.some((s) => s.severity > 1
-        && (s.kind === "lookalike_domain" || s.kind === "brand_lookalike" || s.kind === "vip_lookalike"));
+      const imitated = this._imitated();
       // filters stop a part of ordinary bulk mail, and a known sender's mail now and then
       const fresh = !this.established && a.kind !== "net";
       const severity = !this.established && (this.strong || imitated) ? 3 : imitated || fresh ? 2 : 1;
@@ -198,6 +204,7 @@ class Checks {
         this.strong && !this.trusted || this.blocked && this.delivered ? 3 : 2,
         `one subject came from ${m.domains} sender domains${nets}`, [], subject ? [subject] : []);
     }
+    this._wordings();
     const usual = this.established ? this.p.max_own_rcpts : 0;
     if (a.n_own_rcpts >= Math.max(cfg.fanout_inbound, cfg.volume_factor * usual)) {
       this.add("pace", "recipient_fanout", 2, usual
@@ -205,6 +212,38 @@ class Checks {
         : this.ctx.cold ? `wrote to ${a.n_own_rcpts} own mailboxes`
         : `a sender without history wrote to ${a.n_own_rcpts} own mailboxes`, ["inbound"]);
     }
+  }
+
+  _imitated() {
+    return this.out.some((s) => s.severity > 1 && IMITATED.includes(s.kind));
+  }
+
+  /** Many wordings of one lure, and a change after a block (wording.js). What sent them is not known:
+   * the same is done with templates and by hand. */
+  _wordings() {
+    const { adapted, varied: m } = this.a.marks;
+    if (adapted) {
+      const { changed, theme, senders } = adapted, last = changed.at(-1), most = changed.slice(0, -1).join(", ");
+      const about = ABOUT[theme], allOf = adapted.themed === adapted.messages;
+      this.add("structure", "adaptive_retry", changed.length > 1 || adapted.times > 1 ? 3 : 2,
+        `${senders > 1 ? `${senders} linked senders: ` : ""}after ${plural(adapted.blocked_before, "blocked row")} the ${most && `${most} and `}${last} changed, and `
+        + `${plural(adapted.delivered_after, "row")}${allOf ? ` about ${about}` : ""} got through (may be in Junk)`
+        + (allOf ? "" : `; ${adapted.themed} of ${plural(adapted.messages, "message")} are about ${about}`),
+        [...changed, theme], adapted.rounds.filter((r) => r.adapted && r.subject).map((r) => r.subject));
+    }
+    if (!m) return;
+    const what = `${m.wordings} different wordings in ${plural(m.compared, "message")}`;
+    const tags = [["fast", m.max_wordings_10m >= FAST_WORDINGS], ["personalised", m.names >= NAMED_MIN],
+      ["group", m.senders > 1]].filter(([, on]) => on).map(([t]) => t);
+    if (!m.theme) {
+      this.add("structure", "varied_wording", 1, `${what}, without a common frame; no known lure theme`, tags, m.samples);
+      return;
+    }
+    const strong = m.blocked && m.delivered || this._imitated();      // not several domains: customers of one billing host look like that
+    const some = m.themed === m.compared ? "" : `, ${m.themed} of them`;
+    this.add("structure", "polymorphic_lure", strong ? 3 : 2,
+      `${what}${some} about ${ABOUT[m.theme]}${m.senders > 1 ? ` from ${m.senders} linked senders` : ""}, to ${plural(m.recipients, "mailbox", "mailboxes")}`,
+      [m.theme, ...tags], m.samples);
   }
 
   subjectClaims() {

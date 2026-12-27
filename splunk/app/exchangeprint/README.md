@@ -86,6 +86,20 @@ changes it. A banner on every tab says what the run covers, and *Back to the ful
 * a sender that also uses other addresses appears only with its mail from this one, and can look better or worse than it is;
 * without a baseline nothing is called new or unusual. Fill in your own domains first.
 
+**Varied or changing wording.** The pattern *Suspected adaptive phishing* marks new senders who word one lure differently for nearly every
+recipient, or whose mail gets through after a block because the wording, address, domain or network changed. Choose it in the filter of
+**Anomalies**; the side panel shows the wordings and what changed. Bear in mind:
+
+* **AI involvement is unconfirmed.** Message trace has no message text, so nobody can tell from it who or what wrote a mail. Templates or a
+  person leave the same trace, and honest senders use AI too;
+* ticket systems, code hosting and ordinary sales mail were not flagged in the synthetic tests, but a new sender whose honest subjects are
+  about payments, salaries or passwords can be, usually as suspicious. Check it, then use the allow-list;
+* fewer than 6 wordings or mailboxes, known senders that were hijacked, and most lures in other languages are missed. With `subject_mode`
+  set to `none` it is not evaluated;
+* in *Analyse one IP*, a change after a block shows only when all addresses of the group are in the run.
+
+A baseline from version 0.1.1 can stay: it need not be rebuilt for this.
+
 To watch for IP addresses you know to be hostile, open **Settings**, *Threat list*, and paste them one per line: single
 addresses (`203.0.113.5`), networks (`198.51.100.0/24`, `2001:db8:9::/48`), mail addresses or domains. Save and analyse
 again; the baseline can stay. Mail from them always counts as a finding. Do not list a shared address: everybody who

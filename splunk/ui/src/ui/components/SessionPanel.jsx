@@ -4,11 +4,13 @@ import { useContext, useEffect, useRef } from "preact/hooks";
 import { Ctx } from "../app.jsx";
 import { AllowBadge, Card, CopyButton, Empty, FamilyTag, InvestigateButton, MixBar, Risk, TypeBadge, Verdict } from "./basic.jsx";
 import { VirtualTable } from "./VirtualTable.jsx";
+import { WordingEvidence } from "./Wording.jsx";
 import { partsOf, STATUS_ORDER } from "../charts.jsx";
 import { DASH, fmtBytes, fmtDur, fmtNum, fmtPct, fmtScore, fmtTime, plural } from "../format.js";
 import { directionLabel, kindLabel, markField, markLabel, NOTE, outcomeLabel, readable, sendingLabel, sigLabel, statusLabel, timingLabel } from "../labels.js";
 import { rawEventsSpl } from "../env.js";
 import { splitEntity } from "../model/report.js";
+import { splitWordingMarks } from "../model/wording.js";
 import { claimed } from "../../engine/config.js";
 
 /** A link to the raw events in Splunk's search, or a disabled button outside Splunk. */
@@ -60,7 +62,7 @@ export function SessionPanel({ sid }) {
   const { api, model, toast, openSession, openCampaign, showGraph, investigate, askAllow } = useContext(Ctx);
   const d = sid ? model.session(sid) : null;
   if (!d) return <Empty title={sid ? "Not in this report" : "Select a session"}>{sid ? `${sid} is a baseline session: the report keeps its id only.` : "Pick a row to see its triage, signals, matched patterns and nearest baseline sessions."}</Empty>;
-  const a = d.analysis, [kind, id] = splitEntity(d.entity);
+  const a = d.analysis, [kind, id] = splitEntity(d.entity), { others } = splitWordingMarks(d.marks);
   // a session of the baseline is not in the report, so its id is text, not a link
   const Sid = ({ s }) => (d.known(s) ? <button class="ep-link ep-mono" type="button" onClick={() => openSession(s)}>{s}</button> : <span class="ep-mono">{s}</span>);
   return (
@@ -107,8 +109,9 @@ export function SessionPanel({ sid }) {
         : <div class="ep-muted ep-small">{model.cold ? "None. Nothing was compared with a baseline." : "None: the session matched the baseline."}</div>}
       {d.anomaly && <><h3>Matched patterns</h3>
         {d.matched_patterns?.length ? d.matched_patterns.map((m) => <PatternEvidence key={m.id} m={m} model={model} />) : <div class="ep-muted ep-small">No library pattern matched.</div>}</>}
-      {d.marks && Object.keys(d.marks).length > 0 && <><h3>Links to other sessions</h3>
-        <dl class="ep-kv">{Object.entries(d.marks).map(([k, v]) => [<dt key={k}>{markLabel(k)}</dt>, <dd key={`${k}-v`} class="ep-break">{markText(v)}</dd>])}</dl></>}
+      <WordingEvidence marks={d.marks} />
+      {Object.keys(others).length > 0 && <><h3>Links to other sessions</h3>
+        <dl class="ep-kv">{Object.entries(others).map(([k, v]) => [<dt key={k}>{markLabel(k)}</dt>, <dd key={`${k}-v`} class="ep-break">{markText(v)}</dd>])}</dl></>}
       {d.related?.length > 0 && <><h3>Related sessions</h3><div class="ep-ev ep-small">{d.related.map((r) => <Sid s={r} key={r} />)}</div></>}
       {d.edges?.length > 0 && <><h3>Who wrote to whom ({fmtNum(d.edges.length)})</h3>
         <p class="ep-small ep-muted">{NOTE.delivered} {NOTE.subject}</p>
