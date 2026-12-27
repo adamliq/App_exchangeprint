@@ -144,6 +144,12 @@ export function seriesOption({ series, by }) {
     const rest = Object.keys(src).filter((k) => !order.includes(k));
     if (rest.length) sets.push({ name: "Other", data: Array.from({ length: n }, (_, i) => rest.reduce((s, k) => s + (src[k][i] || 0), 0)), color: t.base });
   }
+  return bucketBars(series, sets, t);
+}
+/** Bars per bucket of the run for the sets [{name, data, color: a key of themeVars()}], stacked. */
+export function bucketOption(series, sets) { const t = themeVars(); return bucketBars(series, sets.map((s) => ({ ...s, color: t[s.color] })), t); }
+function bucketBars(series, sets, t) {
+  const n = series.buckets;
   return {
     animation: false, legend: sets.length > 1 ? legend(t) : undefined, grid: { left: 8, right: 12, top: 30, bottom: 4, containLabel: true },
     tooltip: tip(t, { trigger: "axis", axisPointer: { type: "shadow", shadowStyle: { color: t.grid, opacity: 0.4 } },
@@ -179,7 +185,7 @@ export function campaignTimelineOption({ list, dots, stages, days }) {
   };
 }
 
-export const NODE_SHAPE = { snd: "rect", dom: "roundRect", net: "triangle", rcp: "circle", campaign: "diamond", cluster: "pin" };
+export const NODE_SHAPE = { snd: "rect", dom: "roundRect", net: "triangle", ip: "triangle", rcp: "circle", campaign: "diamond", cluster: "pin" };
 /** The sent-to graph at fixed positions pos [x0, y0, ...]; hovering a node dims the rest. */
 export function graphOption({ graph, pos }) {
   const t = themeVars(), max = Math.max(1, ...graph.nodes.map((n) => n.weight));

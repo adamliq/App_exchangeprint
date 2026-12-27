@@ -375,6 +375,8 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
     start, end = messages[0].ts, max(m.ts for m in messages)
     buckets = entities.Buckets(start, end)
     tables, totals = entities.sender_tables(messages, anomalies, state.profiles, buckets)
+    flagged = [(a, x.a) for a, x in zip(anomalies, (x for x in lives if x.types))]
+    tables["ips"], ip_totals, totals["ips"] = entities.ip_table(messages, flagged, state.profiles, ctx, buckets)
     boxes, totals["mailboxes"] = entities.mailbox_table(messages, anomalies, state.profiles, buckets)
     before = {c["id"] for c in state.campaigns}
     here = {x.a.session_id for x in lives}
@@ -398,7 +400,7 @@ def detect(rows: Sequence[Row], state: State, learn: bool = False, allow: Sequen
         "vanished": vanished, "drift": drift,
         "campaigns": sorted((campaigns.report_dict(c, here, before, chains[c["id"]]) for c in found),
                             key=lambda c: (-c["max_risk"], c["id"])),
-        **tables, "mailboxes": boxes, "tables_total": totals}
+        **tables, "ip_totals": ip_totals, "mailboxes": boxes, "tables_total": totals}
     if learn:
         report["learned"] = _learn(lives, stored, state)
         state.cover(r.ts for r in rows)

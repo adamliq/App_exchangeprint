@@ -132,7 +132,7 @@ def test_report_shape(report):
     assert {"exchangeprint", "schema", "org", "own_domains", "window", "rows", "messages", "sessions", "parse_stats",
             "completeness", "thresholds", "baseline", "score_distribution", "status", "directions", "series",
             "clusters", "cluster_skipped", "anomalies", "results", "patterns", "archetypes", "emerging", "vanished", "drift",
-            "campaigns", "senders", "domains", "networks", "mailboxes", "tables_total"} == set(report)
+            "campaigns", "senders", "domains", "networks", "ips", "ip_totals", "mailboxes", "tables_total"} == set(report)
     assert len(report["results"]) == report["sessions"]
     assert sum(sum(v) for v in report["series"]["by_status"].values()) == report["rows"] == sum(report["status"].values())
     assert sum(sum(v) for v in report["series"]["by_direction"].values()) == report["messages"]

@@ -89,7 +89,7 @@ Flat dataclass `Config`, `to_dict()`, `from_dict()` (unknown keys ignored, types
 | own_domains | [] | accepted domains; `*.x` not needed, subdomains are own too |
 | partner_domains, protected_domains, vips | [] | extra look-alike targets; `vips` are local parts (`jane.doe`) |
 | known_senders | [] | authorised simulation / bulk tools (address, domain or CIDR): stay in the report, `suppressed: "known sender"`, risk capped at 2. Every message must match. An address is only a claim, so an address or domain entry does not count beside `threat_list`, `novel_source_net` or `own_domain_spoof`; a CIDR entry always does |
-| threat_senders | [] | address, domain or CIDR; signal `threat_list`; its sessions are always PATTERN, however ordinary they look or well known they are |
+| threat_senders | [] | address, domain, IP address or CIDR; signal `threat_list`; its sessions are always PATTERN, however ordinary they look or well known they are. An IP entry is compared with the exact source address of every message: public and Microsoft addresses of external and null senders, public ones of own senders. A private or missing address matches nothing. `[2001:db8::1]`, `203.0.113.7:25` and `::ffff:203.0.113.7` are read as the address they name, `[2001:db8::]/48` and `::ffff:203.0.113.0/120` as the network; an entry with anything else beside the address is refused, never read in part |
 | subject_mode | "redacted" | `redacted` or `none` |
 | idle_gap / max_session | 7200 / 86400 | seconds |
 | min_events_rcp | 10 | |
@@ -256,7 +256,7 @@ Order = `SIGNAL_KINDS`:
 
 | kind | pillar | when (severity) |
 |---|---|---|
-| threat_list | structure | sender, domain or address in `threat_senders` (3) |
+| threat_list | structure | sender, domain or source address in `threat_senders` (3); own and null senders by source address only |
 | lookalike_domain | structure | external domain imitates an own, partner or protected domain: equal confusable skeleton, or edit distance 1 (2 when the name is ≥ 9 characters), or the own name plus a hyphenated or joined word, or as a label below another name (3; embedded name 2; 1 when the organisation has long exchanged mail with it). Or a domain new to the baseline imitates that of a correspondent (`confusable` 2, `near` and `same-name` 1; one more beside a claimed reply or, unless `same-name`, a lure) |
 | brand_lookalike | structure | brand word in a domain that is not the brand's (2) |
 | own_domain_spoof | structure | own-domain sender, inbound path: usable public address not in `known_own_nets`, own recipients, and the sender did not write outside from that network (2; 3 with a blocked row or a lure; for an established sender a lone payment word is not enough, it needs a credential lure or two kinds of lure); mark `forged` (3) |
@@ -286,7 +286,7 @@ Order = `SIGNAL_KINDS`:
 | new_sender | novelty | entity below min_history (1) |
 | periodic_send | pace | beacon_min intervals with cv ≤ beacon_cv (1) |
 
-`rcp:` sessions only get `inbound_flood` and `bounce_flood`, `snd:<>` only `bounce_flood`. The name of a VIP stands only in the details of `vip_lookalike`, never in a sentence. Per-entity novelty needs `min_history`; global rarity needs `warmup_days`; a run without a baseline
+`rcp:` sessions only get `inbound_flood` and `bounce_flood`, `snd:<>` only `bounce_flood` and `threat_list`. The name of a VIP stands only in the details of `vip_lookalike`, never in a sentence. Per-entity novelty needs `min_history`; global rarity needs `warmup_days`; a run without a baseline
 is not supported (`detect` needs a state). Known senders keep their signals.
 
 Tokens (`+=`): `W={1:2,2:4,3:6}`: `sig:k W`, `pillar:p W/2`, `sig:k:tag W/2` (10 tags);
@@ -390,7 +390,7 @@ v1; the UI offers "Copy LLM prompt" with untrusted-data fencing and masked local
  anomalies[Anomaly], results[Result],
  patterns{library_version, library[], counts{id:{sessions,entities,anomalies}}, unmatched},
  archetypes[], emerging[], vanished[], drift[], campaigns[Campaign],
- senders[SenderRow], domains[SenderRow], networks[SenderRow], mailboxes[MailboxRow], tables_total{},
+ senders[SenderRow], domains[SenderRow], networks[SenderRow], ips[IpRow], ip_totals{}, mailboxes[MailboxRow], tables_total{},
  allowlist?{...}, learned?}
 Anomaly = {session_id, entity, display, kind, own, start, end (epoch s), messages, recipients, status{}, directions{},
  types[], nn_score, nn_session, own_history_score, cluster, cluster_score, suppressed, signals[], fingerprint,
@@ -415,7 +415,7 @@ Also present: `features.{nets, source_ips (≤16), n_ips, no_ip}` on anomalies, 
 without a usable address, which no IP entry of the allow-list can cover), `n_entities` on
 clusters, `live_keys` on archetypes. `outcome` of a suspected own-domain spoof is the delivery result, not `sent`.
 
-SenderRow and MailboxRow: every flagged one plus the 500 busiest others; `tables_total` has the true
+SenderRow, IpRow (section 9.1) and MailboxRow: every flagged one plus the 500 busiest others; `tables_total` has the true
 counts. Floats are rounded to 6 decimals, half even. Times in rows are epoch seconds. Sorting: anomalies
 (-risk, start, entity); rows (-max_risk (null = -1), -anomalies|-suspicious_delivered, -messages|-inbound, key). `canonical(report)` (webprint
 `ir.canonical`) is the parity form.
@@ -429,10 +429,74 @@ shape (`STATE_SHAPE`) or more than 512 MB unpacked raises `ValueError`.
 
 **Allow-list**: entries `{item, kind: address|domain|ip, reason, expires, added}`; CSV, text and JSON as in webprint;
 limits and formula-injection-safe CSV as there. Applied after analysis: marks, hides from totals, ranks last, exit code.
-Never changes scores. An IP entry covers a sender only when it covers every address of it (`no_ip` = 0). An address entry matches the whole
+Never changes scores. An IP entry covers a sender only when it covers every address of it (`no_ip` = 0). A row of `ips` is covered by an IP
+entry that contains its address, never by an address or domain entry; its conflicts are those of its own `sessions`, and `threat_list` whenever
+the row has that field set. An address entry matches the whole
 address, digits included. Conflicts are never hidden: `threat_list`, `full_chain`, `lookalike_domain` (severity ≥ 2); and for an address or
 domain entry, since the sender is only claimed, `novel_source_net`, `own_domain_spoof` and every severity 3 signal of an external sender.
 `report.allowlist = {version, digest, entries, active, expired, hits[], suppressed{anomalies,rows}, conflicts[{item,entity,reason}]}`.
+
+### 9.1 Threat IPs (`ips`, `ip_totals`)
+
+One row per source address of the window: `FromIP`, as Exchange wrote it. It is the last host that handed the mail over. That can be a
+relay, a mail service or a gateway in front of Exchange rather than the origin, and it is blank or private for part of the mail.
+
+**Which addresses.** Public and Microsoft addresses that inbound mail (own recipient, external or null sender) came from, and those that a
+finding on an own or relaying sender is credited to: an own address used from a new network matters most of all. A row then counts *every*
+message from its address, whatever its direction, so its numbers are those of a search for that `FromIP`. All other messages are counted in
+`ip_totals.excluded`: private address, no address, and addresses that only own, outgoing or relayed mail without such a finding came from (offices). So
+`messages = all.messages + excluded.{own,private,no_ip}_messages`, always.
+
+**Whose finding is it.** A finding is credited to an address only for messages of its session that came from that address, judged on
+the session's own messages, never on the capped lists:
+
+| Finding | Credited to |
+|---|---|
+| external sender (`snd:`) or domain (`dom:`) | every address its messages came from, except: with `novel_source_net`, only the addresses in the new networks (the usual servers of an established sender stay clean) unless the sender itself is on the threat list; with `threat_list` by address and no other signal of severity ≥ 2, only the listed addresses |
+| own sender | only addresses in the networks that `novel_source_net` or `own_domain_spoof` is about, and listed addresses. Other findings on a mailbox say nothing about where it wrote from |
+| `net:` | none: it is about all senders of a /24 or /64 together. The row counts in `network_findings` those whose session holds mail from the address |
+| null sender | listed addresses only: bounces come from everybody's servers |
+| `rcp:` | none: a flood comes from many innocent servers |
+
+`ip_totals.findings_without_ip` counts the findings on external senders that no address can carry (no usable `FromIP`).
+
+**Shared addresses.** `shared` is `microsoft` (the published Exchange Online ranges) or `domains`: at least `SHARED_DOMAINS` (5, our default) different registrable
+sender domains wrote from it *outside* findings. A finding whose only signal of severity ≥ 2 is an IP entry of the threat list does not count here: listing the address of a mail service flags
+everybody who uses it, and must not make it look like the address of one sender. A source of throw-away domains whose mail all belongs to findings is therefore not called shared. Services such as Google or a
+newsletter provider are not recognised by name: the trace does not identify them. `freemail` counts messages that claim a free-mail domain: such mail normally comes
+from the provider's servers, which many people share, but the trace cannot confirm it. `freemail_finding`: the worst verdict is that of free-mail senders alone. Such an address keeps its verdict and is marked "Free-mail?", but like a shared one it is left out of the
+"Likely malicious" count and series and stated beside them, so a forged free-mail sender on a hostile server is found under "With findings" and not there. A verdict on a row is that of the worst finding credited to it, never a judgement of the
+address, and no text suggests blocking a shared one. Findings of one sender on a shared address say nothing about its other senders; `finding_messages` against `messages` is the measure.
+
+**The other findings.** `uncredited` names every finding whose session holds mail from the address without being credited to it (the "none" rows above, and the other addresses of a sender), so that a search
+for one address lists exactly the sessions that saw it. `network_findings` counts those on its network. A row with one of these and no finding of its own shows "Network finding", never "none", and passes the
+"With findings" filter; `network_only` is their number. Risk and order stay those of credited findings.
+
+**New.** The baseline keeps networks (/24, /64) of delivered mail, neither single addresses nor mail that was always blocked. `new_net` speaks of the network only and means "no delivered mail in the baseline"; no text
+may call the address new, or say that the network was never seen. `null` for
+Microsoft addresses, which the baseline does not learn. The state is unchanged.
+
+```
+IpRow = {key (address), kind: "ip", network, shared: "microsoft"|"domains"|null, freemail (messages), threat_list: "address" (the address is listed) | "sender"
+ (a listed sender or domain wrote from it) | null, new_net: bool|null, net_senders (baseline senders of the network, 64 = 64 or more)|null, first_seen, last_seen,
+ messages, own_messages (with an own sender address), bounces (null sender), recipients (distinct), mailboxes[≤10] and n_mailboxes (own, with a delivered row),
+ delivered, blocked, failed, other (rows), bytes, lures{}, subjects[≤5], senders[≤10], n_senders, sender_domains[≤10], n_domains, other_domains (with mail outside findings),
+ finding_messages, finding_delivered (of them, with a delivered row), finding_senders[≤10], n_finding_senders, first_block|null, delivered_after_block, time_to_block|null (seconds),
+ anomalies, freemail_finding (bool), network_findings, sessions[] (session_id of every credited finding), uncredited[] (of every other one that holds its mail), types[], patterns[], campaigns[], mitre[], max_risk|null, verdict|null, series[], allowlisted?}
+ip_totals = {all{}, shared{}, freemail{}, rest{}, excluded{own_messages, own_ips, private_messages, no_ip_messages, inbound_private, inbound_no_ip}, findings_without_ip,
+ shared_domains, series{ips[], likely_malicious[], messages[], finding_messages[]}}
+all, shared, freemail, rest = {ips, flagged, network_only, likely_malicious, suspicious, listed, new_nets, messages, finding_messages, delivered, blocked, failed, other, bytes,
+ after_block_ips, delivered_after_block}
+```
+
+`senders` are sender keys as in the Threat senders table, `<>` for the null sender. `first_block` is the first message from the address with a blocked row, and `delivered_after_block` the
+messages from it, of any sender, that were delivered (may be in Junk) later than that: on a shared address they may have nothing to do with one another. `time_to_block` runs from the first message
+of a finding from this address to the first such message that was blocked. It exists only when one was, is dated by `Received`, and cannot see mail that was removed after delivery.
+A message to own and outside recipients is judged by its own half in these three and in `finding_delivered`. `all` covers every address, `shared` the shared ones among them, `freemail` those with `freemail_finding` that are not shared, `rest` those that got no row.
+`flagged`: a credited finding; `listed`: `threat_list` is set. `series` has the buckets of `report.series`: addresses active, addresses that are likely malicious, *not shared and without `freemail_finding`*, with a message of a finding, messages.
+Flagged rows, for the cut at 500, are those with a finding, a finding on their network, or `threat_list` set. A report made before this section has neither key; everything that reads reports must accept that.
+
+Cost, measured on synthetic data: 0.02 s of a 0.6 s `detect` for 3,991 messages, 0.17 s of 3.9 s for 79,820. The table is about a fifth of the report of a small tenant (571 rows, 0.60 million characters of 3.0 million).
 
 ## 10. Python API
 
@@ -449,7 +513,7 @@ JS has the same functions, taking text chunks in place of paths.
 `synth --out DIR [--seed 7] [--days 10]`; `baseline FILES --state DIR [--append] [--config F] [--partial]`; `tune --state DIR [--apply]`;
 `detect FILES --state DIR [--report F] [--learn] [--min-risk N] [--allowlist F]... [--outlier-threshold X] [--partial]`;
 `show --state DIR [--entity E]`; `patterns list|explain`; `catalogue [--out F]`; `allowlist check|apply`;
-`demo --out docs/demo/data`; `macros`. Exit: 0 ok, 1 error, 2 anomalies found, 64 usage, 130 interrupted. All terminal output
+`demo --out docs/demo/data`; `macros`. `detect` prints the anomalies, the top threat IPs, full chains and what went quiet. Exit: 0 ok, 1 error, 2 anomalies found, 64 usage, 130 interrupted. All terminal output
 passes `terminal_safe` (subjects are attacker-written), and characters that the console cannot show are escaped. `--partial` accepts a
 cut-off JSON array.
 
@@ -481,7 +545,16 @@ and settings in memory only.
 the values it was built with (`built_with` in its summary) until it is rebuilt, and the page says so. Only own domains equal to those
 the baseline already uses apply at once, as a confirmation. No network call except Splunk's own REST on the same origin.
 
-Views: `overview, anomalies, patterns, campaigns, senders (Threat senders), mailboxes, graph, investigate, data, settings`.
+Views: `overview, anomalies, patterns, campaigns, senders (Threat senders), ips (Threat IPs), mailboxes, graph, investigate, data, settings`.
+
+**Threat IPs** (`views/ips.jsx`, `ReportModel.ips()`): eight tiles that filter the table, three charts of `ip_totals.series`, the table with filters, text
+search and CSV export, and the panel. The page names a row `ip:<address>`: its anomalies are the row's `sessions`, never a match on the capped address lists; its graph
+adds the address as a node without a verdict; its raw-event search compares `FromIP`. The column is called *Worst finding*, not verdict, and *Likely malicious* leaves out shared
+addresses and those with `freemail_finding`, and says how many. Tiles count what their filter lists (allow-listed rows hidden); addresses in `rest` are stated beside them. *Messages*, *Blocked* and *Unique IPs* are of the whole window.
+Advice never proposes to block a shared address. A report without `ips` gets an empty state. Investigate shows the rows of a searched address or range; a single address
+matches the sessions its row names (`sessions`, `uncredited`), else findings that list it. Where only the network matches and the address list of a finding is cut, the page counts such findings as not certain and lists none;
+only for a report without `ips` does it fall back on the network, and says so. Investigate also says how many of the senders of an address it can list. A hidden row still opens from there, and says it is hidden. Settings refuse threat-list and known-sender entries that could
+never match (a range with a dash, a defanged address, a web address), which the engine would take for a domain.
 
 ## 13. Synthetic organisation (`synth.py`)
 
@@ -498,7 +571,7 @@ phishing simulation (`known_senders`), large but usual external send, vanished n
 ## 14. Tests
 
 pytest: parser (every status, both shapes, SRS/BATV/VERP, bad data, Unicode), own-domain inference, sessions, each signal
-fires and does not fire, patterns, campaigns and chain, analyst caps, allow-list, report schema, order independence, state round trip,
+fires and does not fire, patterns, campaigns and chain, Threat IPs (`test_ips`: attribution, shared, no address, an independent recount from the raw records), analyst caps, allow-list, report schema, order independence, state round trip,
 CLI exit codes, `test_end_to_end` (every planted scenario and trap; false positives on ordinary sessions ≤ max(3, 2 %) flagged and 0 likely
 malicious), `test_js_parity` (canonical report and state equal; second seed; allow-list; Graph-shaped input), `test_splunk_app` (deterministic package, check_package,
 AppInspect when installed), `test_wording` (forbidden claims: "opened", "clicked", "SPF failed", "malicious attachment", "credentials stolen",

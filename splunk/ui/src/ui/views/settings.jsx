@@ -6,6 +6,7 @@ import { Card } from "../components/basic.jsx";
 import { AllowCard } from "../components/Allowlist.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { download } from "../download.js";
+import { listProblems } from "../model/ip.js";
 
 const LISTS = [
   ["own_domains", "Your own mail domains", "Your accepted domains, subdomains included. They decide what is inbound, outbound and internal. Leave empty to have them guessed from the traffic. A baseline is learned with them: after a change, rebuild it on the Data tab."],
@@ -13,8 +14,10 @@ const LISTS = [
   ["protected_domains", "Other protected domains", "More names to watch for look-alikes, such as brands you own but do not use for mail."],
   ["vips", "People often impersonated", "The part before the @, for example jane.doe. The same name at an outside address is flagged."],
   ["known_senders", "Known senders", "Addresses, domains or ranges of your own systems that send in bulk, such as scanners and newsletters. Their findings stay in the report with a risk of at most 2. An address or domain is only a claim: it does not count when the mail comes from a new network, claims your own domain from an unknown network, or is on the threat list. A range always counts."],
-  ["threat_senders", "Threat list", "Addresses, domains or ranges you know to be hostile. Mail from them always counts as a finding."],
+  ["threat_senders", "Threat list (senders, domains, IPs and networks)", "What you know to be hostile. Paste mail addresses, domains, IP addresses and networks such as 198.51.100.0/24, one per line. Mail from them always counts as a finding, and a listed IP address has its own filter in Threat IPs. Do not list the address of a shared mail service: everybody who uses it would be flagged. Mail without a public source address cannot match an IP entry."],
 ];
+const SENDER_LISTS = ["known_senders", "threat_senders"];
+const EXAMPLE = { threat_senders: "203.0.113.5\n198.51.100.0/24\n2001:db8:9::/48\nbad.example\ninvoice@bad.example" };
 const NUMBERS = [
   ["outlier_threshold", "Outlier threshold", "A session less similar than this to every baseline session is an OUTLIER, unless it shows only everyday change.", { min: 0, max: 1, step: "any" }],
   ["cluster_threshold", "Cluster threshold", "Sessions of different senders at least this similar form a CLUSTER.", { min: 0, max: 1, step: "any" }],
@@ -39,6 +42,9 @@ function ConfigForm() {
   const saved = formOf(api.config), dirty = Object.keys(f).some((k) => f[k] !== saved[k]);
   const set = (k) => (e) => { setF((x) => ({ ...x, [k]: e.target.value })); setError(""); };
   const store = async (config, message) => {
+    const wrong = SENDER_LISTS.flatMap((k) => { const list = Array.isArray(config?.[k]) ? config[k].filter((x) => typeof x === "string") : [], p = listProblems(list);
+      return p.length ? [`${LISTS.find(([x]) => x === k)[1].split(" (")[0]}: ${p.slice(0, 5).join("; ")}${p.length > 5 ? `; and ${p.length - 5} more` : ""}.`] : []; });
+    if (wrong.length) { setError(`Not saved. ${wrong.join(" ")}`); return; }
     try { setF(formOf(await api.setConfig(config))); setError(""); toast(`${message} ${savedText(api.waiting)}`, api.waiting.length ? "warn" : "info"); refresh(); } catch (e) { setError(e.message); }
   };
   const save = (e) => {
@@ -55,7 +61,7 @@ function ConfigForm() {
           <button class="ep-btn sm" type="button" onClick={() => download("exchangeprint-config.json", JSON.stringify(api.config, null, 2) + "\n", "application/json")}>Export</button></>}>
         {guess?.source === "inferred" && guess.domains?.length > 0 && !f.own_domains.trim() && <div class="ep-banner"><span>Guessed from the traffic: <b>{guess.domains.join(", ")}</b>. If that is right, confirm it.{" "}
           <button class="ep-btn sm" type="button" onClick={() => setF((x) => ({ ...x, own_domains: guess.domains.join("\n") }))}>Use these</button></span></div>}
-        <div class="ep-fields">{LISTS.map(([k, label, help]) => <label class="ep-field" key={k}><b>{label}</b><span class="ep-small ep-muted">{help}</span><textarea rows={4} spellcheck={false} value={f[k]} name={k} onInput={set(k)} /></label>)}</div>
+        <div class="ep-fields">{LISTS.map(([k, label, help]) => <label class="ep-field" key={k}><b>{label}</b><span class="ep-small ep-muted">{help}</span><textarea rows={k === "threat_senders" ? 6 : 4} placeholder={EXAMPLE[k] && `For example:\n${EXAMPLE[k]}`} spellcheck={false} value={f[k]} name={k} onInput={set(k)} /></label>)}</div>
       </Card>
       <Card title="Detection" sub="The defaults were set on synthetic mail, so expect to adjust them. Check the outlier threshold on the Data tab after building a baseline.">
         <div class="ep-fields">{NUMBERS.map(([k, label, help, attrs]) => <label class="ep-field" key={k}><b>{label}</b><span class="ep-small ep-muted">{help}{api.defaults?.[k] === undefined ? "" : ` Default ${api.defaults[k]}.`}</span><input type="number" name={k} value={f[k]} {...attrs} onInput={set(k)} /></label>)}

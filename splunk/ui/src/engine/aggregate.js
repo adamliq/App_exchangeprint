@@ -521,17 +521,17 @@ export function firstContact(a, profiles) {
 
 /** What of the session is on the threat list ("address", "domain", "network"), or "". Every address
  * counts, also behind a collapsed key or beyond the cap of `ips`; a forwarded sender counts under both
- * its names. */
+ * its names. An own sender only by its public source addresses: its other mail comes through Microsoft's. */
 export function threatBasis(a, ctx) {
   if (!ctx.threat.any) return "";
-  for (const sender of sorted(new Set(a.msgs.map((v) => v.message.sender)))) {
+  for (const sender of a.own ? [] : sorted(new Set(a.msgs.map((v) => v.message.sender)))) {
     for (const x of [sender, claimed(sender)]) {
       const basis = ctx.threat.match(x, domainOf(x));
       if (basis) return basis;
     }
   }
   const ips = new Set();
-  for (const { message: m } of a.msgs) if (m.ipc === "public") ips.add(m.ip);
+  for (const { message: m } of a.msgs) if (m.ipc === "public" || (m.ipc === "microsoft" && !a.own)) ips.add(m.ip);
   return ctx.threat.match("", "", ips);
 }
 

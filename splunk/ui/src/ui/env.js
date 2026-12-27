@@ -40,12 +40,18 @@ const quoted = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}
 const NULL_SENDER = 'eval s=lower(trim(coalesce(json_extract(_raw, "SenderAddress"), json_extract(_raw, "senderAddress"), "")))'
   + ' | where in(s, "", "<>", "null", "none", "-") OR match(s, "^(postmaster|mailer-daemon|microsoftexchange[0-9a-f]+)@")';
 
+/** The events whose FromIP is this one address, with or without a port or brackets. An IPv6 address
+ * can be written in several ways, so only its value is compared, not its text. */
+const sourceSpl = (ip) => `\`exchangeprint_base\` ${ip.includes(":") ? "" : `${quoted(ip)} `}| eval ip=trim(coalesce(json_extract(_raw, "FromIP"), json_extract(_raw, "fromIP"), "")) | where `
+  + (ip.includes(":") ? `cidrmatch(${quoted(`${ip}/128`)}, replace(ip, "^\\[|\\].*$", ""))` : `match(ip, ${quoted(`(^|[^0-9.])${ip.replace(/\./g, "[.]")}($|[^0-9.])`)})`);
+
 /** The SPL that shows an entity's raw events: the base macro and the literal parts of its key. */
 export function rawEventsSpl(entity) {
   const e = String(entity || "");
   // a rewritten (SRS) sender stands in the event as "...=<domain>=<user>@<forwarder>"
-  const id = e.replace(/^(snd|dom|net|rcp):/, "").replace(/^srs=/, "");
+  const id = e.replace(/^(snd|dom|net|rcp|ip):/, "").replace(/^srs=/, "");
   let terms;
+  if (e.startsWith("ip:")) return sourceSpl(id);
   if (e.startsWith("net:")) terms = [id.replace(/\.0\/24$/, ".").replace(/::\/64$/, ":").replace(/\/\d+$/, "")];
   else if (id === "<>") return `\`exchangeprint_base\` | ${NULL_SENDER}`;
   // "#" stands for digits or hex characters taken out of a rotating address: search the parts around

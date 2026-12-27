@@ -19,17 +19,19 @@ const senderColumns = (model, investigate) => [
   { key: "delivered", label: "Delivered", width: 82, num: true, render: (r) => fmtNum(r.delivered) }, { key: "blocked", label: "Blocked", width: 72, num: true, render: (r) => fmtNum(r.blocked) },
   { key: "failed", label: "Failed", width: 62, num: true, render: (r) => fmtNum(r.failed) },
   { key: "series", label: "Over time", width: 106, sortable: false, render: (r) => <Sparkline values={r.series} title={`Messages over time: ${r.key}`} /> },
-  { key: "new", label: "New", width: 52, headTitle: "Not seen in the baseline", render: (r) => (r.new ? "yes" : "") },
+  { key: "new", label: "New", width: 52, headTitle: "No delivered mail in the baseline, which does not keep mail that was always blocked", render: (r) => (r.new ? "yes" : "") },
   { key: "types", label: "Types", width: 96, render: (r) => (r.types?.length ? <TypeChips types={r.types} /> : DASH), title: (r) => (r.types || []).map((t) => TYPE_LABEL[t] || t).join("\n") },
   { key: "patterns", label: "Patterns", width: 220, grow: true, sortable: false, render: (r) => (r.patterns || []).map((p) => model.patternName(p)).join(", ") || DASH },
   { key: "last_seen", label: "Last seen (UTC)", width: 136, render: (r) => fmtMinute(r.last_seen) },
 ];
 
 function SenderPanel({ row }) {
-  const { model, go, openCampaign, askAllow, investigate, showGraph } = useContext(Ctx);
+  const { model, go, openCampaign, askAllow, investigate, showGraph, openIps, showListed } = useContext(Ctx);
   if (!row) return <Empty title="Select a sender">Pick a row to see its delivery outcomes, subjects, networks and findings.</Empty>;
   const entity = `${ENTITY_PREFIX[row.kind]}:${row.key}`;
   const lures = Object.entries(row.lures || {});
+  const ips = row.kind === "network" ? (model.r.ips || []).filter((x) => x.network === row.key) : [], shared = ips.filter((x) => x.shared).length;
+  const hidden = showListed ? 0 : ips.filter((x) => x.anomalies && model.markOf(x) === "listed").length;
   return (
     <div data-testid="sender-panel">
       <h2 class="ep-mono ep-break">{row.key}</h2>
@@ -41,7 +43,7 @@ function SenderPanel({ row }) {
       </div>
       <div class="ep-row"><Verdict verdict={row.verdict} /><Risk score={row.max_risk} /><AllowBadge mark={model.markOf(row)} conflicts={row.allowlisted?.conflicts} /></div>
       <dl class="ep-kv" style={{ margin: "8px 0" }}>
-        <dt>Kind</dt><dd>{row.own ? "Own" : "External"} {kindLabel(row.kind).toLowerCase()}{row.new ? ", not seen in the baseline" : ""}</dd>
+        <dt>Kind</dt><dd>{row.own ? "Own" : "External"} {kindLabel(row.kind).toLowerCase()}{row.new ? ", no delivered mail in the baseline" : ""}</dd>
         <Forwarded address={row.key} />
         <dt>Volume</dt><dd>{plural(row.messages, "message")} to {plural(row.recipients, "recipient")}, {fmtBytes(row.bytes)}</dd>
         <dt>Seen</dt><dd>{fmtMinute(row.first_seen)} {"\u2192"} {fmtMinute(row.last_seen)}</dd>
@@ -55,6 +57,7 @@ function SenderPanel({ row }) {
       {row.mitre?.length > 0 && <><h3>ATT&CK</h3><Tags items={row.mitre} /></>}
       {lures.length > 0 && <><h3>Wording in subjects</h3><Tags items={lures.map(([k, n]) => `${lureLabel(k)} (${fmtNum(n)})`)} /></>}
       <h3>Subjects (redacted)</h3>{row.subjects?.length ? <ul class="ep-list ep-break">{row.subjects.map((s, i) => <li key={i}>{s || "(blank)"}</li>)}</ul> : <span class="ep-muted">{DASH}</span>}
+      {ips.length > 0 && <><h3>Single addresses</h3><p class="ep-small">{plural(ips.length, "address", "addresses")} of this network {ips.length === 1 ? "has a row" : "have rows"} in Threat IPs{shared ? `, ${fmtNum(shared)} of them shared by unrelated senders` : ""}{hidden ? `, ${fmtNum(hidden)} hidden by the allow-list` : ""}. <button class="ep-link" type="button" onClick={() => openIps(row.key)}>Show {ips.length === 1 ? "it" : "them"}</button></p></>}
       {row.kind !== "network" && <><h3>Source networks</h3><Tags items={row.networks} /></>}
       {row.kind !== "address" && <><h3>Sender domains</h3><Tags items={row.sender_domains} /></>}
       {row.anomalies > 0 && <button class="ep-btn" type="button" style={{ marginTop: "12px" }} onClick={() => go("anomalies", { filter: { entity }, session: null })}>List its {plural(row.anomalies, "anomaly", "anomalies")}</button>}
@@ -63,7 +66,7 @@ function SenderPanel({ row }) {
 }
 
 export function SendersView() {
-  const { model, investigate, showListed } = useContext(Ctx);
+  const { model, investigate, showListed, openIps } = useContext(Ctx);
   const [kind, setKind] = useState("address");
   const [filter, setFilter] = useState("all");
   const [text, setText] = useState("");
@@ -79,14 +82,15 @@ export function SendersView() {
       <div class="ep-tiles">
         <Tile label={`External ${noun}`} value={fmtNum(t.external)} note={s.listed < s.total ? "among the listed rows" : "in this run"} />
         <Tile label="Likely malicious" value={fmtNum(t.malicious)} note="highest verdict, own senders included" onClick={() => pick("malicious")} />
-        <Tile label="New" value={fmtNum(t.new)} note="not in the baseline, own senders included" onClick={() => pick("new")} />
+        <Tile label="New" value={fmtNum(t.new)} note="no delivered mail in the baseline, own senders included" onClick={() => pick("new")} />
         <Tile label="Messages" value={fmtNum(t.messages)} note={`from external ${noun}`} />
         <Tile label="Blocked" value={fmtShare(t.blocked, t.delivered + t.blocked + t.failed + t.other)} note={`${fmtNum(t.blocked)} rows filtered or quarantined`} />
         <Tile label="Delivered after a block" value={fmtNum(t.after_block)} note="same mail got through later" onClick={() => pick("after_block")} />
       </div>
-      <AllowNote />
+      <AllowNote rows={s.marked} />
       <div class="ep-grid split" style={{ marginTop: "14px" }}>
-        <Card title={`Threat senders (${fmtNum(s.rows.length)})`} sub={`${NOTE.sender} Flagged senders first.`}>
+        <Card title={`Threat senders (${fmtNum(s.rows.length)})`} sub={kind === "network" ? <>Networks (/24, or /64 for IPv6) that mail of external senders came from, with the findings of every sender that used them. Your own mailboxes and single addresses are in{" "}
+          <button class="ep-link" type="button" onClick={() => openIps("")}>Threat IPs</button>.</> : `${NOTE.sender} Flagged senders first.`}>
           <div class="ep-row ep-filters">
             <Seg value={kind} label="Group by" onChange={(k) => { setKind(k); setSel(null); }} options={[["address", "Address"], ["domain", "Domain"], ["network", "Source network"]]} />
             <Seg value={filter} label="Filter" onChange={setFilter} options={[["all", "All"], ["anomalous", "Anomalous"], ["malicious", "Likely malicious"], ["new", "New"], ["after_block", "After a block"]]} />

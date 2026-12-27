@@ -64,14 +64,18 @@ ACTIONS = (
      "single senders will not help"),
     ({"delivered_after_block"}, "Compare a blocked copy with a delivered one to see why the filter let it pass, and "
      "purge the delivered copies if they are unwanted"),
-    ({"recipient_harvest"}, "Block the source network, and check that directory-based edge blocking is on for the "
-     "domain"),
+    ({"recipient_harvest"}, "Check that directory-based edge blocking is on for the domain, and block the source "
+     "network if nobody else sends from it (see Threat IPs)"),
     ({"inbound_flood"}, "Warn the user, look for one important message hidden in the flood, and be careful with "
      "help-desk calls that follow it"),
     ({"bounce_flood"}, "Someone probably used one of your addresses as the sender: check your DMARC policy; no "
      "mailbox action is needed"),
     ({"delivery_failures:own"}, "Fix the recipient list of the sending system"),
-    ({"threat_list"}, "Block the sender in the Tenant Allow/Block List and purge delivered copies"),
+    ({"threat_list:own"}, "Check the account's sign-in logs for the listed address, and confirm with the owner that they "
+     "sent this mail"),
+    ({"threat_list:null"}, "Read the headers of the messages without a sender that came from the listed address: they may "
+     "not be real bounces"),
+    ({"threat_list:ext", "threat_list:forged"}, "Block the sender in the Tenant Allow/Block List and purge delivered copies"),
     ({"blocked_mail:ext", "recipient_fanout:ext"}, "If the mail is unwanted, block the sender; if it is wanted (a "
      "newly introduced service looks like this), add it to the known senders or the allow-list with a reason"),
 )
@@ -160,6 +164,8 @@ def _techniques(a: Mapping, chain: Mapping | None) -> list[str]:
                 out.add(T1657)
         if s["kind"] == "novel_source_net":
             out.add(T1078 if a["own"] else T1586)
+        if s["kind"] == "threat_list" and a["own"]:
+            out.add(T1078)
     for m in a["matched_patterns"]:
         if m["family"] == "attack" and m["score"] >= 0.6:
             out.update(m["mitre"])
@@ -171,7 +177,8 @@ def _techniques(a: Mapping, chain: Mapping | None) -> list[str]:
 
 def _actions(a: Mapping) -> list[str]:
     have = {s["kind"] for s in a["signals"]}
-    side = "forged" if "own_domain_spoof" in have else "own" if a["own"] else "ext"
+    side = ("forged" if "own_domain_spoof" in have else "own" if a["own"]
+            else "null" if a["entity"] == "snd:<>" else "ext")
     have |= {f"{k}:{side}" for k in have}
     out = [text for kinds, text in ACTIONS if kinds & have]
     if a["suppressed"]:

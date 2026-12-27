@@ -49,9 +49,10 @@ export function Forwarded({ address }) {
 }
 /** The source addresses of an anomaly or a table row, and how much of its mail has none. */
 export function Sources({ x }) {
+  const { investigate } = useContext(Ctx);
   const ips = x?.source_ips || [], n = x?.n_ips ?? ips.length;
   if (!x || (!n && !x.no_ip)) return null;
-  return <><dt>Source addresses</dt><dd data-testid="sources">{n ? <><span class="ep-mono ep-break">{ips.join(", ")}</span>{n > ips.length ? ` and ${fmtNum(n - ips.length)} more` : ""}</> : "None usable"}
+  return <><dt>Source addresses</dt><dd data-testid="sources">{n ? <><span class="ep-mono ep-break">{ips.map((ip, i) => <span key={ip}>{i ? ", " : ""}<button class="ep-link ep-mono" type="button" title={`Investigate ${ip}`} onClick={() => investigate(ip)}>{ip}</button></span>)}</span>{n > ips.length ? ` and ${fmtNum(n - ips.length)} more` : ""}</> : "None usable"}
     {x.no_ip > 0 && <span class="ep-muted">{n ? "; " : ": "}{plural(x.no_ip, "message")} without a usable address (blank, private or Microsoft), so an IP entry of the allow-list does not cover this sender</span>}</dd></>;
 }
 

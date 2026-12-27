@@ -171,6 +171,22 @@ export const normIp = cached((s) => {
   return a.n >> 32n === 0xffffn ? v4str(Number(a.n & 0xffffffffn)) : v6str(a.n);
 });
 
+const BRACKETS = /^\[([^\][]*)\](:[0-9]+)?$/;
+
+/** An entry of a list as parseNetwork reads it: an address in any form that normIp takes, or a network
+ * whose address stands in brackets or in the IPv4-in-IPv6 form. Any other text is returned as it is,
+ * for parseNetwork to refuse, so that no part of an entry is dropped. */
+export function normNet(s) {
+  const [addr, slash, size] = partition(s, "/");
+  const bare = BRACKETS.exec(addr);
+  if (!bare && addr.includes("[")) return s;                                    // text after the bracket
+  if (slash && (bare?.[2] || V4_PORT.test(bare ? bare[1] : addr))) return s;    // a port and a length
+  const ip = normIp(addr);
+  if (!slash || !ip) return ip || s;
+  if (!addr.includes(":") || ip.includes(":")) return `${ip}/${size}`;
+  return `${ip}/${/^[0-9]{1,3}$/.test(size) ? Number(size) - 96 : "-"}`;        // ::ffff:203.0.113.0/120 is 203.0.113.0/24
+}
+
 const subnetV6 = cached(subnet6);
 /** '198.51.100.23' -> '198.51.100.0/24'; IPv6 -> /64. `ip` is a normIp result. */
 export function subnetOf(ip) {
@@ -213,9 +229,10 @@ export class SenderMatcher {
     this.domains = new Set();
     const cidrs = [];
     for (const raw of entries) {
-      const e = pyStrip(raw).toLowerCase();
+      let e = pyStrip(raw).toLowerCase();
       if (e.indexOf("@", 1) > 0) this.addresses.add(normAddr(e));
-      else if (e.includes(":") || /^[0-9./]+$/.test(e)) {
+      else if (e[0] === "[" || e.includes(":") || /^[0-9./]+$/.test(e)) {
+        e = normNet(e);                  // a port, brackets or IPv4 in IPv6, as in message rows
         if (!parseNetwork(e)) throw new Error(`not an address or CIDR: ${reprStr(raw)}`);
         cidrs.push(e);
       } else if (e) this.domains.add(plainDomain(e));

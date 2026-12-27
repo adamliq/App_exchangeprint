@@ -84,6 +84,11 @@ describe("the Data tab in Splunk", { skip: why }, () => {
     await page.getByTestId("tiles").waitFor({ timeout: 120000 });
     const got = await page.evaluate(() => JSON.parse(JSON.stringify(window.__exchangeprint.api.runs[0].model.r)));
     assert.deepEqual(got, JSON.parse(gz("report.json.gz")));
+    await tab(page, "Threat IPs");
+    await page.locator(".ep-vt-row").first().click();
+    const link = new URL(await page.getByTestId("ip-panel").getByRole("link", { name: "Open raw events in Search" }).getAttribute("href"), page.url()), top = got.ips[0];
+    assert.match(link.searchParams.get("q"), new RegExp(`^\`exchangeprint_base\` "${top.key}" \\| eval ip=.*"FromIP"`));
+    assert.ok(Number(link.searchParams.get("earliest")) <= top.first_seen && Number(link.searchParams.get("latest")) >= top.last_seen);
     assert.ok(calls.length >= 12 && calls.every((c) => c.csrf === "tok" && c.path === `/en-US/splunkd/__raw/servicesNS/-/exchangeprint/${EXPORT}`));
     assert.deepEqual([...new Set(calls.map((c) => /`(\w+)`/.exec(c.search)[1]))].sort(), ["exchangeprint_census", "exchangeprint_rows"]);
     assert.deepEqual(errors, []);

@@ -76,6 +76,17 @@ function ago(seconds) {
 const mb = (n) => `${Math.floor(n / 1048576)} MB`;
 const sum = (list) => list.reduce((n, x) => n + x, 0);
 
+/** Those of `nets` that an entity with few known networks has not used, shared ones left out: what
+ * `novel_source_net` is about */
+export function novelNets(entity, nets, profiles) {
+  const known = profiles.usableSet(entity, "nets");
+  return known?.size && known.size <= STABLE_NETS ? nets.filter((n) => !known.has(n) && !profiles.sharedNet(n)) : [];
+}
+
+/** Those of `nets` that no own sender used before, nor this one for outside mail now: what
+ * `own_domain_spoof` is about */
+export const foreignNets = (a, nets, profiles) => nets.filter((n) => n !== OTHER && !profiles.own_nets.has(n) && !a.out_nets.includes(n));
+
 /** single | periodic | burst | machine | interactive | steady; the first that fits. */
 export function timingShape(a) {
   if (a.messages <= 1) return "single";
@@ -264,6 +275,7 @@ class Checks {
   // ---- what an own sender does
   ownSender() {
     const { a, cfg, profiles } = this;
+    this._listedSource("with this own sender address");
     this._spoof();
     this._lures(1);
     let m = a.marks.forwarding;
@@ -281,6 +293,12 @@ class Checks {
     this._largeSend();
   }
 
+  /** An own or null sender names nobody hostile, but its mail can come from a listed address. */
+  _listedSource(what) {
+    const basis = threatBasis(this.a, this.ctx);
+    if (basis) this.add("structure", "threat_list", 3, `mail ${what} came from an address on the threat list`, [basis]);
+  }
+
   /** Mail between own addresses that came in from a public network own senders do not use. A network
    * from which this sender also wrote to outsiders is a sender really inside. */
   _spoof() {
@@ -292,7 +310,7 @@ class Checks {
       return;
     }
     if (!a.directions.has("internal") || a.directions.has("outbound")) return;
-    const nets = [...a.nets.keys()].filter((n) => n !== OTHER && !this.profiles.own_nets.has(n) && !a.out_nets.includes(n));
+    const nets = foreignNets(a, [...a.nets.keys()], this.profiles);
     if (!nets.length || !this.profiles.warmed(a.start)) return;
     // a colleague who works from a new place now and then writes about an invoice as well
     const lured = this.strong && (!this.established || a.lures.has("credential")
@@ -381,13 +399,8 @@ class Checks {
   _entityNovelty() {
     const { a, profiles } = this;
     if (a.kind === "snd" || a.kind === "dom") {
-      const nets = profiles.usableSet(a.entity, "nets");
-      if (nets?.size && nets.size <= STABLE_NETS) {
-        const fresh = top(a.nets, a.nets.size).filter((n) => !nets.has(n) && !profiles.sharedNet(n));
-        if (fresh.length) {
-          this.add("novelty", "novel_source_net", 2, `an established sender now sends from ${fresh[0]}`, [], fresh);
-        }
-      }
+      const nets = novelNets(a.entity, top(a.nets, a.nets.size), profiles);
+      if (nets.length) this.add("novelty", "novel_source_net", 2, `an established sender now sends from ${nets[0]}`, [], nets);
       const tpls = profiles.usableSet(a.entity, "tpls");
       if (tpls?.size && tpls.size <= FEW_TEMPLATES && 2 * tpls.size <= this.history) {
         const fresh = top(a.tpls, a.tpls.size).filter((t) => !tpls.has(t));
@@ -441,6 +454,7 @@ class Checks {
 
   bounces() {
     const { rcpts } = this.a;
+    this._listedSource("without a sender");
     const [box] = top(new Map([...rcpts].filter(([r]) => this.ctx.isOwn(domainOf(r)))), 1);
     if (box !== undefined && rcpts.get(box) >= BOUNCES_MIN) {
       this.add("pace", "bounce_flood", 2, `${rcpts.get(box)} bounces to ${box}`);

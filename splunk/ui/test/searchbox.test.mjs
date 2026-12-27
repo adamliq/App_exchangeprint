@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { checkSearch, lookup, senderKey } from "../src/ui/model/lookup.js";
-import { overlaps, parseNet } from "../src/ui/model/ip.js";
+import { listProblems, overlaps, parseNet } from "../src/ui/model/ip.js";
 import { ReportModel } from "../src/ui/model/report.js";
 
 const model = new ReportModel(JSON.parse(readFileSync(new URL("fixtures/report.json", import.meta.url), "utf8")));
@@ -55,6 +55,34 @@ test("a domain finds its sender, sessions, recipients and campaign", () => {
 test("a domain never matches a name that only ends the same way", () => {
   assert.equal(lookup(model, "ntoso.com").senders.length, 0);
   assert.equal(lookup(model, "login.com").domains.length, 0);
+});
+test("one address is not its whole network", () => {
+  const r = structuredClone(model.r), a = r.anomalies[0];
+  r.ips = [];
+  a.features = { ...a.features, nets: ["198.18.9.0/24"], source_ips: ["198.18.9.5"], n_ips: 1 };
+  const has = (q) => lookup(new ReportModel(r), q).sessions.some((s) => s.session_id === a.session_id);
+  assert.deepEqual(["198.18.9.5", "198.18.9.6", "198.18.9.0/24", "ip:198.18.9.5"].map(has), [true, false, true, true]);
+  // a cut list cannot rule the address out: said, not listed as if it were known
+  a.features.n_ips = 2;
+  const find = () => { const f = lookup(new ReportModel(r), "198.18.9.6"); return [f.sessions.some((s) => s.session_id === a.session_id), f.uncertain, f.byNetwork]; };
+  assert.deepEqual(find(), [false, 1, 0]);
+  // the row of the address knows
+  r.ips = [{ key: "198.18.9.6", sessions: [], uncredited: [] }];
+  assert.deepEqual(find(), [false, 0, 0]);
+  r.ips[0].uncredited = [a.session_id];
+  assert.deepEqual(find(), [true, 0, 0]);
+  // a report made before that table falls back on the network, and counts what it cannot tell
+  delete r.ips;
+  assert.deepEqual(find(), [true, 0, 1]);
+});
+test("list entries that would be kept and never match are refused", () => {
+  assert.deepEqual(listProblems(["203.0.113.5", "198.51.100.0/24", "2001:db8::/48", "198.51.100.7:25", "[2001:db8::1]", "[203.0.113.9]", "[2001:db8::]/48", "::ffff:203.0.113.0/120", "a.b@bad.example", "bad.example", "@bad.example", "*.bad.example", "b\u00e4d.example", "xn--bd-via.example", "1-2.example", "zip"]), []);
+  for (const [e, hint] of [["203.0.113.5-203.0.113.9", /range as a network/], ["203.0.113.5-9", /range as a network/], ["203[.]0[.]113[.]5", /203\.0\.113\.5$/], ["bad[.]example", /bad\.example$/], ["x@bad[.]example", /x@bad\.example$/],
+    ["hxxps://bad[.]example/login", /domain, bad\.example$/], ["203.0.113.*", /not an address/], ["bad.example/x", /not an address/]]) {
+    const p = listProblems([e]);
+    assert.equal(p.length, 1, e);
+    assert.match(p[0], hint);
+  }
 });
 test("subject words, networks, campaigns and entities", () => {
   assert.ok(lookup(model, "parcel is waiting").senders.length === 4);

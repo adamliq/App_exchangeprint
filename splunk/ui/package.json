@@ -1,7 +1,7 @@
 {
   "name": "exchangeprint-splunk-app",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Browser engine and UI of the exchangeprint Splunk app",
   "license": "UNLICENSED",

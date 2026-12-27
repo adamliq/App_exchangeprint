@@ -1,5 +1,5 @@
-"""The Threat senders tables (addresses, domains, source networks) and the Mailboxes table of a
-report (DESIGN.md section 9).
+"""The Threat senders tables (addresses, domains, source networks), the Threat IPs table (source
+addresses) and the Mailboxes table of a report (DESIGN.md sections 9 and 9.1).
 
 Built from the messages, so every sender counts, and joined with the finished anomalies. Counts
 of `messages` are messages (one to own and external recipients counts once); `delivered`, `blocked`, `failed` and `other` are recipient rows.
@@ -13,12 +13,16 @@ from typing import Callable, Mapping, Sequence
 from .allowlist import rollup_keys
 from .analyst import VERDICTS
 from .campaigns import MISUSE, STAGES, misuse_of
+from .config import claimed, domain_of, is_freemail
+from .fingerprint import foreign_nets, novel_nets
 from .parser import BLOCKED, OK, STRUCTURAL
 
 ROWS_MAX = 500                   # quiet rows listed beside every flagged one
 SAMPLES = 10
 SUBJECTS = 5
 IPS_MAX = 16
+SHARED_DOMAINS = 5               # sender domains outside findings that make an address a shared one
+HOSTS = ("public", "microsoft")  # classes of addresses that name a host on the internet
 MISUSE_KINDS = MISUSE | {"internal_spread", "external_forwarding", "large_external_send",
                          "reply_to_suspect", "novel_recipients"}
 
@@ -87,9 +91,18 @@ def _finding_index(anomalies: Sequence[Mapping]) -> dict[tuple[str, str], list[M
     return out
 
 
+def _rollup(found: Sequence[Mapping]) -> dict:
+    """What the findings of a row add up to."""
+    return {
+        "anomalies": len(found), "types": sorted({t for a in found for t in a["types"]}),
+        "patterns": sorted({a["matched_patterns"][0]["id"] for a in found if a["matched_patterns"]}),
+        "campaigns": sorted({a["campaign"] for a in found if a["campaign"]}),
+        "mitre": sorted({t for a in found for t in a["analysis"]["attack_techniques"]}),
+        "max_risk": max((a["analysis"]["risk_score"] for a in found), default=None),
+        "verdict": max((a["analysis"]["verdict"] for a in found), key=VERDICTS.index, default=None)}
+
+
 def _sender_row(kind: str, s: _Sender, found: Sequence[Mapping], new: bool) -> dict:
-    risks = [a["analysis"]["risk_score"] for a in found]
-    top = max(risks, default=None)
     return {
         "key": s.key, "kind": kind, "own": s.own, "first_seen": s.first, "last_seen": s.last,
         "messages": s.messages, "recipients": len(s.rcpts), "delivered": s.delivered,
@@ -100,13 +113,7 @@ def _sender_row(kind: str, s: _Sender, found: Sequence[Mapping], new: bool) -> d
         "no_ip": s.messages - sum(s.ips.values()), "new": new,
         "delivered_after_block": sum(a["marks"].get("after_block", {}).get("delivered", 0)
                                      for a in found if a["kind"] == found[0]["kind"]),
-        "anomalies": len(found), "types": sorted({t for a in found for t in a["types"]}),
-        "patterns": sorted({a["matched_patterns"][0]["id"] for a in found if a["matched_patterns"]}),
-        "campaigns": sorted({a["campaign"] for a in found if a["campaign"]}),
-        "mitre": sorted({t for a in found for t in a["analysis"]["attack_techniques"]}),
-        "max_risk": top,
-        "verdict": max((a["analysis"]["verdict"] for a in found), key=VERDICTS.index, default=None),
-        "series": s.series}
+        **_rollup(found), "series": s.series}
 
 
 def _cut(rows: list, flagged: Callable, busy: Callable) -> list:
@@ -146,6 +153,209 @@ def sender_tables(messages: Sequence, anomalies: Sequence[Mapping], profiles,
                     lambda s: (-s.messages, s.key))
         out[t] = [_sender_row(kinds[t], s, found.get((t, s.key), ()), is_new[t](s.key)) for s in kept]
     return out, total
+
+
+# --------------------------------------------------------------------------- source addresses
+
+class _Source(_Sender):
+    """Everything that came from one address."""
+    __slots__ = ("net", "microsoft", "senders", "boxes", "own_n", "bounces", "freemail", "outside", "bad", "bad_senders",
+                 "first_block", "after", "bad_ok", "bad_first", "bad_block", "bad_buckets", "listed", "found", "beside")
+
+    def __init__(self, m, b: Buckets) -> None:
+        super().__init__(m.ip, False, m.ts, b)
+        self.net, self.microsoft = m.net, m.ipc == "microsoft"
+        self.senders, self.boxes, self.bad_senders = Counter(), Counter(), Counter()
+        self.own_n = self.bounces = self.freemail = self.bad = self.bad_ok = self.after = 0
+        self.outside: set[str] = set()              # sender domains with mail that no finding judges
+        self.first_block = self.bad_first = self.bad_block = None
+        self.bad_buckets: set[int] = set()
+        self.listed = ""                            # what is on the threat list: address | sender
+        self.found: list[Mapping] = []              # the findings credited to it
+        self.beside: list[Mapping] = []             # the others whose sessions hold mail from it
+
+    @property
+    def shared(self) -> str | None:
+        """Why this address certainly or evidently serves many senders, or None."""
+        return "microsoft" if self.microsoft else "domains" if len(self.outside) >= SHARED_DOMAINS else None
+
+    def see(self, m, bad: bool, judged: bool, b: Buckets) -> None:
+        """One message, or half of one, in time order; `bad`: it belongs to a credited finding;
+        `judged`: to one with a reason beyond an IP entry of the threat list."""
+        self.add(m, b)
+        if m.direction in ("inbound", "internal"):
+            self.boxes.update(r[0] for r in m.rcpts if r[1] in OK)
+        if m.again:
+            return
+        self.senders[m.sender_key or "<>"] += 1
+        self.own_n += m.own
+        self.bounces += not m.sender
+        self.freemail += is_freemail(m.sdom)
+        if m.n_ok and self.first_block is not None and m.ts > self.first_block:
+            self.after += 1
+        if m.n_blocked and self.first_block is None:
+            self.first_block = m.ts
+        if not judged and m.sreg and not m.own:
+            self.outside.add(m.sreg)
+        if not bad:
+            return
+        self.bad += 1
+        self.bad_ok += m.n_ok > 0
+        self.bad_senders[m.sender_key or "<>"] += 1
+        self.bad_buckets.add(b.of(m.ts))
+        if self.bad_first is None:
+            self.bad_first = m.ts
+        if m.n_blocked and self.bad_block is None:
+            self.bad_block = m.ts
+
+
+def by_ip_entry(a: Mapping) -> bool:
+    """Its one signal above severity 1 is an IP entry of the threat list. That says who listed the
+    address, not what its senders did, so such a finding cannot make a mail service look unshared."""
+    signals = {s["kind"]: s for s in a["signals"]}
+    return "threat_list" in signals and signals["threat_list"]["tags"][0] == "network" and not any(
+        s["severity"] >= 2 for k, s in signals.items() if k != "threat_list")
+
+
+def credited(a: Mapping, agg, profiles, ctx) -> list:
+    """The messages of a finding's session that speak about the address they came from (DESIGN.md
+    9.1). `a` is the finding, `agg` its session with all its messages."""
+    if a["kind"] not in ("snd", "dom"):
+        return []
+    ms = [v.message for v in agg.msgs if not v.message.again and v.message.ipc in HOSTS]
+    signals = {s["kind"]: s for s in a["signals"]}
+    nets = {m.net for m in ms if m.ipc == "public"}
+    about: set[str] = set()                         # the networks that the finding is about
+    if "novel_source_net" in signals:
+        about.update(novel_nets(a["entity"], nets, profiles))
+    if a["own"] and "own_domain_spoof" in signals:
+        forged = agg.marks.get("forged")
+        about.update([forged["net"]] if forged else foreign_nets(agg, nets, profiles))
+    basis = signals["threat_list"]["tags"][0] if "threat_list" in signals else ""
+    if basis in ("address", "domain"):
+        return ms
+    if not a["own"] and a["entity"] != "snd:<>":
+        if "novel_source_net" not in signals and not by_ip_entry(a):
+            return ms
+    return [m for m in ms if m.net in about or basis and m.ip in ctx.threat.cidrs]
+
+
+def _on_freemail(found: Sequence[Mapping]) -> bool:
+    """The worst verdict rests on senders of free-mail domains alone: their mail normally comes from
+    the provider's servers, so it says little about the address."""
+    worst = _rollup(found)["verdict"]
+    return bool(found) and all(is_freemail(domain_of(a["entity"])) for a in found if a["analysis"]["verdict"] == worst)
+
+
+def _ip_row(s: _Source, profiles) -> dict:
+    users = None if s.shared == "microsoft" else profiles.popularity("nets", s.net)
+    return {
+        "key": s.key, "kind": "ip", "network": s.net, "shared": s.shared, "freemail": s.freemail,
+        "threat_list": s.listed or None, "new_net": None if users is None else not users,
+        "net_senders": users, "first_seen": s.first, "last_seen": s.last, "messages": s.messages,
+        "own_messages": s.own_n, "bounces": s.bounces, "recipients": len(s.rcpts),
+        "mailboxes": _top(s.boxes, SAMPLES), "n_mailboxes": len(s.boxes), "delivered": s.delivered,
+        "blocked": s.blocked, "failed": s.failed, "other": s.other, "bytes": s.bytes,
+        "lures": dict(sorted(s.lures.items())), "subjects": _top(s.subjects, SUBJECTS),
+        "senders": _top(s.senders, SAMPLES), "n_senders": len(s.senders),
+        "sender_domains": _top(s.doms, SAMPLES), "n_domains": len(s.doms), "other_domains": len(s.outside),
+        "finding_messages": s.bad, "finding_delivered": s.bad_ok, "finding_senders": _top(s.bad_senders, SAMPLES),
+        "n_finding_senders": len(s.bad_senders), "first_block": s.first_block,
+        "delivered_after_block": s.after,
+        "time_to_block": None if s.bad_block is None else s.bad_block - s.bad_first,
+        "freemail_finding": _on_freemail(s.found), "network_findings": sum(a["kind"] == "net" for a in s.beside),
+        "sessions": [a["session_id"] for a in s.found], "uncredited": [a["session_id"] for a in s.beside],
+        **_rollup(s.found), "series": s.series}
+
+
+def _sum(rows: Sequence[Mapping]) -> dict:
+    out = {"ips": len(rows), "flagged": sum(r["anomalies"] > 0 for r in rows),
+           "network_only": sum(not r["anomalies"] and r["network_findings"] > 0 for r in rows),
+           "likely_malicious": sum(r["verdict"] == VERDICTS[2] for r in rows),
+           "suspicious": sum(r["verdict"] == VERDICTS[1] for r in rows),
+           "listed": sum(r["threat_list"] is not None for r in rows),
+           "new_nets": sum(r["new_net"] is True for r in rows),
+           "after_block_ips": sum(r["delivered_after_block"] > 0 for r in rows)}
+    for k in ("messages", "finding_messages", "delivered", "blocked", "failed", "other", "bytes",
+              "delivered_after_block"):
+        out[k] = sum(r[k] for r in rows)
+    return out
+
+
+def ip_table(messages: Sequence, flagged: Sequence[tuple[Mapping, object]], profiles, ctx,
+             b: Buckets) -> tuple[list[dict], dict, int]:
+    """(rows, totals, full size) of the source addresses, rows unsorted. `flagged` pairs every
+    anomaly with its session."""
+    found: dict[str, list] = {}                     # address -> findings credited to it
+    beside: dict[str, list] = {}                    # address -> the others whose sessions hold its mail
+    bad: set[str] = set()                           # keys of the messages of credited findings
+    judged: set[str] = set()                        # of those with a reason beyond an IP entry
+    lost = 0
+    for a, agg in flagged:
+        ms = credited(a, agg, profiles, ctx)
+        bad.update(m.key for m in ms)
+        if not by_ip_entry(a):
+            judged.update(m.key for m in ms)
+        mine = {m.ip for m in ms}
+        for ip in mine:
+            found.setdefault(ip, []).append(a)
+        for ip in {v.message.ip for v in agg.msgs} - mine:
+            beside.setdefault(ip, []).append(a)
+        if not ms and a["kind"] == "snd" and not a["own"] and a["entity"] != "snd:<>":
+            lost += 1
+    rows: dict[str, _Source] = {}
+    for m in messages:
+        if m.ipc in HOSTS and m.ip not in rows and (m.direction == "inbound" or m.ip in found):
+            rows[m.ip] = _Source(m, b)
+    left = dict.fromkeys(("own_messages", "own_ips", "private_messages", "no_ip_messages", "inbound_private",
+                          "inbound_no_ip"), 0)
+    own_ips = set()
+    threat: dict[str, bool] = {}                    # sender -> on the threat list
+    for m in messages:
+        s = rows.get(m.ip) if m.ipc in HOSTS else None
+        if s is None:
+            if not m.again:
+                if m.ipc in HOSTS:
+                    left["own_messages"] += 1
+                    own_ips.add(m.ip)
+                else:
+                    kind = "private" if m.ipc == "private" else "no_ip"
+                    left[kind + "_messages"] += 1
+                    left["inbound_" + kind] += m.direction == "inbound"
+            continue
+        s.see(m, m.key in bad, m.key in judged, b)
+        if ctx.threat and not s.listed and not m.own and m.sender:
+            if m.sender not in threat:
+                threat[m.sender] = any(ctx.threat.match(x, domain_of(x)) for x in (m.sender, claimed(m.sender)))
+            if threat[m.sender]:
+                s.listed = "sender"
+    left["own_ips"] = len(own_ips)
+    series = {k: b.zeros() for k in ("ips", "likely_malicious", "messages", "finding_messages")}
+    out = []
+    for s in rows.values():
+        s.found = found.get(s.key, [])
+        s.beside = beside.get(s.key, [])
+        if s.key in ctx.threat.cidrs:
+            s.listed = "address"
+        r = _ip_row(s, profiles)
+        for i, n in enumerate(s.series):
+            series["ips"][i] += n > 0
+            series["messages"][i] += n
+        if r["verdict"] == VERDICTS[2] and not r["shared"] and not r["freemail_finding"]:
+            for i in s.bad_buckets:
+                series["likely_malicious"][i] += 1
+        out.append(r)
+    for m in messages:
+        if m.key in bad:
+            series["finding_messages"][b.of(m.ts)] += 1
+    kept = _cut(out, lambda r: r["anomalies"] or r["network_findings"] or r["threat_list"],
+                lambda r: (-r["messages"], r["key"]))
+    keys = {r["key"] for r in kept}
+    totals = {"all": _sum(out), "shared": _sum([r for r in out if r["shared"]]),
+              "freemail": _sum([r for r in out if r["freemail_finding"] and not r["shared"]]),
+              "rest": _sum([r for r in out if r["key"] not in keys]), "excluded": left,
+              "findings_without_ip": lost, "shared_domains": SHARED_DOMAINS, "series": series}
+    return kept, totals, len(out)
 
 
 # ------------------------------------------------------------------------------ mailboxes

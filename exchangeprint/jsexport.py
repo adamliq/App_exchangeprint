@@ -14,7 +14,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import __version__, allowlist, analyst, archetypes, campaigns, catalogue, engine, lexicons, messages, progress
-from .config import (Config, Context, domain_of, ip_class, norm_addr, norm_ip, registrable, sender_key,
+from .config import (Config, Context, SenderMatcher, domain_of, ip_class, norm_addr, norm_ip, norm_net, registrable, sender_key,
                      subnet_of)
 from .embed import HashingEmbedder, dot, percentile, token_hash
 from .fingerprint import SIGNAL_KINDS
@@ -39,6 +39,13 @@ DOMAINS = ("contoso.com", "mail.contoso.com", "shop.example.co.uk", "co.uk", "gm
            "tailsp1ntoys.com", "tailspintoy.com", "tailspintoys.com", "wingtip-toys.example")
 IPS = ("203.0.113.7", "::ffff:198.51.100.9", "2001:db8:1:2::3", "10.1.2.3", "127.0.0.1", "", "None", "300.1.1.1",
        "2001:DB8::1", "fe80::1", "192.0.2.255", "203.0.113.7:25")
+ENTRIES = ("203.0.113.9", "203.0.113.0/24", "203.0.113.9:25", "203.0.113.0/255.255.255.0", "[203.0.113.9]", "[203.0.113.9]:25",
+           "[203.0.113.0]/24", "::ffff:203.0.113.9", "::ffff:203.0.113.0/120", "[::ffff:203.0.113.0]/120", "::ffff:cb00:7100/120",
+           "::ffff:203.0.113.9/128", "2001:DB8:7::/48", "[2001:db8:7::]/48", "[2001:db8:7::1]", "[2001:db8:7::1]:25", "::/0",
+           # refused, never read in part
+           "::ffff:203.0.113.0/95", "::ffff:203.0.113.0/x", "[2001:db8:7::]:25/48", "[2001:db8:7::]x", "[2001:db8:7::]/48/1",
+           "[2001:db8:7::", "[2001:db8:7::/48]", "[[2001:db8:7::]]", "[203.0.113.0:25]/24", "203.0.113.9:25/24", "203.0.113.0/24:25",
+           "203.0.113.0/", "203.0.113.0/33", "[2001:db8:7::]/129", "[bad.example]", "[]")
 SUBJECTS = ("RE: Invoice 4711 due 2026-12-14", "FW: Fwd: Your password expires today", "Ihre Rechnung Nr. 17",
             "", "  ", "Action required: verify your account", "Gift cards for the team", "Update my direct deposit",
             "[EXT] Re: Budget 2027", "Payroll change request", "caf\u00e9 menu \U0001F37D", "123456",
@@ -191,6 +198,17 @@ def _records() -> dict:
     return {"text": text, "rows": [dataclasses.asdict(r) for r in rows], "stats": dict(stats)}
 
 
+def _entries() -> list:
+    """What a sender list makes of an IP entry: does it hold these two addresses, or the refusal."""
+    def read(e: str):
+        try:
+            nets = SenderMatcher([e]).cidrs
+            return [ip in nets for ip in ("203.0.113.9", "2001:db8:7::1")]
+        except ValueError as x:
+            return str(x)
+    return [[e, norm_net(e), read(e)] for e in ENTRIES]
+
+
 def _own_domains() -> list:
     """Kinds of messages (their domains, how many) and the own domains inferred from them."""
     big = [[["contoso.com", f"x{i}.example"], 40] for i in range(9)] + [[["gmail.com", "contoso.com"], 90]]
@@ -232,6 +250,7 @@ def vectors() -> dict:
         "domain": [[d, registrable(d), list(ctx.lookalike(d) or ()), ctx.brand(d) or "",
                     list(ctx.partner_lookalike(d) or ())] for d in DOMAINS],
         "ip": [[i, norm_ip(i), subnet_of(norm_ip(i)), ip_class(norm_ip(i))] for i in IPS],
+        "entry": _entries(),
         "subject": [[s, dataclasses.asdict(read_subject(s))] for s in SUBJECTS],
         "time": [[t, parse_time(t)] for t in TIMES], "records": _records(),
         "patterns": _matches(), "archetypes": _leaders(), "kill_chain": _chains(), "allowlist": _allowlists(),

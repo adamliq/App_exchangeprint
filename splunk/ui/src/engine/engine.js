@@ -14,7 +14,7 @@ import { MAXIMA, Profiles, TABLES } from "./baseline.js";
 import { signalIds } from "./catalogue.js";
 import { Config, Context, VERSION, domainOf, push, registrable } from "./config.js";
 import { HashingEmbedder, dot, f32, percentile } from "./embed.js";
-import { Buckets, IPS_MAX, mailboxTable, senderTables } from "./entities.js";
+import { Buckets, IPS_MAX, ipTable, mailboxTable, senderTables } from "./entities.js";
 import { fingerprint, fingerprintInOrder, knownSender, learnStopTokens } from "./fingerprint.js";
 import { dumpsCompact, plain } from "./jsonio.js";
 import { LIBRARY, LIBRARY_VERSION, MAX_CONFIDENCE } from "./library.js";
@@ -359,6 +359,7 @@ export function detect(rows, state, { learn = false, allow = null, stats = {}, o
   const start = messages[0].ts, end = highest(messages.map((m) => m.ts));
   const buckets = new Buckets(start, end);
   const { tables, totals } = senderTables(messages, anomalies, state.profiles, buckets);
+  const ips = ipTable(messages, lives.filter((x) => x.types.length).map((x, i) => [anomalies[i], x.a]), state.profiles, ctx, buckets);
   const boxes = mailboxTable(messages, anomalies, state.profiles, buckets);
   const before = new Set(state.campaigns.map((c) => c.id)), here = new Set(lives.map((x) => x.a.session_id));
   const nn = lives.map((x) => x.nn);
@@ -373,7 +374,8 @@ export function detect(rows, state, { learn = false, allow = null, stats = {}, o
     series: seriesOf(messages, anomalies, buckets), clusters, cluster_skipped: skipped, anomalies, results: lives.map(resultOf),
     patterns: patternCounts(lives), ...population,
     campaigns: sortedBy(found.map((c) => campaigns.reportDict(c, here, before, chains.get(c.id))), (c) => [-c.max_risk, c.id]),
-    ...tables, mailboxes: boxes.rows, tables_total: { ...totals, mailboxes: boxes.total } };
+    ...tables, ips: ips.rows, ip_totals: ips.totals, mailboxes: boxes.rows,
+    tables_total: { ...totals, ips: ips.total, mailboxes: boxes.total } };
   if (learn) {
     report.learned = learnFrom(lives, stored, state);
     state.cover(rows.map((r) => r.ts));

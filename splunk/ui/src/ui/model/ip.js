@@ -36,3 +36,19 @@ export function overlaps(a, b) {
   const drop = BigInt(a.bits - Math.min(a.p, b.p));
   return a.base >> drop === b.base >> drop;
 }
+
+/** What is wrong with the entries of a list of senders (addresses, domains, IP addresses, CIDR ranges):
+ * [text, ...]. The engine takes everything that is no IP address for a domain, so a range with a dash or
+ * a defanged address would be kept and never match. */
+export function listProblems(entries) {
+  return entries.flatMap((raw) => {
+    const e = raw.trim().toLowerCase();
+    const plain = e.replace(/\[\.\]|\(\.\)|\[dot\]/g, ".").replace(/\[:\]/g, ":").replace(/\[@\]|\[at\]/g, "@").replace(/^h(xx|tt)ps?:\/\//, "");
+    if (/^[0-9a-f.:]+[-\u2013][0-9a-f.:]+$/.test(plain) && parseNet(plain.split(/[-\u2013]/)[0])) return [`${raw}: write a range as a network, for example 203.0.113.0/29`];
+    if (/^h(xx|tt)ps?:\/\//.test(e)) return [`${raw}: a web address does not match mail. Enter only its domain, ${plain.split(/[/:?#]/)[0]}`];
+    if (plain !== e) return [`${raw}: write it without the brackets, ${plain}`];
+    if (e.indexOf("@", 1) > 0 || e[0] === "[" || e.includes(":") || /^[0-9./]+$/.test(e)) return [];      // the engine checks these itself
+    if (!/^(@|\*\.)?[\p{L}\p{N}\p{M}_-]+(\.[\p{L}\p{N}\p{M}_-]+)*\.?$/u.test(e) || /^[0-9-]+(\.[0-9*x-]+){2,3}$/.test(e)) return [`${raw}: not an address, a domain, an IP address or a network`];
+    return [];
+  });
+}

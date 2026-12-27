@@ -23,7 +23,7 @@
  ],
  "report": {
   "anomalies": 62,
-  "canonical_sha256": "88be1383c4bb97bb913b4a7a0569273a307abb1e65e47f1f95cce8ac1d2b60f8",
+  "canonical_sha256": "330868517ceb65504a17a7058dcff73716629a55015285cedce749d37fbde8c9",
   "file": "report.json.gz",
   "sessions": 1129
  },

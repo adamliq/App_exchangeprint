@@ -15,13 +15,13 @@ Both give the same report, byte for byte. The method is PLoB (*Post-Logon Behavi
 and Detection*), applied to mail; the sibling project for Azure web logs is
 [webprint](https://github.com/adamliq/App_azureweb).
 
-> **Status: 0.1.0, not proven in production.** The detection was calibrated on **synthetic mail
+> **Status: 0.1.1, not proven in production.** The detection was calibrated on **synthetic mail
 > only**, and the app has **not been run in a live Splunk**: its searches were tested against a mock
 > of the Splunk REST API. Expect to tune it, and treat every finding as a lead, not a verdict.
 
 **Contents:** [Screenshots](#screenshots) · [What message trace can show](#what-message-trace-can-and-cannot-show) ·
 [Demo](#try-the-demo) · [Splunk Cloud](#quick-start-splunk-cloud) · [Command line](#quick-start-command-line) ·
-[How detection works](#how-detection-works) · [Signals](#signals) · [Settings](#settings) · [Privacy](#privacy) ·
+[How detection works](#how-detection-works) · [Threat IPs](#threat-ips) · [Signals](#signals) · [Settings](#settings) · [Privacy](#privacy) ·
 [Tests](#tests) · [Layout](#repository-layout) · [Known limits](#known-limits)
 
 ## Screenshots
@@ -36,15 +36,17 @@ people, companies or mail. Click an image for full size.
 | **Kill chain**: a look-alike domain probes addresses, a lure is delivered, a mailbox writes back and then starts sending. Every stage is an attempt or inferred | **Campaigns**: sessions linked by subject, domain, network, pattern or reply |
 | [![Kill chain](screenshots/05-kill-chain.png)](screenshots/05-kill-chain.png) | [![Campaigns](screenshots/04-campaigns.png)](screenshots/04-campaigns.png) |
 | **Threat senders**: addresses, domains and source networks | **Mailboxes**: who received suspicious mail, who wrote back, who sends unusually |
-| [![Threat senders](screenshots/06-threat-senders.png)](screenshots/06-threat-senders.png) | [![Mailboxes](screenshots/07-mailboxes.png)](screenshots/07-mailboxes.png) |
+| [![Threat senders](screenshots/06-threat-senders.png)](screenshots/06-threat-senders.png) | [![Mailboxes](screenshots/09-mailboxes.png)](screenshots/09-mailboxes.png) |
+| **Threat IPs**: every source address, how much of its mail belongs to findings, and what to check next | **A shared address**: one suspicious sender behind a Microsoft 365 address, with the warning not to block it |
+| [![Threat IPs](screenshots/07-threat-ips.png)](screenshots/07-threat-ips.png) | [![Shared address](screenshots/08-threat-ips-shared.png)](screenshots/08-threat-ips-shared.png) |
 | **Graph**: who wrote to whom in one campaign | **Investigate**: everything the run holds on one address, domain, network or subject |
-| [![Graph](screenshots/08-graph.png)](screenshots/08-graph.png) | [![Investigate](screenshots/09-investigate.png)](screenshots/09-investigate.png) |
+| [![Graph](screenshots/10-graph.png)](screenshots/10-graph.png) | [![Investigate](screenshots/11-investigate.png)](screenshots/11-investigate.png) |
 | **Patterns**: the library and what matched | **Data**: build the baseline, analyse a window |
-| [![Patterns](screenshots/03-patterns.png)](screenshots/03-patterns.png) | [![Data](screenshots/10-data.png)](screenshots/10-data.png) |
-| **Settings**: your domains, partners, VIPs, thresholds | **Allow-list**: trusted senders, each with a reason and an end date |
-| [![Settings](screenshots/11-settings.png)](screenshots/11-settings.png) | [![Allow-list](screenshots/12-allow-list.png)](screenshots/12-allow-list.png) |
+| [![Patterns](screenshots/03-patterns.png)](screenshots/03-patterns.png) | [![Data](screenshots/12-data.png)](screenshots/12-data.png) |
+| **Settings**: your domains, partners, VIPs, thresholds, and the threat list for senders, IPs and networks | **Allow-list**: trusted senders, each with a reason and an end date |
+| [![Settings](screenshots/13-settings.png)](screenshots/13-settings.png) | [![Allow-list](screenshots/14-allow-list.png)](screenshots/14-allow-list.png) |
 | **Allow-list conflict**: a trusted entry never hides a look-alike domain or a full kill chain | **Light theme** |
-| [![Allow-list conflict](screenshots/13-allow-list-conflict.png)](screenshots/13-allow-list-conflict.png) | [![Light theme](screenshots/14-overview-light.png)](screenshots/14-overview-light.png) |
+| [![Allow-list conflict](screenshots/15-allow-list-conflict.png)](screenshots/15-allow-list-conflict.png) | [![Light theme](screenshots/16-overview-light.png)](screenshots/16-overview-light.png) |
 
 ## What message trace can and cannot show
 
@@ -81,7 +83,7 @@ You need message trace events in Splunk, the `search` capability and read access
 or Chrome 120 or later. Installing the app and changing its macros needs `sc_admin`.
 
 1. **Check the package.** Take the `.spl` from [releases/](releases/) and compare it with its checksum:
-   `cd releases && sha256sum -c exchangeprint-0.1.0-7a82f66.spl.sha256`
+   `cd releases && sha256sum -c exchangeprint-0.1.1-COMMIT.spl.sha256`
 2. **Install it.** *Apps > Manage Apps > Install app from file* (or *Upload App*). Splunk Cloud vets private apps with
    AppInspect during the upload. There is no setup page.
 3. **Point it at your index.** In *Settings > Advanced search > Search macros*, app `exchangeprint`, set
@@ -97,7 +99,7 @@ or Chrome 120 or later. Installing the app and changing its macros needs `sc_adm
 7. **Analyse.** Keep the suggested window (yesterday) and press *Analyse*.
 
 **Daily use:** on **Data**, tick *Add its sessions that were not flagged to the baseline*, analyse yesterday, and read **Overview**
-and **Anomalies** from the highest risk down. Use **Campaigns** for the wider picture and **Investigate** for one address.
+and **Anomalies** from the highest risk down. Use **Campaigns** for the wider picture, **[Threat IPs](#threat-ips)** for the source addresses and **Investigate** for one address.
 Confirm in the sign-in and audit logs before you act. Put senders you have checked on the allow-list, with a reason.
 The baseline lives in your browser profile, so export it from **Data** now and then.
 
@@ -119,7 +121,7 @@ exchangeprint detect demo/live.jsonl --state state --report report.json
 
 `detect` prints the findings, highest risk first, and ends with exit code 2 when it found anomalies (0 none, 1 error,
 64 wrong usage). In this example it reports 61 anomalies in 1129 sessions, and one more that is suppressed because its sender is an
-authorised phishing simulation; the web page counts that one too and shows 62.
+authorised phishing simulation; the web page counts that one too and shows 62. After the findings it lists the top [threat IPs](#threat-ips).
 
 **Your own data.** In the app's *Search* page, run `` `exchangeprint_base` | table _raw `` (elsewhere in Splunk, give your index and
 sourcetype instead of the macro) once for the baseline period and once for the period to check, and export each result as JSON or CSV. Both forms are read, also gzipped.
@@ -163,6 +165,48 @@ exchangeprint detect demo/live.jsonl --state state --learn          # also add t
 The full design is in [DESIGN.md](DESIGN.md). [docs/CATALOGUE.md](docs/CATALOGUE.md) lists what is covered, partly covered and
 **not** covered (19, 14 and 7 detections), and the pattern library.
 
+## Threat IPs
+
+The **Threat IPs** tab, right after *Threat senders*, has one row per source address (`FromIP`) of the window: when it was seen, how many
+messages, recipients and senders, what Exchange did with the mail, the share of its messages that belongs to findings, and the campaigns and ATT&CK
+techniques of those findings. The tiles above filter or sort the table. In the side panel, buttons open the address's anomalies, its graph and, in
+Splunk, its raw events. *Export CSV* saves the table. In the demo it shows 571 addresses: 73 with findings, 33 of them counted as likely malicious.
+
+To look up **one address**, type it in the search box: **Investigate** shows its row, its sessions and its senders. Only the open run is searched.
+
+**Add your own threat IPs and networks**
+
+* **In the app:** *Settings > Threat list*, one entry per line: `203.0.113.5`, `198.51.100.0/24`, `2001:db8:9::/48`, and also mail addresses and domains. Save, then
+  press *Analyse* again. The baseline need not be rebuilt. An address with a port, in brackets or in the form `::ffff:203.0.113.5` is read too. Ranges with a dash,
+  wildcards and defanged addresses (`203[.]0[.]113[.]5`) are refused with a hint.
+* **On the command line:** put them in `config.json` and build the baseline with it, because `detect` reads the settings stored with the baseline:
+
+  ```sh
+  # config.json: {"own_domains": ["contoso.com"], "threat_senders": ["203.0.113.5", "198.51.100.0/24", "bad.example"]}
+  exchangeprint baseline baseline.jsonl --state state --config config.json
+  exchangeprint tune --state state --apply
+  exchangeprint detect live.jsonl --state state --report report.json
+  ```
+
+  Here a range with a dash or a defanged address is **not** refused: it is taken for a domain and never matches.
+
+Mail from a listed address always counts as a finding, and the *Threat list* filter shows the addresses that matched. The list is yours: the tool fetches no threat feed,
+and knows no location, owner or reputation of an address.
+
+**Before you block an address**
+
+* **Many senders can share one address.** Exchange Online's published ranges, and addresses from which at least 5 sender domains wrote outside findings (our default), are marked
+  *Shared*. Do not block or list those: act on the sender or domain instead. *Free-mail?* marks mail that claims a free-mail domain, probably from a server of the provider.
+  Shared addresses, and those where only free-mail senders have the finding, are left out of the *Likely malicious* count, and their number is stated beside it. Google and newsletter
+  services are not recognised by name, so an address without a mark can still be shared.
+* **The risk is that of the worst finding** of a sender that used the address, not a judgement of the address. *Network finding* means that only a finding on its whole network
+  (/24, or /64 for IPv6) includes its mail.
+* **`FromIP` is the last host that handed the mail over**, perhaps a relay. It is blank or private for part of the mail: such messages cannot match an IP entry, and the
+  page states how many are not in the table.
+* **"New network"** means that the baseline has no *delivered* mail from it. The baseline keeps neither single addresses nor mail that was always blocked.
+
+The exact rules are in [DESIGN.md, section 9.1](DESIGN.md#91-threat-ips-ips-ip_totals).
+
 ## Signals
 
 | Group | Signals |
@@ -186,7 +230,7 @@ On the **Settings** tab, or as keys of `config.json`:
 | Partner domains, other protected domains | `partner_domains`, `protected_domains` | none; their look-alikes are flagged |
 | People often impersonated | `vips` | none; the part before the @ |
 | Known senders | `known_senders` | none; stay in the report with a risk of at most 2, unless the claim itself looks doubtful |
-| Threat list | `threat_senders` | none; always a finding |
+| Threat list: mail addresses, domains, IP addresses and networks | `threat_senders` | none; always a finding. See [Threat IPs](#threat-ips) |
 | Subjects in the report | `subject_mode` | `redacted`, or `none`. A change needs a new baseline |
 | Outlier, cluster and pattern thresholds | `outlier_threshold`, `cluster_threshold`, `pattern_flag_score` | 0.7, 0.97, 0.8 |
 | Senders in a cluster, burst, external recipients per hour, history | `cluster_min_entities`, `burst_messages`, `fanout_external`, `min_history` | 3, 30, 50, 3 |
@@ -209,11 +253,11 @@ or domain entry, which trusts only a claimed sender, does not hide an external s
 ```sh
 pip install -e ".[dev]"
 cd splunk/ui && npm ci && cd ../..                # Node 22 or later, for the app and parity tests
-python -m pytest -q                               # 526 tests, about two minutes
+python -m pytest -q                               # 568 tests, about two minutes
 cd splunk/ui
-npm test                                          # 135 tests
+npm test                                          # 146 tests
 node build.mjs --harness                          # the page that the browser tests load
-node --test test/browser/*.spec.cjs               # 28 tests; needs Playwright's Chromium
+node --test test/browser/*.spec.cjs               # 35 tests; needs Playwright's Chromium
 npm run gate                                      # build, package, check, AppInspect
 ```
 
@@ -257,7 +301,7 @@ python tests/test_end_to_end.py s3/expected.json s3/report.json
 * **Edge blocking hides probing**: Exchange may reject unknown recipients before the trace sees them.
 * **Size.** One job reads at most 1 000 000 events unless you raise the limit, and everything is held in memory. Clustering compares
   at most 3000 different sessions; the report counts any it skipped.
-* **Tables** list every flagged sender and mailbox, but only the 500 busiest others.
+* **Tables** list every flagged sender, source address and mailbox, but only the 500 busiest others.
 * What was left out on purpose is in [DESIGN.md, section 15](DESIGN.md#15-left-out-of-v1-on-purpose).
 
 ## Licence

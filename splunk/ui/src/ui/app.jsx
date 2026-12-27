@@ -11,6 +11,7 @@ import { AnomaliesView } from "./views/anomalies.jsx";
 import { PatternsView } from "./views/patterns.jsx";
 import { CampaignsView } from "./views/campaigns.jsx";
 import { SendersView } from "./views/senders.jsx";
+import { IpsView } from "./views/ips.jsx";
 import { MailboxesView } from "./views/mailboxes.jsx";
 import { GraphView } from "./views/graph.jsx";
 import { InvestigateView } from "./views/investigate.jsx";
@@ -21,7 +22,7 @@ import { AllowDialog } from "./components/Allowlist.jsx";
 export const Ctx = createContext(null);
 export const TABS = [
   ["overview", "Overview", OverviewView], ["anomalies", "Anomalies", AnomaliesView], ["patterns", "Patterns", PatternsView], ["campaigns", "Campaigns", CampaignsView],
-  ["senders", "Threat senders", SendersView], ["mailboxes", "Mailboxes", MailboxesView], ["graph", "Graph", GraphView], ["investigate", "Investigate", InvestigateView],
+  ["senders", "Threat senders", SendersView], ["ips", "Threat IPs", IpsView], ["mailboxes", "Mailboxes", MailboxesView], ["graph", "Graph", GraphView], ["investigate", "Investigate", InvestigateView],
   ["data", "Data", DataView], ["settings", "Settings", SettingsView],
 ];
 const SOURCE_LABEL = { splunk: "Splunk", demo: "demo", files: "files" };
@@ -130,7 +131,8 @@ export function App({ api, env, boot }) {
   const View = TABS.find(([k]) => k === tab)[2];
   const ctx = { api, env, run, setRun, model: run?.model || null, summary, runOp, busy: job?.status === "running", toast, setTab, go, investigate, focus, setFocus, theme, setTheme, logs,
     setBadge, allow, allowStorage: boot.allowlist.store.kind, changeAllow, askAllow: setAllowAsk, showListed, setShowListed, demoBase: boot.demoBase, refresh: () => refresh((x) => x + 1),
-    openSession: (sid) => go("anomalies", { session: sid }), openCampaign: (id) => go("campaigns", { campaign: id }), showGraph: (graph) => go("graph", { graph }) };
+    openSession: (sid) => go("anomalies", { session: sid }), openCampaign: (id) => go("campaigns", { campaign: id }), showGraph: (graph) => go("graph", { graph }),
+    openIp: (key) => go("ips", { row: key, filter: null }), openIps: (text) => go("ips", { row: null, filter: { text } }) };
 
   return (
     <Ctx.Provider value={ctx}>

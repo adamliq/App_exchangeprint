@@ -116,6 +116,21 @@ def _mb(n: int) -> str:
     return f"{n // 1048576} MB"
 
 
+def novel_nets(entity: str, nets: Iterable[str], profiles: Profiles) -> list[str]:
+    """Those of `nets` that an entity with few known networks has not used, shared ones left out:
+    what `novel_source_net` is about."""
+    known = profiles.usable_set(entity, "nets")
+    if not known or len(known) > STABLE_NETS:
+        return []
+    return [n for n in nets if n not in known and not profiles.shared_net(n)]
+
+
+def foreign_nets(a: SessionAgg, nets: Iterable[str], profiles: Profiles) -> list[str]:
+    """Those of `nets` that no own sender used before, nor this one for outside mail now: what
+    `own_domain_spoof` is about."""
+    return [n for n in nets if n != OTHER and n not in profiles.own_nets and n not in a.out_nets]
+
+
 def timing_shape(a: SessionAgg) -> str:
     """single | periodic | burst | machine | interactive | steady; the first that fits."""
     if a.messages <= 1:
@@ -307,6 +322,7 @@ class _Checks:
     # ---- what an own sender does
     def own_sender(self) -> None:
         a, cfg, profiles = self.a, self.cfg, self.profiles
+        self._listed_source("with this own sender address")
         self._spoof()
         self._lures(1)
         m = a.marks.get("forwarding")
@@ -323,6 +339,13 @@ class _Checks:
                      f"wrote to {m['to']} {_ago(m['delay_s'])} after receiving suspect mail from it")
         self._large_send()
 
+    def _listed_source(self, what: str) -> None:
+        """An own or null sender names nobody hostile, but its mail can come from a listed address."""
+        basis = threat_basis(self.a, self.ctx)
+        if basis:
+            self.add("structure", "threat_list", 3,
+                     f"mail {what} came from an address on the threat list", [basis])
+
     def _spoof(self) -> None:
         """Mail between own addresses that came in from a public network own senders do not use.
         A network from which this sender also wrote to outsiders is a sender really inside."""
@@ -335,8 +358,7 @@ class _Checks:
             return
         if "internal" not in a.directions or "outbound" in a.directions:
             return
-        nets = [n for n in a.nets if n != OTHER and n not in self.profiles.own_nets
-                and n not in a.out_nets]
+        nets = foreign_nets(a, a.nets, self.profiles)
         if not nets or not self.profiles.warmed(a.start):
             return
         # a colleague who works from a new place now and then writes about an invoice as well
@@ -429,13 +451,10 @@ class _Checks:
     def _entity_novelty(self) -> None:
         a, profiles = self.a, self.profiles
         if a.kind in ("snd", "dom"):
-            nets = profiles.usable_set(a.entity, "nets")
-            if nets and len(nets) <= STABLE_NETS:
-                new = [n for n in _top(a.nets, len(a.nets))
-                       if n not in nets and not profiles.shared_net(n)]
-                if new:
-                    self.add("novelty", "novel_source_net", 2,
-                             f"an established sender now sends from {new[0]}", (), new)
+            new = novel_nets(a.entity, _top(a.nets, len(a.nets)), profiles)
+            if new:
+                self.add("novelty", "novel_source_net", 2,
+                         f"an established sender now sends from {new[0]}", (), new)
             tpls = profiles.usable_set(a.entity, "tpls")
             if tpls and len(tpls) <= FEW_TEMPLATES and 2 * len(tpls) <= self.history:
                 new = [t for t in _top(a.tpls, len(a.tpls)) if t not in tpls]
@@ -483,6 +502,7 @@ class _Checks:
 
     def bounces(self) -> None:
         top = _top({r: n for r, n in self.a.rcpts.items() if self.ctx.is_own(domain_of(r))}, 1)
+        self._listed_source("without a sender")
         if top and self.a.rcpts[top[0]] >= BOUNCES_MIN:
             self.add("pace", "bounce_flood", 2, f"{self.a.rcpts[top[0]]} bounces to {top[0]}")
 

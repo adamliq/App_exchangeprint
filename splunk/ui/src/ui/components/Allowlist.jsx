@@ -19,17 +19,19 @@ export function checkEntry({ item, reason, expires }) {
   return { entry: r.errors.length ? null : r.entries[0], error: r.errors[0]?.message || (r.entries.length ? "" : MESSAGES.empty), warning: r.warnings[0]?.message || "" };
 }
 
-/** "Show allow-listed (n)" and what the allow-list did to this run. */
-export function AllowNote() {
+/** "Show allow-listed (n)" and what the allow-list did to this run. rows: how many rows of the table
+ * below are hidden; an IP entry can cover a row without covering any sender. */
+export function AllowNote({ rows = 0 }) {
   const { model, showListed, setShowListed, investigate } = useContext(Ctx);
   const a = model.r.allowlist;
   const entities = [...new Set((a?.conflicts || []).map((c) => c.entity))];
-  if (!a || !(a.suppressed.anomalies || entities.length)) return null;
+  if (!a || !(a.suppressed.anomalies || entities.length || rows)) return null;
+  const n = a.suppressed.anomalies;
   return (
     <div class="ep-al-note" data-testid="al-note">
-      {a.suppressed.anomalies > 0 && <div class="ep-row ep-small">
-        <button class={`ep-btn sm${showListed ? " on" : ""}`} type="button" aria-pressed={showListed ? "true" : "false"} data-testid="al-toggle" onClick={() => setShowListed(!showListed)}>Show allow-listed ({fmtNum(a.suppressed.anomalies)})</button>
-        <span class="ep-muted">Findings of senders on the allow-list are left out of the totals. Their scores are unchanged.</span></div>}
+      {(n > 0 || rows > 0) && <div class="ep-row ep-small">
+        <button class={`ep-btn sm${showListed ? " on" : ""}`} type="button" aria-pressed={showListed ? "true" : "false"} data-testid="al-toggle" onClick={() => setShowListed(!showListed)}>Show allow-listed ({fmtNum(n || rows)})</button>
+        <span class="ep-muted">{n > 0 ? "Findings of senders on the allow-list are left out of the totals. Their scores are unchanged." : ""}{rows > 0 ? `${n > 0 ? " " : ""}${plural(rows, "allow-listed row is", "allow-listed rows are")} hidden in this table until you show them.` : ""}</span></div>}
       {entities.length > 0 && <div class="ep-banner error" data-testid="al-conflict-banner"><span><b>Conflict:</b> {plural(entities.length, "allow-listed entity is", "allow-listed entities are")} still shown:{" "}
         {entities.slice(0, 5).map((e, i) => <span key={e}>{i ? ", " : ""}<button class="ep-link ep-mono" type="button" onClick={() => investigate(e)}>{e}</button> ({a.conflicts.filter((c) => c.entity === e).map((c) => conflictLabel(c.reason)).join(", ")})</span>)}
         {entities.length > 5 ? " and more" : ""}.</span></div>}
@@ -39,7 +41,9 @@ export function AllowNote() {
 
 export function AllowDialog({ item: first, onClose }) {
   const { allow, changeAllow, toast } = useContext(Ctx);
-  const old = allow.find((e) => e.item === first);
+  // the list keeps canonical items: 198.51.100.7 is stored as 198.51.100.7/32
+  const stored = first === true ? null : checkEntry({ item: first, reason: "x" }).entry?.item ?? first;
+  const old = allow.find((e) => e.item === stored);
   const [item, setItem] = useState(first === true ? "" : first);
   const [reason, setReason] = useState(old?.reason || "");
   const [expires, setExpires] = useState(old ? old.expires || "" : dayPlus(90));
@@ -58,7 +62,7 @@ export function AllowDialog({ item: first, onClose }) {
     <Modal title="Add to the allow-list" onClose={onClose} testid="al-dialog">
       <form class="ep-form" onSubmit={save}>
         <p class="ep-small ep-muted">Findings of an allow-listed sender are still analysed and marked, but left out of the totals and ranked last. Threat-list hits, look-alike domains and
-          full chains are always shown. A sender address is only a claim, so for an address or a domain, mail from a new network and every severity 3 signal are shown too. An IP address or range covers a sender only when all its mail came from there.</p>
+          full chains are always shown. A sender address is only a claim, so for an address or a domain, mail from a new network and every severity 3 signal are shown too. An IP address or range covers its own rows in Threat IPs, and a sender only when all its mail came from there. An address or a domain covers no row in Threat IPs.</p>
         <label class="ep-field">Address, domain, IP address or range<input value={item} data-testid="al-item" onInput={(e) => { setItem(e.target.value); setError(""); }} spellcheck={false} /></label>
         {domain && <button class="ep-link ep-small" type="button" onClick={() => setItem(domain)}>Use the whole domain {domain} instead</button>}
         <label class="ep-field">Reason<input value={reason} maxLength={REASON_MAX} data-testid="al-reason" onInput={(e) => { setReason(e.target.value); setError(""); }} /></label>

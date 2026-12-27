@@ -210,6 +210,8 @@ def in_domains(domain: str, domains) -> bool:
 _OCTET = r"(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
 _V4 = re.compile(rf"(?:{_OCTET}\.){{3}}{_OCTET}")
 _V4_PORT = re.compile(r"([0-9.]+):[0-9]+")
+_BRACKETS = re.compile(r"\[([^][]*)\](:[0-9]+)?")
+_LENGTH = re.compile(r"[0-9]{1,3}")
 
 
 @lru_cache(maxsize=CACHE)
@@ -231,6 +233,22 @@ def norm_ip(s: str) -> str:
     except ValueError:
         return ""
     return str(a.ipv4_mapped or a)
+
+
+def norm_net(s: str) -> str:
+    """An entry of a list as ipaddress.ip_network reads it: an address in any form that norm_ip takes,
+    or a network whose address stands in brackets or in the IPv4-in-IPv6 form. Any other text is
+    returned as it is, for ip_network to refuse, so that no part of an entry is dropped."""
+    addr, slash, size = s.partition("/")
+    bare = _BRACKETS.fullmatch(addr)
+    if bare is None and "[" in addr or slash and (bare and bare[2] or _V4_PORT.fullmatch(bare[1] if bare else addr)):
+        return s                                    # text after the bracket, or a port and a length
+    ip = norm_ip(addr)
+    if not slash or not ip:
+        return ip or s
+    if ":" in addr and ":" not in ip:               # ::ffff:203.0.113.0/120 is 203.0.113.0/24
+        size = str(int(size) - 96) if _LENGTH.fullmatch(size) else "-"
+    return f"{ip}/{size}"
 
 
 def subnet_of(ip: str) -> str:
@@ -280,7 +298,8 @@ def ip_class(ip: str) -> str:
 # ----------------------------------------------------------------------- sender lists
 
 class SenderMatcher:
-    """A list of addresses, domains (subdomains included) and CIDRs."""
+    """A list of addresses, domains (subdomains included), IP addresses and CIDRs. An IP address may
+    have a port, brackets or the IPv4-in-IPv6 form, as message rows may (`norm_net`)."""
 
     def __init__(self, entries: Iterable[str]) -> None:
         self.addresses: set[str] = set()
@@ -290,7 +309,8 @@ class SenderMatcher:
             e = raw.strip().lower()
             if "@" in e[1:]:
                 self.addresses.add(norm_addr(e))
-            elif ":" in e or re.fullmatch(r"[0-9./]+", e):
+            elif e[:1] == "[" or ":" in e or re.fullmatch(r"[0-9./]+", e):
+                e = norm_net(e)
                 try:
                     ipaddress.ip_network(e, strict=False)
                 except ValueError:

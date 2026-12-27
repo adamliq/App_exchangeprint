@@ -88,7 +88,15 @@ export function tokenText(token) {
 export const FIELD_LABEL = { mid: "Message id", sender: "Sender address", subject: "Subject", ip: "Source IP address", to_ip: "Destination IP address", size: "Size" };
 export const fieldLabel = labelOf(FIELD_LABEL);
 
+/** Threat IPs: why an address counts as shared, and what of it is on the threat list */
+export const SHARED_LABEL = { microsoft: "Microsoft 365", domains: "Many senders" };
+export const sharedLabel = labelOf(SHARED_LABEL);
+export const LISTED_LABEL = { address: "This address", sender: "Its sender" };
+export const listedLabel = labelOf(LISTED_LABEL);
+
 export const NOTE = {
+  ip: "The source address (FromIP) is the last host that handed the mail to Exchange. It can be a relay or a mail service instead of the origin, and it is blank or private for part of the mail.",
+  ipRisk: "Risk and worst finding are those of a sender that used the address. They do not judge the address itself.",
   delivered: "Delivered means Exchange delivered the message, possibly to Junk. It does not show that anyone read it.",
   sender: "The sender address is as claimed. Message trace has no sender authentication result, so spoofing is suspected, never confirmed.",
   blocked: "Blocked means filtered as spam or quarantined: Microsoft's decision, not proof of malice.",

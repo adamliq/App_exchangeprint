@@ -4,14 +4,15 @@
 import { epochOf } from "../format.js";
 import { sigLabel, stageLabel, VERDICT_LABEL, kindLabel } from "../labels.js";
 import { redactedPrompt } from "./prompt.js";
+import { overlaps, parseNet } from "./ip.js";
 import { rollupKeys } from "../../engine/allowlist.js";
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const arr = (x) => (Array.isArray(x) ? x : []);
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const sum = (o) => Object.values(obj(o)).reduce((s, n) => s + (Number(n) || 0), 0);
-/** "snd:a@b" → ["snd", "a@b"] */
-export const splitEntity = (e) => { const m = /^(snd|dom|net|rcp):(.*)$/s.exec(String(e ?? "")); return m ? [m[1], m[2]] : ["", String(e ?? "")]; };
+/** "snd:a@b" → ["snd", "a@b"]. "ip:192.0.2.1" is no entity of the engine: the page names a row of Threat IPs so. */
+export const splitEntity = (e) => { const m = /^(snd|dom|net|rcp|ip):(.*)$/s.exec(String(e ?? "")); return m ? [m[1], m[2]] : ["", String(e ?? "")]; };
 export const BLOCKED = ["spam", "quarantined"];
 const TABLE = { snd: "senders", dom: "domains", net: "networks" };
 
@@ -67,9 +68,14 @@ export class ReportModel {
   /** The allow-list mark of an anomaly or a table row: null | "listed" | "conflict" (never hidden) */
   markOf(x) { return x?.allowlisted ? (arr(x.allowlisted.conflicts).length ? "conflict" : "listed") : null; }
 
+  /** The Threat IPs row of an address, or null (none in a report of an earlier version). */
+  ipRow(key) { return (this.ipOf ??= new Map(arr(this.r.ips).map((x) => [x.key, x]))).get(key) || null; }
+
   /** The anomalies that a row of the sender tables counts ("dom:x.example": those of its addresses
-   * too, "net:192.0.2.0/24": those that used it), or those of any other entity. */
+   * too, "net:192.0.2.0/24": those that used it), or those of any other entity. "ip:192.0.2.1": the
+   * sessions its row names, since the addresses listed on an anomaly are capped. */
   anomaliesOf(entity) {
+    if (splitEntity(entity)[0] === "ip") return arr(this.ipRow(splitEntity(entity)[1])?.sessions).map((s) => this.anomalyOf.get(s)).filter(Boolean);
     this.byRow ??= this.r.anomalies.reduce((m, a) => {
       for (const k of new Set([a.entity, ...rollupKeys(a).map(([table, key]) => `${table} ${key}`)])) m.set(k, [...(m.get(k) || []), a]);
       return m;
@@ -198,9 +204,33 @@ export class ReportModel {
     const ext = all.filter((s) => !s.own);
     const total = (f) => ext.reduce((n, s) => n + (Number(f(s)) || 0), 0);
     return { rows: sortRows(rows, sort, (s, k) => (k === "types" ? arr(s.types).length : s[k])), listed: all.length, total: this.r.tables_total?.[table] ?? all.length,
+      marked: all.filter((s) => s.anomalies && this.markOf(s) === "listed").length,
       tiles: { external: ext.length, malicious: shown.filter((s) => s.verdict === "likely_malicious").length, new: shown.filter((s) => s.new).length,
         messages: total((s) => s.messages), delivered: total((s) => s.delivered), blocked: total((s) => s.blocked), failed: total((s) => s.failed), other: total((s) => s.other),
         after_block: shown.filter((s) => s.delivered_after_block).length } };
+  }
+
+  /**
+   * Threat IPs: the source addresses (DESIGN.md 9.1), or null for a report made before that table.
+   * filter "all" | "anomalous" (a finding, or one on its whole network) | "malicious" (left out: shared addresses, and those whose worst finding rests on
+   * free-mail senders alone) | "new" (its network) | "blocked" | "after_block" | "listed" (threat list) | "shared".
+   * tiles: what each filter shows; totals: the window, whatever the lists hide.
+   */
+  ips({ filter = "all", text = "", sort = null, listed = false } = {}) {
+    if (!Array.isArray(this.r.ips) || !this.r.ip_totals) return null;
+    const all = this.r.ips, hidden = (s) => !!s.anomalies && this.markOf(s) === "listed";
+    const test = { all: () => true, anomalous: (s) => s.anomalies > 0 || s.network_findings > 0, malicious: (s) => s.verdict === "likely_malicious" && !s.shared && !s.freemail_finding, new: (s) => s.new_net === true,
+      blocked: (s) => s.blocked > 0, after_block: (s) => s.delivered_after_block > 0, listed: (s) => !!s.threat_list, shared: (s) => !!s.shared };
+    // a whole address or network means itself, not every address that starts with the same digits
+    const q = text.trim().toLowerCase(), net = parseNet(q);
+    const hay = (s) => [s.key, s.network, ...arr(s.senders), ...arr(s.finding_senders), ...arr(s.sender_domains), ...arr(s.subjects), ...arr(s.mailboxes), ...arr(s.campaigns), ...arr(s.mitre),
+      ...arr(s.patterns).map((p) => this.patternName(p))].join(" ").toLowerCase();
+    const shown = all.filter((s) => listed || !hidden(s));
+    const sorted = sortRows(shown.filter((s) => test[filter](s) && (!q || (net ? overlaps(net, parseNet(s.key)) : hay(s).includes(q)))), sort,
+      (s, k) => (k === "types" || k === "campaigns" ? arr(s[k]).length : k === "finding_share" ? (s.messages ? s.finding_messages / s.messages : null) : k === "new_net" ? s.new_net === null ? null : Number(s.new_net) : s[k]));
+    const last = (s) => this.markOf(s) === "listed";
+    return { rows: [...sorted.filter((s) => !last(s)), ...sorted.filter(last)], listed: all.length, total: this.r.tables_total?.ips ?? all.length, marked: all.filter(hidden).length,
+      totals: this.r.ip_totals, tiles: Object.fromEntries(Object.keys(test).map((k) => [k, shown.filter(test[k]).length])) };
   }
 
   /** Mailboxes: filter "all" | "received" (suspicious mail delivered) | "misuse" (behaves unlike its history) | "engaged" */
@@ -221,6 +251,7 @@ export class ReportModel {
    */
   graph({ scope = "flagged", value = "", maxNodes = 300 } = {}) {
     const mine = scope === "entity" ? new Set(this.anomaliesOf(value)) : null;
+    const ip = scope === "entity" && splitEntity(value)[0] === "ip" ? this.ipRow(splitEntity(value)[1]) : null;
     const an = this.shown(scope === "entity").filter((a) => (scope === "all" ? true : scope === "campaign" ? a.campaign === value : scope === "cluster" ? a.cluster === value
       : scope === "entity" ? mine.has(a) || arr(a.edges).some((e) => `snd:${e.sender}` === value || `rcp:${e.recipient}` === value)
         : a.analysis?.verdict !== "benign"));
@@ -239,8 +270,11 @@ export class ReportModel {
       e.n += n;
       edges.set(k, e);
     };
+    // the address itself gets no verdict: the risk is that of the findings, and decides only its place in the order
+    if (ip && an.length) node(value, "ip", ip.messages, { risk: ip.max_risk, verdict: null });
     for (const a of an) {
       const [kind] = splitEntity(a.entity);
+      if (ip) link(value, a.entity, "used by", 1);
       node(a.entity, kind, a.messages || 1, { risk: a.analysis?.risk_score, verdict: a.analysis?.verdict, anomalies: 1 });
       for (const e of arr(a.edges)) {
         // a sender entity is keyed with its digits taken out; the edge keeps the address as seen
@@ -263,14 +297,24 @@ export class ReportModel {
   /** The prompt an analyst can paste into an LLM they are allowed to use (nothing is sent); vips: names to mask. */
   prompt(sid, vips = []) { const s = this.session(sid); return s?.anomaly ? redactedPrompt(s, this, vips) : null; }
 
-  /** {name, text, mime} of the report ("json"), its sessions ("jsonl") or the anomalies ("csv"). */
+  /** {name, text, mime} of the report ("json"), its sessions ("jsonl"), the anomalies ("csv") or the listed source addresses ("ips"). */
   exportRun(format) {
     const base = `exchangeprint-${String(this.r.window?.end || "report").slice(0, 10)}`;
     if (format === "json") return { name: `${base}.json`, text: JSON.stringify(this.r), mime: "application/json" };
     if (format === "jsonl") return { name: `${base}-sessions.jsonl`, text: this.r.results.map((x) => JSON.stringify(x)).join("\n") + "\n", mime: "application/x-ndjson" };
+    const csv = (name, table) => ({ name: `${base}-${name}.csv`, text: table.map((l) => l.map(csvCell).join(",")).join("\r\n") + "\r\n", mime: "text/csv" });
+    if (format === "ips") {
+      const cols = ["key", "network", "shared", "max_risk", "verdict", "threat_list", "new_net", "net_senders", "first_seen", "last_seen", "messages", "finding_messages", "finding_delivered", "freemail_finding", "own_messages", "bounces", "freemail", "recipients", "n_mailboxes",
+        "delivered", "blocked", "failed", "other", "bytes", "n_senders", "n_domains", "other_domains", "first_block", "delivered_after_block", "time_to_block", "anomalies", "network_findings", "types", "patterns", "campaigns", "mitre",
+        "finding_senders", "senders", "sender_domains", "subjects"];
+      const name = { key: "ip", max_risk: "worst_finding_risk", verdict: "worst_finding_verdict", new_net: "network_new", net_senders: "network_baseline_senders", first_seen: "first_seen_utc", last_seen: "last_seen_utc", first_block: "first_block_utc",
+        n_mailboxes: "mailboxes_reached", freemail_finding: "worst_finding_freemail_only", time_to_block: "time_to_block_s", finding_senders: "finding_senders_max10", senders: "senders_max10", sender_domains: "sender_domains_max10", subjects: "subjects_max5" };
+      const cell = (r, k) => (/^(first|last)_/.test(k) && r[k] !== null ? new Date(r[k] * 1000).toISOString() : Array.isArray(r[k]) ? r[k].join("; ") : r[k]);
+      return csv("source-ips", [[...cols.map((k) => name[k] || k), "allowlisted"], ...this.ips({ listed: true }).rows.map((r) => [...cols.map((k) => cell(r, k)), this.markOf(r) || ""])]);
+    }
     const cols = ["session_id", "entity", "kind", "risk", "verdict", "types", "display", "pattern", "campaign", "outcome", "sending", "start_utc", "messages", "recipients", "delivered_share", "nn_score", "signals", "allowlisted"];
     const rows = this.sessions({ listed: true }).rows.map((x) => [x.session_id, x.entity, kindLabel(x.kind), x.risk, x.verdict, x.types.join(" "), x.display, x.pattern, x.campaign, x.outcome,
       x.sending, new Date(x.start * 1000).toISOString(), x.messages, x.recipients, x.delivered, x.nn_score, x.signals.join(" "), x.mark || ""]);
-    return { name: `${base}-anomalies.csv`, text: [cols, ...rows].map((l) => l.map(csvCell).join(",")).join("\r\n") + "\r\n", mime: "text/csv" };
+    return csv("anomalies", [cols, ...rows]);
   }
 }

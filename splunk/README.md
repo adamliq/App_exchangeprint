@@ -64,7 +64,7 @@ into every report, is in `exchangeprint/__init__.py`.
 ## Tests
 
 `npm test` covers the engine, the fetching, the page's models and the package; the browser specs drive the
-built page in Chromium. `test/browser/splunk.spec.cjs` runs the Data tab with the real engine against a
+built page in Chromium, the Threat IPs tab included. `test/browser/splunk.spec.cjs` runs the Data tab with the real engine against a
 mock splunkd and compares the report with the Python engine's. `../tests/test_js_parity.py` compares both engines on
 several inputs, and `../tests/test_splunk_app.py` builds, checks and vets the package.
 
@@ -74,3 +74,6 @@ Nothing here has run against a live Splunk, only against a mock splunkd. Two thi
 
 * that the census (`tstats`) and the row search count the same events, since fewer rows than counted stops the run;
 * the wording of the job messages that mark a result as incomplete, which is matched by pattern (`ui/src/ingest/rest.js`).
+
+Check also *Open raw events in Search* for a source address (Threat IPs). For IPv6 it has no search term to narrow by, so it
+reads every event of the row's time span and can be slow.

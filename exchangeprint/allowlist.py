@@ -856,10 +856,11 @@ def _conflicts(a: Mapping, entry: Mapping, chains: set) -> list[str]:
 
 
 def apply(report: dict, entries: Iterable[Mapping] | None) -> dict:
-    """Mark the report's anomalies and sender rows with the active entries, in place. Earlier marks
+    """Mark the report's anomalies, sender rows and address rows with the active entries, in place. Earlier marks
     are removed first, so an empty list restores the report as it was."""
     anomalies = report["anomalies"]
-    for x in anomalies + [r for t, _ in TABLES for r in report[t]]:
+    ips = report.get("ips", [])                  # a report of an earlier version has none
+    for x in anomalies + [r for t, _ in TABLES for r in report[t]] + ips:
         x.pop("allowlisted", None)
     report.pop("allowlist", None)
     ents = canonical(entries or ())
@@ -868,6 +869,7 @@ def apply(report: dict, entries: Iterable[Mapping] | None) -> dict:
     anomalies.sort(key=anomaly_order)
     for t, _ in TABLES:
         report[t].sort(key=row_order)
+    ips.sort(key=row_order)
     return report
 
 
@@ -895,15 +897,23 @@ def _mark(report: dict, ents: list[dict]) -> None:
         for w in why:
             conflicts.setdefault((e["item"], a["entity"], w),
                                  {"item": e["item"], "entity": a["entity"], "reason": w})
+
+    def mark_row(r: dict, e: Mapping | None, found: Iterable[Mapping], why: Iterable[str] = ()) -> None:
+        if e is None:
+            return
+        why = {*why, *(w for a in found for w in _conflicts(a, e, chains))}
+        r["allowlisted"] = {"item": e["item"], "conflicts": sorted(why)}
+        hits[e["item"]]["rows"] += 1
+        hidden["rows"] += bool(r["anomalies"] and not why)
+
     for table, prefix in TABLES:
         for r in report[table]:
-            e = m.entity(prefix + r["key"], r["source_ips"], r["n_ips"], r["no_ip"])
-            if e is None:
-                continue
-            why = {w for a in rolled.get((table, r["key"]), ()) for w in _conflicts(a, e, chains)}
-            r["allowlisted"] = {"item": e["item"], "conflicts": sorted(why)}
-            hits[e["item"]]["rows"] += 1
-            hidden["rows"] += bool(r["anomalies"] and not r["allowlisted"]["conflicts"])
+            mark_row(r, m.entity(prefix + r["key"], r["source_ips"], r["n_ips"], r["no_ip"]),
+                     rolled.get((table, r["key"]), ()))
+    by_id = {a["session_id"]: a for a in report["anomalies"]}
+    for r in report.get("ips", []):              # only an IP entry can vouch for an address
+        mark_row(r, m.ips([r["key"]]), [by_id[s] for s in r["sessions"] if s in by_id],
+                 ["threat_list"] if r["threat_list"] else [])
     report["allowlist"] = {
         "version": ALLOWLIST_VERSION, "digest": digest(ents), "entries": len(ents),
         "active": len(active), "expired": len(ents) - len(active),

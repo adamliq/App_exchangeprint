@@ -234,3 +234,25 @@ test("a listed sender is a finding however well known: a newsletter, a notifier,
     assert.deepEqual(hit.map((x) => x.session_id).sort(), r.anomalies.map((a) => a.session_id).sort(), listed);
   }
 });
+
+test("source addresses: exact messages, shared services, listed addresses, and nothing dropped", () => {
+  const at = (h, i) => 8 * DAY + h * HOUR + i * MIN;
+  const extra = ["alder", "birch", "cedar", "dogwood", "elm", "fir"].flatMap((n, i) => mail(at(9, i), `news@${n}.example`, STAFF[i], `${n} offers`, "203.0.113.50"))
+    .concat([0, 1, 2, 3].flatMap((i) => mail(at(11, i), "desk@c0ntoso.com", STAFF[i], "Action required: your password expires", i < 2 ? "203.0.113.50" : "203.0.114.9", i ? "Delivered" : "Quarantined")))
+    .concat(mail(at(12, 0), STAFF[2], STAFF[3], "roof plan", "192.0.2.99"), mail(at(12, 1), "jo@x.example", STAFF[3], "roof plan", ""));
+  const s = fresh();
+  s.config.threat_senders = ["192.0.2.99"];
+  const r = detect([text([...ordinary(8), ...extra])], s), by = new Map(r.ips.map((x) => [x.key, x])), t = r.ip_totals;
+  const x = by.get("203.0.113.50");
+  assert.deepEqual([x.shared, x.messages, x.finding_messages, x.other_domains, x.delivered_after_block], ["domains", 8, 2, 6, 1]);
+  assert.deepEqual([by.get("203.0.114.9").shared, by.get("203.0.114.9").finding_messages, by.get("203.0.114.9").sessions], [null, 2, x.sessions]);
+  assert.deepEqual([by.get("192.0.2.99").threat_list, by.get("192.0.2.99").own_messages, by.get("192.0.2.99").anomalies], ["address", 1, 1]);
+  s.config.threat_senders = ["203.0.113.50"];                            // listing the service does not unshare it
+  const y = detect([text([...ordinary(8), ...extra])], s).ips.find((r) => r.key === "203.0.113.50");
+  assert.deepEqual([y.shared, y.threat_list, y.other_domains, y.finding_messages, y.finding_delivered], ["domains", "address", 6, 8, 7]);
+  assert.ok(!by.has("192.0.2.10"));                                     // the office: counted beside the table
+  const { own_messages, private_messages, no_ip_messages } = t.excluded;
+  assert.equal(r.messages, t.all.messages + own_messages + private_messages + no_ip_messages);
+  assert.equal(t.excluded.inbound_no_ip, 1);
+  assert.equal(r.tables_total.ips, r.ips.length + t.rest.ips);
+});

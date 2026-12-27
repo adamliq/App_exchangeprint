@@ -533,15 +533,17 @@ def first_contact(a: SessionAgg, profiles: "Profiles") -> bool:
 
 def threat_basis(a: SessionAgg, ctx: Context) -> str | None:
     """What of the session is on the threat list. Every address counts, also behind a
-    collapsed key or beyond the cap of `ips`; a forwarded sender counts under both its names."""
+    collapsed key or beyond the cap of `ips`; a forwarded sender counts under both its names. An own
+    sender only by its public source addresses: its other mail comes through Microsoft's."""
     if not ctx.threat:
         return None
-    for sender in sorted({v.message.sender for v in a.msgs}):
+    seen = ("public",) if a.own else ("public", "microsoft")
+    for sender in () if a.own else sorted({v.message.sender for v in a.msgs}):
         for x in (sender, claimed(sender)):
             basis = ctx.threat.match(x, domain_of(x), ())
             if basis:
                 return basis
-    return ctx.threat.match("", "", {v.message.ip for v in a.msgs if v.message.ipc == "public"})
+    return ctx.threat.match("", "", {v.message.ip for v in a.msgs if v.message.ipc in seen})
 
 
 def imitation(a: SessionAgg, dom: str, profiles: "Profiles", ctx: Context) -> tuple[str, str, int] | None:

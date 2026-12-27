@@ -20,21 +20,23 @@ One check is always skipped, `check_for_valid_package_id`: it applies only to pa
 
 ## Latest result
 
-splunk-appinspect 4.4.1, `exchangeprint-0.1.0-7a82f66.spl`, 2026-12-27:
+splunk-appinspect 4.4.1, `exchangeprint-0.1.1-COMMIT.spl`, 2026-12-27:
 
 | Tag set | error | failure | future_failure | warning | success | not_applicable | manual_check | skipped |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| cloud | 0 | 0 | 0 | 0 | 97 | 150 | 0 | 1 |
-| private_victoria | 0 | 0 | 0 | 0 | 95 | 148 | 0 | 1 |
+| cloud | 0 | 0 | 0 | 1 | 96 | 150 | 0 | 1 |
+| private_victoria | 0 | 0 | 0 | 1 | 94 | 148 | 0 | 1 |
 
 `tools/check_package.mjs`: 59 passed, 1 warning, 0 failed. The warning is about script lines over 500
 characters, which the bundler cannot split. These are local runs; Splunk Cloud vets the package again when it is uploaded.
 
 ## Justified warnings
 
-AppInspect gives none at present. One is justified in advance, should a version report it:
+AppInspect gives one at present, in both tag sets:
 
-- `check_hostnames_and_ips`: the private and reserved ranges (`10.0.0.0/8` and the like) and
+- `check_hostnames_and_ips`: it reports `203.0.113.5`, a documentation address that serves as an example
+  in the app's `README.md` and in the threat list field of the Settings tab. Should a version report
+  more: the private and reserved ranges (`10.0.0.0/8` and the like) and
   Microsoft's published Exchange Online ranges (`config.py`, exported to the engine) are data. They
   classify the addresses in the message trace, and nothing connects to them.
   `tools/check_package.mjs` allows only these ranges (`REVIEWED_CONFIG_RANGES` in `tools/rules.mjs`)

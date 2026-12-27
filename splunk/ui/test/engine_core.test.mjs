@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 import { SessionAgg, build as buildSessions, maxDistinctInWindow, maxInWindow } from "../src/engine/aggregate.js";
 import { Profiles } from "../src/engine/baseline.js";
-import { Config, Context, configFromDict, configToDict, domainOf, ipClass, normAddr, normIp, registrable, senderKey,
+import { Config, Context, SenderMatcher, configFromDict, configToDict, domainOf, ipClass, normAddr, normIp, normNet, registrable, senderKey,
   subnetOf } from "../src/engine/config.js";
 import { HashingEmbedder, dot, percentile } from "../src/engine/embed.js";
 import { SIGNAL_KINDS, fingerprint, fingerprintInOrder } from "../src/engine/fingerprint.js";
@@ -94,6 +94,11 @@ test("configuration", () => {
 test("addresses, domains and networks", () => {
   each("address", (a) => { const n = normAddr(a); return [n, domainOf(n), senderKey(n)]; });
   each("sender", (a) => [readSender(a)]);
+  each("entry", (e) => {
+    let read;
+    try { const { cidrs } = new SenderMatcher([e]); read = ["203.0.113.9", "2001:db8:7::1"].map((ip) => cidrs.has(ip)); } catch (x) { read = x.message; }
+    return [normNet(e), read];
+  });
   each("ip", (i) => { const n = normIp(i); return [n, subnetOf(n), ipClass(n)]; });
   const ctx = new Context(Config.fromDict({ partner_domains: ["northwindtraders.com"], vips: ["jane.doe"],
     threat_senders: ["203.0.113.0/24", "bad.example"], known_senders: ["news@fabrikam.com"] }),

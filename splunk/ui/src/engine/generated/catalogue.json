@@ -89,7 +89,7 @@
    [
     "recipient_harvest"
    ],
-   "Block the source network, and check that directory-based edge blocking is on for the domain"
+   "Check that directory-based edge blocking is on for the domain, and block the source network if nobody else sends from it (see Threat IPs)"
   ],
   [
    [
@@ -111,7 +111,20 @@
   ],
   [
    [
-    "threat_list"
+    "threat_list:own"
+   ],
+   "Check the account's sign-in logs for the listed address, and confirm with the owner that they sent this mail"
+  ],
+  [
+   [
+    "threat_list:null"
+   ],
+   "Read the headers of the messages without a sender that came from the listed address: they may not be real bounces"
+  ],
+  [
+   [
+    "threat_list:ext",
+    "threat_list:forged"
    ],
    "Block the sender in the Tenant Allow/Block List and purge delivered copies"
   ],

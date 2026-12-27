@@ -12,7 +12,7 @@ import { countBy } from "../model/report.js";
 const EDGE_COLUMNS = [
   { key: "src", label: "From", width: 300, grow: true, render: (e) => <span class="ep-mono">{e.src}</span> }, { key: "kind", label: "Link", width: 100 },
   { key: "dst", label: "To", width: 300, grow: true, render: (e) => <span class="ep-mono">{e.dst}</span> }, { key: "n", label: "Count", width: 80, num: true, render: (e) => fmtNum(e.n) }];
-const LEGEND = [["sq", "Sender"], ["sq round", "Sender domain"], ["tri", "Source network"], ["", "Mailbox or recipient"], ["diamond", "Campaign"], ["pin", "Cluster"]];
+const LEGEND = [["sq", "Sender"], ["sq round", "Sender domain"], ["tri", "Source network or address"], ["", "Mailbox or recipient"], ["diamond", "Campaign"], ["pin", "Cluster"]];
 
 export function GraphView() {
   const { api, model, focus, theme, investigate, openCampaign } = useContext(Ctx);
@@ -54,7 +54,7 @@ export function GraphView() {
           : <><div class="ep-graph">{option ? <Chart option={option} height={640} onReady={(c) => { chart.current = c; }} label={`Graph of ${g.nodes.length} nodes and ${g.edges.length} links; the Table view lists them`} onClick={(p) => p.dataType === "node" && open(p.data.id)} />
             : <div class="ep-empty">Laying out the graph{"\u2026"}</div>}</div>
           <div class="ep-legend" style={{ marginTop: "8px" }}>{LEGEND.map(([c, l]) => <span class="k" key={l}><span class={`sw ${c}`} style={{ background: "var(--text-secondary)" }} />{l}</span>)}
-            <span class="k"><span class="sw" style={{ background: "var(--critical)" }} />Likely malicious</span><span class="k"><span class="sw" style={{ background: "var(--serious)" }} />Suspicious</span><span class="k"><span class="sw" style={{ background: "var(--good)" }} />Benign</span><span class="k"><span class="sw" style={{ background: "var(--series-1)" }} />Sender, not flagged itself</span><span class="k"><span class="sw" style={{ background: "var(--baseline-pt)" }} />Recipient, not flagged itself</span></div></>}
+            <span class="k"><span class="sw" style={{ background: "var(--critical)" }} />Likely malicious</span><span class="k"><span class="sw" style={{ background: "var(--serious)" }} />Suspicious</span><span class="k"><span class="sw" style={{ background: "var(--good)" }} />Benign</span><span class="k"><span class="sw" style={{ background: "var(--series-1)" }} />Sender or source address without a verdict of its own</span><span class="k"><span class="sw" style={{ background: "var(--baseline-pt)" }} />Recipient, not flagged itself</span></div></>}
     </Card>
   );
 }

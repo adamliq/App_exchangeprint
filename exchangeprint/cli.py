@@ -24,6 +24,7 @@ from .progress import Progress, stderr
 
 EXIT_OK, EXIT_ERROR, EXIT_FOUND, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 64, 130
 TOP_ANOMALIES = 20
+TOP_IPS = 10
 _UNPRINTABLE = re.compile(f"[\\x00-\\x09\\x0b-\\x1f\\x7f-\\x9f\u2028\u2029{INVISIBLE}]")
 
 
@@ -277,6 +278,7 @@ def print_report(r: dict, min_risk: int = 0) -> None:
         _say(f"     next: {an['recommended_actions'][0]}")
     if len(alerts) > TOP_ANOMALIES:
         _say(f"\n... and {len(alerts) - TOP_ANOMALIES} more (see the report)")
+    _print_ips(r, min_risk)
     chains = [c for c in r["campaigns"] if c["kill_chain"] and c["kill_chain"]["full_chain"]]
     for c in chains:
         k = c["kill_chain"]
@@ -285,6 +287,39 @@ def print_report(r: dict, min_risk: int = 0) -> None:
         _say(f"     {k['caveat']}")
     for v in r["vanished"]:
         _say(f"gone quiet: {', '.join(v['sample_entities'])} (about {jsonio.whole(v['expected'])} sessions expected)")
+
+
+SHARED = {"microsoft": "shared: Microsoft 365", "domains": "shared by many sender domains"}
+
+
+def _print_ips(r: dict, min_risk: int) -> None:
+    """The source addresses that most need a look: those of a finding or on the threat list."""
+    from .allowlist import suppressed
+    if "ip_totals" not in r:
+        return
+    every, shared = r["ip_totals"]["all"], r["ip_totals"]["shared"]
+    gone = r["ip_totals"]["excluded"]
+    free = r["ip_totals"]["freemail"]["likely_malicious"]
+    _say(f"\nThreat IPs: {every['ips']} source addresses, {every['likely_malicious'] - shared['likely_malicious'] - free} "
+         f"with a likely malicious finding (and {shared['likely_malicious']} shared ones"
+         + (f", {free} where only free-mail senders have it" if free else "")
+         + f"), {every['network_only']} with a finding on their network only, {every['new_nets']} in networks "
+         f"without delivered mail in the baseline, {every['listed']} on the threat list; {gone['inbound_no_ip'] + gone['inbound_private']} "
+         "inbound messages without a usable address")
+    rows = [x for x in r["ips"] if not suppressed(x) and (x["threat_list"] or x["verdict"] not in (None, "benign"))
+            and (x["max_risk"] or 0) >= min_risk]
+    if rows:
+        _say("Top threat IPs (the risk is that of the worst finding of a sender that used the address):")
+    for x in rows[:TOP_IPS]:
+        net = "Microsoft network" if x["new_net"] is None else "no delivered mail from its network in the baseline" if x["new_net"] else "known network"
+        notes = [net, *([SHARED[x["shared"]]] if x["shared"] else []),
+                 *(["free-mail senders: probably shared"] if x["freemail"] and not x["shared"] else []),
+                 *([f"{x['threat_list']} on the threat list"] if x["threat_list"] else [])]
+        risk = "--" if x["max_risk"] is None else x["max_risk"]
+        _say(f"[{risk:>2}] {x['key']}  {x['finding_messages']} of {x['messages']} messages belong to findings "
+             f"({', '.join(x['finding_senders'][:2]) or 'none'}{', ...' if x['n_finding_senders'] > 2 else ''}); {'; '.join(notes)}")
+    if len(rows) > TOP_IPS:
+        _say(f"... and {len(rows) - TOP_IPS} more (see the report)")
 
 
 def cmd_show(args) -> int:

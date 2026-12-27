@@ -101,3 +101,20 @@ test("apply: marks, ranks last, never hides a conflict, and undoes itself", () =
   // an IP entry is no claim: only the threat list, a look-alike or a full chain hold against it
   assert.deepEqual(apply(report(), [{ item: "198.51.100.0/24" }]).anomalies.filter((a) => !suppressed(a)).map((a) => a.entity), ["snd:a@bad.example"]);
 });
+
+test("address rows: only an IP entry vouches for them, by the findings they carry; a report without them still works", () => {
+  const ip = (key, sessions, more = {}) => ({ key, sessions, anomalies: sessions.length, max_risk: sessions.length ? 5 : null, messages: 1, threat_list: null, ...more });
+  const make = () => {
+    const r = report();
+    r.anomalies.forEach((a, i) => { a.session_id = `s${i}`; });          // s0 is in a full chain, s1 is not
+    r.ips = [ip("198.51.100.7", ["s0", "s1"]), ip("198.51.100.8", ["s1"]), ip("198.51.100.9", [], { threat_list: "address" }), ip("203.0.113.5", ["s1"])];
+    return apply(r, []);
+  };
+  const r = apply(make(), [{ item: "198.51.100.0/24" }]);
+  assert.deepEqual(Object.fromEntries(r.ips.map((x) => [x.key, x.allowlisted?.conflicts ?? null])),
+    { "198.51.100.7": ["full_chain"], "198.51.100.8": [], "198.51.100.9": ["threat_list"], "203.0.113.5": null });
+  assert.equal(r.ips.at(-1).key, "198.51.100.8");                       // hidden rows rank last
+  assert.equal(canon(apply(r, [])), canon(make()));
+  assert.ok(apply(make(), [{ item: "bad.example" }, { item: "ok.example" }]).ips.every((x) => !x.allowlisted));
+  assert.ok(!("ips" in apply(report(), [{ item: "198.51.100.0/24" }])));
+});

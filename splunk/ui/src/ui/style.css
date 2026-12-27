@@ -28,6 +28,7 @@
 .ep-main { padding: 16px 20px 60px; max-width: 1680px; margin: 0 auto; }
 .ep-grid { display: grid; gap: 14px; }
 .ep-grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(max(520px, calc(50% - 7px)), 1fr)); }
+.ep-grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .ep-grid.split { grid-template-columns: minmax(560px, 1.6fr) minmax(380px, 1fr); align-items: start; }
 @media (max-width: 1200px) {
   .ep-grid.split { grid-template-columns: 1fr; }
@@ -243,6 +244,7 @@
 .ep-side h2 { font-size: 13.5px; }
 @media (max-width: 1200px) { .ep-side { position: static; max-height: none; } }
 .ep-filters { margin-bottom: 10px; }
+.ep-filters .ep-seg { flex-wrap: wrap; }
 .ep-al-note { display: grid; gap: 8px; margin: 8px 0 10px; }
 .ep-filters select.ep-input { max-width: 200px; }
 .ep-list { margin: 4px 0; padding-left: 18px; font-size: 12.5px; }
@@ -302,7 +304,7 @@
   .ep-card { padding: 12px; }
   .ep-card, .ep-side-box { scroll-margin-top: 8px; }
   .ep-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .ep-grid, .ep-grid.cols-2, .ep-grid.split { grid-template-columns: minmax(0, 1fr); }
+  .ep-grid, .ep-grid.cols-2, .ep-grid.cols-3, .ep-grid.split { grid-template-columns: minmax(0, 1fr); }
   .ep-fields, .ep-cover { grid-template-columns: minmax(0, 1fr); }
   .ep-evidence { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .ep-evidence .ep-tag { justify-self: start; }

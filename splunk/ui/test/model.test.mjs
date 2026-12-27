@@ -7,6 +7,7 @@ import { ReportModel, csvCell, parseReportText, sortRows } from "../src/ui/model
 import { maskAddresses, vipMask } from "../src/ui/model/prompt.js";
 import { classifyFile } from "../src/ui/model/files.js";
 import { lookup } from "../src/ui/model/lookup.js";
+import { apply } from "../src/engine/allowlist.js";
 import { csrfFromCookie, rawEventsSpl, splunkEnv } from "../src/ui/env.js";
 
 const text = readFileSync(new URL("fixtures/report.json", import.meta.url), "utf8");
@@ -137,6 +138,76 @@ test("tiles that filter the sender list count what it shows", () => {
     for (const filter of ["malicious", "new", "after_block"]) assert.equal(model.senders({ kind, filter, listed }).rows.length, tiles[filter], `${kind} ${filter} ${listed}`);
   }
   assert.equal(x.senders().tiles.malicious, demo.senders().tiles.malicious - 1);
+});
+test("threat IPs: a row's anomalies are its sessions, and its graph starts at the address", () => {
+  const all = demo.ips().rows, flagged = all.filter((r) => r.anomalies > 0);
+  assert.equal(all.length, demo.r.tables_total.ips);
+  assert.ok(flagged.length > 50);
+  for (const r of flagged) {
+    assert.deepEqual(demo.sessions({ entity: `ip:${r.key}` }).rows.map((x) => x.session_id).sort(), [...r.sessions].sort(), r.key);
+    const g = demo.graph({ scope: "entity", value: `ip:${r.key}` }), n = g.nodes.find((x) => x.id === `ip:${r.key}`);
+    assert.equal(n.verdict, null, "an address has no verdict of its own");
+    assert.equal(g.edges.filter((e) => e.src === n.id).length, new Set(demo.anomaliesOf(`ip:${r.key}`).map((a) => a.entity)).size);
+    const f = lookup(demo, r.key);
+    assert.deepEqual(f.ips.map((x) => x.key), [r.key]);
+    for (const s of r.sessions) assert.ok(f.sessions.some((x) => x.session_id === s), `${r.key} ${s}`);
+    for (const s of r.finding_senders) assert.ok(f.senders.some((x) => x.key === s) || r.n_senders > 10, `${r.key} ${s}`);
+  }
+  for (const r of all.filter((x) => !x.anomalies)) assert.equal(demo.sessions({ entity: `ip:${r.key}` }).total, 0);
+});
+test("threat IPs: tiles count what their filter shows, and agree with the engine's totals", () => {
+  const x = new ReportModel(structuredClone(demo.r)), worst = x.r.ips.find((s) => s.verdict === "likely_malicious" && !s.shared);
+  worst.allowlisted = { item: worst.key, conflicts: [] };
+  for (const model of [demo, x, m]) for (const listed of [false, true]) {
+    const { tiles } = model.ips({ listed });
+    for (const [filter, n] of Object.entries(tiles)) assert.equal(model.ips({ filter, listed }).rows.length, n, `${filter} ${listed}`);
+  }
+  for (const model of [demo, m]) {
+    const { tiles: t, totals: { all, shared, freemail, rest } } = model.ips();
+    assert.deepEqual([t.all + rest.ips, t.anomalous, t.malicious, t.new + rest.new_nets, t.after_block + rest.after_block_ips, t.listed],
+      [all.ips, all.flagged + all.network_only, all.likely_malicious - shared.likely_malicious - freemail.likely_malicious, all.new_nets, all.after_block_ips, all.listed]);
+  }
+  assert.equal(x.ips().tiles.malicious, demo.ips().tiles.malicious - 1);
+  assert.equal(x.ips().marked, 1);
+  assert.equal(x.ips({ listed: true, sort: { key: "messages", dir: "desc" } }).rows.at(-1).key, worst.key, "allow-listed rows stay last");
+  assert.ok(m.ips({ filter: "malicious" }).rows.every((r) => !r.shared));
+  // the synthetic servers of a free-mail provider carry one bad sender: flagged, never called hostile
+  const free = demo.ips().rows.filter((r) => r.freemail_finding), bad = new Set(demo.ips({ filter: "malicious" }).rows.map((r) => r.key));
+  assert.ok(free.length >= 2 && free.every((r) => r.anomalies > 0 && !bad.has(r.key)));
+  // a finding on the whole network alone is not "no finding"
+  const only = demo.ips({ filter: "anomalous" }).rows.filter((r) => !r.anomalies);
+  assert.ok(only.length === demo.r.ip_totals.all.network_only && only.every((r) => r.network_findings > 0));
+  assert.deepEqual(m.ips({ text: "Newsletter" }).rows.map((r) => r.key), ["192.0.2.10"], "by the pattern's name");
+});
+test("threat IPs: a whole address or network typed as a filter means itself", () => {
+  for (const r of demo.r.ips) assert.deepEqual(demo.ips({ text: r.key }).rows.map((x) => x.key), [r.key]);
+  const net = demo.r.ips[0].network;
+  assert.deepEqual(demo.ips({ text: net }).rows.map((x) => x.key).sort(), demo.r.ips.filter((x) => x.network === net).map((x) => x.key).sort());
+  assert.ok(demo.ips({ text: demo.r.ips[0].key.slice(0, -1) + "." }).rows.length <= demo.r.ips.length);
+});
+test("threat IPs: Investigate on an address lists only findings whose sessions hold its mail", () => {
+  for (const r of demo.r.ips) {
+    const known = new Set([...r.sessions, ...r.uncredited]), f = lookup(demo, r.key);
+    for (const s of f.sessions.filter((x) => x.types.length)) assert.ok(known.has(s.session_id) || s.entity === `net:${r.network}`, `${r.key} ${s.session_id}`);
+    for (const s of known) assert.ok(f.sessions.some((x) => x.session_id === s), `${r.key} ${s}`);
+    assert.deepEqual([f.uncertain, f.byNetwork], [0, 0]);
+  }
+});
+test("threat IPs: the search in Splunk compares FromIP, in any of its forms", () => {
+  const v4 = rawEventsSpl("ip:198.51.100.7");
+  assert.match(v4, /^`exchangeprint_base` "198\.51\.100\.7" \| eval ip=trim\(coalesce\(json_extract\(_raw, "FromIP"\), json_extract\(_raw, "fromIP"\), ""\)\) \| where match\(ip, /);
+  const re = new RegExp(/match\(ip, "(.*)"\)$/.exec(v4)[1]);
+  for (const s of ["198.51.100.7", "[198.51.100.7]", "198.51.100.7:25", "::ffff:198.51.100.7"]) assert.ok(re.test(s), s);
+  for (const s of ["198.51.100.70", "1198.51.100.7", "198.51.100.7.1", "198.51.10057"]) assert.ok(!re.test(s), s);
+  assert.equal(rawEventsSpl("ip:2001:db8::1"), '`exchangeprint_base` | eval ip=trim(coalesce(json_extract(_raw, "FromIP"), json_extract(_raw, "fromIP"), "")) | where cidrmatch("2001:db8::1/128", replace(ip, "^\\[|\\].*$", ""))');
+});
+test("threat IPs: the CSV has every listed address and no live formula", () => {
+  const x = fresh();
+  x.r.ips[0].subjects = ["=1+1"];
+  const lines = x.exportRun("ips").text.trimEnd().split("\r\n");
+  assert.equal(lines.length, x.r.ips.length + 1);
+  assert.match(lines[0], /^ip,network,shared,worst_finding_risk,worst_finding_verdict,/);
+  assert.ok(lines.some((l) => l.endsWith(",'=1+1,")));
 });
 test("a mailbox that received suspicious mail never looks clean", () => {
   const hit = demo.r.mailboxes.filter((b) => b.suspicious_delivered > 0);
@@ -273,4 +344,16 @@ test("the page environment: Splunk's own paths, the token of its port, safe sear
   assert.equal(rawEventsSpl("snd:#@x.example"), '`exchangeprint_base` "@x.example"');
   assert.match(rawEventsSpl("snd:<>"), /^`exchangeprint_base` \| eval s=lower\(trim\(coalesce\(json_extract\(_raw, "SenderAddress"\).*\| where in\(s, "", "<>", "null"/);
   assert.equal(rawEventsSpl('snd:a"] | delete [@x.example'), '`exchangeprint_base` "a\\"] | delete [@x.example"');
+});
+test("a report of an earlier version, without source addresses, still loads and takes an allow-list", () => {
+  const old = JSON.parse(text);
+  delete old.ips;
+  delete old.ip_totals;
+  delete old.tables_total.ips;
+  const m = new ReportModel(parseReportText(JSON.stringify(old)));
+  assert.ok(m.senders({ kind: "network" }).rows.length > 0 && !("ips" in m.r));
+  assert.equal(m.ips(), null);
+  assert.deepEqual([m.anomaliesOf("ip:198.51.100.7"), lookup(m, "198.51.100.7").ips], [[], null]);
+  assert.deepEqual(lookup(m, "198.51.100.7").networks.map((s) => s.key), ["198.51.100.0/24"]);
+  assert.ok(!("ips" in apply(structuredClone(old), [{ item: "198.51.100.0/24" }])));
 });

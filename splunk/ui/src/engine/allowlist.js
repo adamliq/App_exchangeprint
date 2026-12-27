@@ -667,16 +667,18 @@ function conflictsOf(a, entry, chains) {
   return sorted(out);
 }
 
-/** Mark the report's anomalies and sender rows with the active entries, in place. Earlier marks are
+/** Mark the report's anomalies, sender rows and address rows with the active entries, in place. Earlier marks are
  * removed first, so an empty list restores the report as it was. */
 export function apply(report, entries) {
-  for (const x of [report.anomalies, ...TABLES.map(([t]) => report[t])].flat()) delete x.allowlisted;
+  const ips = report.ips ?? [];            // a report of an earlier version has none
+  for (const x of [report.anomalies, ips, ...TABLES.map(([t]) => report[t])].flat()) delete x.allowlisted;
   delete report.allowlist;
   const ents = canonical(entries);
   if (ents.length) mark(report, ents);
   const order = (list, key) => sortedBy(list, key).forEach((x, i) => { list[i] = x; });
   order(report.anomalies, anomalyOrder);
   for (const [t] of TABLES) order(report[t], rowOrder);
+  order(ips, rowOrder);
   return report;
 }
 
@@ -700,15 +702,19 @@ function mark(report, ents) {
     if (!why.length) hidden.anomalies++;
     for (const w of why) setDefault(conflicts, JSON.stringify([e.item, a.entity, w]), { item: e.item, entity: a.entity, reason: w });
   }
+  const markRow = (r, e, found, more = []) => {
+    if (e === null) return;
+    const why = new Set([...more, ...found.flatMap((a) => conflictsOf(a, e, chains))]);
+    r.allowlisted = { item: e.item, conflicts: sorted(why) };
+    hits.get(e.item).rows++;
+    if (r.anomalies && !why.size) hidden.rows++;
+  };
   for (const [table, prefix] of TABLES) {
-    for (const r of report[table]) {
-      const e = m.entity(prefix + r.key, r.source_ips, r.n_ips, r.no_ip);
-      if (e === null) continue;
-      const why = new Set((rolled.get(`${table} ${r.key}`) || []).flatMap((a) => conflictsOf(a, e, chains)));
-      r.allowlisted = { item: e.item, conflicts: sorted(why) };
-      hits.get(e.item).rows++;
-      if (r.anomalies && !why.size) hidden.rows++;
-    }
+    for (const r of report[table]) markRow(r, m.entity(prefix + r.key, r.source_ips, r.n_ips, r.no_ip), rolled.get(`${table} ${r.key}`) || []);
+  }
+  const byId = new Map(report.anomalies.map((a) => [a.session_id, a]));
+  for (const r of report.ips ?? []) {      // only an IP entry can vouch for an address
+    markRow(r, m.ips([r.key]), r.sessions.map((s) => byId.get(s)).filter(Boolean), r.threat_list ? ["threat_list"] : []);
   }
   report.allowlist = {
     version: ALLOWLIST_VERSION, digest: digest(ents), entries: ents.length, active: active.length, expired: ents.length - active.length,

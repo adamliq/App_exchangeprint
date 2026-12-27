@@ -11,7 +11,7 @@ const { start, skip, tab, DEMO } = require("./_pw.cjs");
 const PAGE = path.dirname(DEMO);
 const why = skip || (!fs.existsSync(path.join(DEMO, "manifest.json")) ? "no demo data: run python -m exchangeprint demo --out docs/demo/data"
   : !fs.existsSync(path.join(PAGE, "index.html")) ? "no demo page: run node build.mjs --demo" : false);
-const TABS = ["Overview", "Anomalies", "Patterns", "Campaigns", "Threat senders", "Mailboxes", "Graph", "Investigate", "Data", "Settings"];
+const TABS = ["Overview", "Anomalies", "Patterns", "Campaigns", "Threat senders", "Threat IPs", "Mailboxes", "Graph", "Investigate", "Data", "Settings"];
 
 describe("demo", { skip: why }, () => {
   let s;
@@ -28,7 +28,7 @@ describe("demo", { skip: why }, () => {
     const rest = o.rows - ["delivered", "quarantined", "spam", "failed"].reduce((n, k) => n + (o.status[k] || 0), 0);
     assert.ok(rest > 0);
     assert.match(await page.getByTestId("status-rest").innerText(), new RegExp(`^${rest} more rows`), "the statuses and the note add up to all rows");
-    for (const name of ["Anomalies", "Patterns", "Campaigns", "Threat senders", "Mailboxes", "Graph"]) await tab(page, name);
+    for (const name of ["Anomalies", "Patterns", "Campaigns", "Threat senders", "Threat IPs", "Mailboxes", "Graph"]) await tab(page, name);
     await page.locator(".ep-graph canvas").first().waitFor();
     assert.deepEqual(errors, []);
   });
@@ -110,6 +110,39 @@ describe("demo", { skip: why }, () => {
       await page.getByRole("button", { name: "Clear filters" }).click();
       assert.equal(await page.getByTestId("entity-filter").count(), 0);
     }
+    assert.deepEqual(errors, []);
+  });
+
+  test("a threat IP: its anomalies, its export and an allow-list entry that covers the row alone", { timeout: 180000 }, async () => {
+    const { page, errors } = await s.open("?source=demo", { options: { acceptDownloads: true } });
+    await tab(page, "Threat IPs");
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export CSV" }).click()]);
+    const model = await page.evaluate(() => { const { r } = window.__exchangeprint.api.runs[0].model; return { ips: r.ips.length, malicious: r.ip_totals.all.likely_malicious - r.ip_totals.shared.likely_malicious - r.ip_totals.freemail.likely_malicious }; });
+    assert.equal(fs.readFileSync(await file.path(), "utf8").trim().split("\r\n").length, model.ips + 1);
+    const tile = page.getByTestId("ip-tiles").getByRole("button", { name: /^Likely malicious/ });
+    assert.match(await tile.innerText(), new RegExp(`\\n${model.malicious}\\n`));
+    // the only row with a finding that no conflict protects: a mailbox that wrote from one more network
+    await page.getByLabel(/^Filter address/).fill("198.18.180.215");
+    await page.locator(".ep-vt-row").first().click();
+    const panel = page.getByTestId("ip-panel");
+    await panel.getByRole("button", { name: /^Allow-list/ }).click();
+    await page.getByTestId("al-reason").fill("branch office");
+    await page.getByTestId("al-save").click();
+    await page.getByTestId("al-dialog").waitFor({ state: "detached" });
+    await page.getByLabel(/^Filter address/).fill("198.18.180.215");
+    assert.equal(await page.locator(".ep-vt-row").count(), 0, "hidden");
+    // Investigate still finds it, marked, and opens its panel
+    await page.getByTestId("search").fill("198.18.180.215");
+    await page.keyboard.press("Enter");
+    const card = page.locator(".ep-card", { hasText: "Source addresses (1)" });
+    await card.getByTestId("al-badge").waitFor();
+    await card.getByRole("button", { name: "198.18.180.215" }).click();
+    await page.getByTestId("ip-row-hidden").waitFor();
+    assert.equal(await panel.locator("h2").innerText(), "198.18.180.215");
+    assert.equal(await page.locator(".ep-vt-row").count(), 0);
+    await page.getByTestId("al-toggle").click();
+    assert.equal(await page.locator(".ep-vt-row").count(), 1, "and shown when asked for");
+    assert.equal(await page.getByTestId("al-badge").first().isVisible(), true);
     assert.deepEqual(errors, []);
   });
 

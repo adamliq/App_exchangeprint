@@ -94,6 +94,7 @@ function techniquesOf(a, chain) {
       if (kind === "payment_lure") out.add(T1657);
     }
     if (kind === "novel_source_net") out.add(a.own ? T1078 : T1586);
+    if (kind === "threat_list" && a.own) out.add(T1078);
   }
   for (const m of a.matched_patterns) if (m.family === "attack" && m.score >= 0.6) m.mitre.forEach((t) => out.add(t));
   if (chain && a.own && chain.stages.some((s) => s.session_id === a.session_id && LATE_STAGES.includes(s.stage))) out.add(T1078);
@@ -102,7 +103,7 @@ function techniquesOf(a, chain) {
 
 function actionsOf(a) {
   const have = new Set(a.signals.map((s) => s.kind));
-  const side = have.has("own_domain_spoof") ? "forged" : a.own ? "own" : "ext";
+  const side = have.has("own_domain_spoof") ? "forged" : a.own ? "own" : a.entity === "snd:<>" ? "null" : "ext";
   const out = ACTIONS.filter(([kinds]) => kinds.some((k) => {
     const [kind, of] = k.split(":");
     return have.has(kind) && (!of || of === side);

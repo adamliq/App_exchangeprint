@@ -66,8 +66,19 @@ and should not be edited.
 2. Open **Data**. Keep the suggested 14 days or pick another baseline window, two weeks or more of ordinary
    traffic, and build the baseline. Then use *Check the threshold* and apply the suggestion.
 3. Pick a live window (yesterday is suggested) and analyse it.
-4. Read **Overview** and **Anomalies**, then **Campaigns**, **Threat senders** and **Mailboxes**.
+4. Read **Overview** and **Anomalies**, then **Campaigns**, **Threat senders**, **Threat IPs** and **Mailboxes**.
    **Investigate** shows everything the open report knows about one address, domain or network.
+
+**Threat IPs** has one row per source address (`FromIP`) of the window, with the share of its messages that belongs
+to findings. The risk shown is that of the worst finding of a sender that used the address. **Do not block an address
+marked *Shared***: it is a Microsoft 365 address, or many sender domains use it, so blocking it stops innocent mail.
+*Free-mail?* is a similar caution, and not every shared service is recognised. The address is the last host that handed
+the mail over, which can be a relay, and it is missing or private for part of the mail.
+
+To watch for IP addresses you know to be hostile, open **Settings**, *Threat list*, and paste them one per line: single
+addresses (`203.0.113.5`), networks (`198.51.100.0/24`, `2001:db8:9::/48`), mail addresses or domains. Save and analyse
+again; the baseline can stay. Mail from them always counts as a finding. Do not list a shared address: everybody who
+uses it would be flagged. The app fetches no threat feed.
 
 Every day, analyse the day before with *Add its sessions that were not flagged to the baseline* ticked: the
 baseline stays current and campaigns are followed over several days.

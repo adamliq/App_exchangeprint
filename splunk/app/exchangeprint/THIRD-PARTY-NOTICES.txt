@@ -1,4 +1,4 @@
-exchangeprint 0.1.0 bundles the following third-party packages (from npm).
+exchangeprint 0.1.1 bundles the following third-party packages (from npm).
 Each is redistributed under its own licence, reproduced below.
 
 ==============================================================================

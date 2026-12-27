@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import DAY, HOUR, flat, mail
 from exchangeprint import cli, engine, jsexport, parser, synth
 from exchangeprint.config import Config
 from exchangeprint.jsonio import canonical, write_gz_json
@@ -447,3 +448,42 @@ def test_more_addresses_than_a_counter_keeps(tmp_path):
     py = compare([{"name": "big", "config": config, **files}], tmp_path / "out")["big"]
     a = next(x for x in assert_whole(py, "after")["anomalies"] if x["entity"] == "snd:news@mailer.example")
     assert a["features"]["n_ips"] == 351 and "threat_list" in {s["kind"] for s in a["signals"]}
+
+
+@needs_node
+def test_threat_ips(tmp_path):
+    """The address table where it is hard: shared services, one sender on several addresses, listed
+    addresses of own, null and Microsoft-hosted senders, floods, no address, and more quiet
+    addresses than are listed."""
+    def day(d: int, extra=()) -> list[dict]:
+        t = d * DAY
+        out = flat(*(mail(t + 8 * HOUR + i * 300, f"pat{'abcdefghijkl'[i]}@fabrikam.example", f"u{i}@contoso.com", f"plan {'abcdefghijkl'[(i + d) % 12]} notes",
+                          ip="198.51.100.20", tid=f"{d}-p{i}") for i in range(12)),
+                   *(mail(t + 9 * HOUR + i * 300, f"u{i}@contoso.com", f"u{(i + d) % 12}@contoso.com", f"talk {'abcdefghijkl'[(i + d) % 12]}",
+                          ip="192.0.2.10", tid=f"{d}-o{i}") for i in range(12)),
+                   *(mail(t + HOUR + i * 120, f"team{'abcdefghijkl'[i % 12]}@litware.example", f"u{i % 12}@contoso.com", f"list {'abcdefghijkl'[(i + d) % 12]} digest",
+                          ip=f"198.18.{i % 250}.{1 + i // 250}", tid=f"{d}-q{i}") for i in range(620)))
+        return out + list(extra)
+    lure = "Action required: your password expires"
+    shared, listed = "203.0.113.50", "192.0.2.99"
+    extra = flat(
+        *(mail(8 * DAY + 10 * HOUR + i * 60, f"news@shop{'abcdefg'[i]}.example", "u1@contoso.com", f"offers {'abcdefg'[i]}", ip=shared, tid=f"s{i}") for i in range(7)),
+        *(mail(8 * DAY + 11 * HOUR + i * 60, "desk@c0ntoso.com", f"u{i}@contoso.com", lure, "Quarantined" if i == 1 else "Delivered",
+               ip=shared if i % 2 else f"203.0.114.{i + 1}", tid=f"l{i}") for i in range(10)),
+        *(mail(8 * DAY + 12 * HOUR + i, "u3@contoso.com", [f"u{i}@contoso.com", f"x{i}@far{i}.example"], lure, ip="203.0.113.140", tid=f"h{i}") for i in range(12)),
+        mail(8 * DAY + 13 * HOUR, "u4@contoso.com", "u5@contoso.com", "talk x", ip=listed, tid="own"), mail(8 * DAY + 13 * HOUR, "<>", "u5@contoso.com", "Undeliverable: x", ip="2001:db8:9::1", tid="null"),
+        mail(8 * DAY + 13 * HOUR, "kim@fifth.example", "u5@contoso.com", "hello there", ip="40.92.18.55", tid="ms"), mail(8 * DAY + 13 * HOUR, "jo@sixth.example", "u5@contoso.com", lure, ip="", tid="none"),
+        mail(8 * DAY + 13 * HOUR, "jo@sixth.example", "u6@contoso.com", lure, ip="10.0.0.9", tid="private"), mail(8 * DAY + 14 * HOUR, "pata@fabrikam.example", "u6@contoso.com", "New bank details for payment", ip="203.0.115.4", tid="v"))
+    config = {"own_domains": ["contoso.com"], "threat_senders": ["::ffff:192.0.2.99", "2001:db8:9::/48", "40.92.18.55:25", "198.18.0.2", "[198.18.1.1]", "[2001:db8:a::]/48", "::ffff:198.18.2.0/120"]}
+    allow = [{"item": "203.0.113.0/24"}, {"item": "2001:db8:9::/48"}, {"item": "fabrikam.example"}]
+    py = compare([{"name": "ips", "config": config, "allow": allow, "baseline": [_ndjson(tmp_path / "b.jsonl", flat(*map(day, range(8))))],
+                   "live": [_ndjson(tmp_path / "l.jsonl", day(8, extra))]}], tmp_path / "out")["ips"]
+    r, marked = assert_whole(py, "after"), json.loads(py["learned"])
+    got, t = {x["key"]: x for x in r["ips"]}, r["ip_totals"]
+    assert (got[shared]["shared"], got[shared]["finding_messages"], got[shared]["messages"]) == ("domains", 5, 12)
+    assert {k for k, x in got.items() if x["threat_list"] == "address"} == {listed, "2001:db8:9::1", "40.92.18.55", "198.18.0.2",
+                                                                               "198.18.1.1", "198.18.2.1", "198.18.2.2", "198.18.2.3"}
+    assert all(x["anomalies"] for x in got.values() if x["threat_list"])
+    assert got["203.0.113.140"]["own_messages"] == 12 and got["203.0.115.4"]["anomalies"] and not got["198.51.100.20"]["anomalies"]
+    assert t["rest"]["ips"] > 100 and t["excluded"]["inbound_no_ip"] == t["excluded"]["inbound_private"] == 1
+    assert next(x for x in marked["ips"] if x["key"] == "2001:db8:9::1")["allowlisted"]["conflicts"] == ["threat_list"]
