@@ -16,14 +16,16 @@ from .baseline import Profiles
 from .config import Config, Context, domain_of, is_freemail, is_official, registrable
 from .lexicons import MONEY_LURES, STRONG_LURES
 from .parser import BLOCKED, FAILED, OK
+from .wording import NAMED_MIN
 
 # Report order within a severity.
 SIGNAL_KINDS = (
     "threat_list", "lookalike_domain", "brand_lookalike", "own_domain_spoof", "vip_lookalike",
-    "recipient_harvest", "delivered_after_block", "distributed_template", "inbound_flood",
+    "recipient_harvest", "adaptive_retry", "polymorphic_lure", "delivered_after_block", "distributed_template",
+    "inbound_flood",
     "external_forwarding", "reply_to_suspect", "internal_spread", "recipient_fanout",
     "blocked_mail", "delivery_failures", "bounce_flood", "large_external_send",
-    "credential_lure", "payment_lure", "document_lure", "thread_claim", "message_burst", "volume_spike",
+    "credential_lure", "payment_lure", "document_lure", "thread_claim", "varied_wording", "message_burst", "volume_spike",
     "novel_source_net", "novel_recipients", "novel_template", "unusual_hour", "new_domain",
     "new_sender", "periodic_send")
 _ORDER = {k: i for i, k in enumerate(SIGNAL_KINDS)}
@@ -40,6 +42,9 @@ HOUR_SESSIONS = 5
 BOUNCES_MIN = 20
 STRANGERS_MIN = 10          # recipient domains that nobody here ever wrote to
 DOCUMENT_RCPTS = 5
+FAST_WORDINGS = 8           # different wordings within ten minutes
+ABOUT = {"credential": "accounts or sign-in", "money": "money", "document": "a document or message to open",
+         "delivery": "a delivery"}
 SPREAD_LURES = frozenset((*STRONG_LURES, "document"))
 # Learned stop-lists never stop these: they carry the direction of the vector.
 NEVER_STOP_PREFIXES = ("sig:", "pillar:", "kind:", "lure:")
@@ -248,12 +253,44 @@ class _Checks:
                      3 if self.strong and not self.trusted or self.blocked and self.delivered else 2,
                      f"one subject came from {m['domains']} sender domains{nets}", (),
                      [a.subjects.get(m["template"], "")] if a.subjects.get(m["template"]) else ())
+        self._wordings()
         usual = self.p.max_own_rcpts if self.established else 0
         if a.n_own_rcpts >= max(cfg.fanout_inbound, cfg.volume_factor * usual):
             self.add("pace", "recipient_fanout", 2,
                      f"wrote to {a.n_own_rcpts} own mailboxes (most before: {usual})" if usual else
                      f"wrote to {a.n_own_rcpts} own mailboxes" if self.ctx.cold else
                      f"a sender without history wrote to {a.n_own_rcpts} own mailboxes", ["inbound"])
+
+    def _wordings(self) -> None:
+        """Many wordings of one lure, and a change after a block (wording.py). What sent them is not
+        known: the same is done with templates and by hand."""
+        m = self.a.marks.get("adapted")
+        if m:
+            who = f"{m['senders']} linked senders: " if m["senders"] > 1 else ""
+            *most, last = m["changed"]
+            many = len(m["changed"]) > 1 or m["times"] > 1
+            about, all_of = ABOUT[m["theme"]], m["themed"] == m["messages"]
+            self.add("structure", "adaptive_retry", 3 if many else 2,
+                     f"{who}after {_plural(m['blocked_before'], 'blocked row')} the {', '.join(most) + ' and ' if most else ''}{last} changed, and "
+                     f"{_plural(m['delivered_after'], 'row')}{f' about {about}' if all_of else ''} got through (may be in Junk)"
+                     + ("" if all_of else f"; {m['themed']} of {_plural(m['messages'], 'message')} are about {about}"),
+                     [*m["changed"], m["theme"]], [r["subject"] for r in m["rounds"] if r["adapted"] and r["subject"]])
+        m = self.a.marks.get("varied")
+        if not m:
+            return
+        what = f"{m['wordings']} different wordings in {_plural(m['compared'], 'message')}"
+        who = f" from {m['senders']} linked senders" if m["senders"] > 1 else ""
+        tags = [t for t, on in (("fast", m["max_wordings_10m"] >= FAST_WORDINGS), ("personalised", m["names"] >= NAMED_MIN),
+                                ("group", m["senders"] > 1)) if on]
+        if not m["theme"]:
+            self.add("structure", "varied_wording", 1, what + ", without a common frame; no known lure theme", tags, m["samples"])
+            return
+        imitated = any(s.severity > 1 and s.kind in ("lookalike_domain", "brand_lookalike", "vip_lookalike") for s in self.out)
+        strong = m["blocked"] and m["delivered"] or imitated    # not several domains: customers of one billing host look like that
+        some = "" if m["themed"] == m["compared"] else f", {m['themed']} of them"
+        self.add("structure", "polymorphic_lure", 3 if strong else 2,
+                 f"{what}{some} about {ABOUT[m['theme']]}{who}, to {_plural(m['recipients'], 'mailbox', 'mailboxes')}",
+                 [m["theme"], *tags], m["samples"])
 
     def subject_claims(self) -> None:
         a = self.a

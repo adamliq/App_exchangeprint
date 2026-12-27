@@ -24,6 +24,7 @@ const NUMBERS = [
   ["pattern_flag_score", "Pattern score", "An attack or abuse pattern flags a session from this score on.", { min: 0, max: 1, step: "any" }],
   ["cluster_min_entities", "Senders in a cluster", "At least this many separate senders.", { min: 2, step: 1 }],
   ["burst_messages", "Burst", "Messages within ten minutes that count as a burst.", { min: 1, step: 1 }],
+  ["varied_wordings", "Wordings of one lure", "Different wordings from one new sender, or a linked group, that are unusual. Subjects with a common frame, as in most mail merge, do not count.", { min: 2, step: 1 }],
   ["fanout_external", "External recipients", "Distinct external recipients of one own mailbox within an hour that are unusual.", { min: 1, step: 1 }],
   ["min_history", "History", "Earlier sessions needed before a sender is compared with its own history.", { min: 1, step: 1 }],
 ];
@@ -65,7 +66,7 @@ function ConfigForm() {
       </Card>
       <Card title="Detection" sub="The defaults were set on synthetic mail, so expect to adjust them. Check the outlier threshold on the Data tab after building a baseline.">
         <div class="ep-fields">{NUMBERS.map(([k, label, help, attrs]) => <label class="ep-field" key={k}><b>{label}</b><span class="ep-small ep-muted">{help}{api.defaults?.[k] === undefined ? "" : ` Default ${api.defaults[k]}.`}</span><input type="number" name={k} value={f[k]} {...attrs} onInput={set(k)} /></label>)}
-          <label class="ep-field"><b>Subjects in the report</b><span class="ep-small ep-muted">Subjects are always redacted: addresses, long numbers and long codes are cut out. They can also be left out, from the next baseline on.</span>
+          <label class="ep-field"><b>Subjects in the report</b><span class="ep-small ep-muted">Subjects are always redacted: addresses, long numbers and long codes are cut out. They can also be left out, from the next baseline on; varied or changing wording is then not evaluated.</span>
             <select value={f.subject_mode} name="subject_mode" onChange={set("subject_mode")}><option value="redacted">Redacted</option><option value="none">Left out</option></select></label></div>
         {error && <p class="ep-err" role="alert">{error}</p>}
         <div class="ep-row" style={{ marginTop: "12px" }}><button class="ep-btn primary" type="submit" disabled={!dirty}>Save settings</button>

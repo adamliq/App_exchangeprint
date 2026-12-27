@@ -8,15 +8,16 @@ import { ACTIONS, CHURN, DEFAULT_ACTION, TECHNIQUES, signalIds } from "./catalog
 import { LATE_STAGES, isWide } from "./campaigns.js";
 import { fixed2 } from "./jsonio.js";
 import { technique } from "./library.js";
-import { sorted, sortedBy } from "./pystr.js";
+import { cmpStr, sorted, sortedBy } from "./pystr.js";
 
 export const VERDICTS = ["benign", "suspicious", "likely_malicious"];
 const TYPE_ORDER = ["CAMPAIGN", "CLUSTER", "OUTLIER", "PATTERN"];
 const CAP_CHURN = 2, CAP_BENIGN = 4, CAP_ABUSE = 6, CAP_BLOCKED = 6, CAP_ROLLOUT = 6, CAP_SUPPRESSED = 2;
+const ADAPTIVE = "adaptive_phish";          // never of high confidence
 const PACE = ["recipient_fanout", "message_burst", "volume_spike"];         // one rush of mail, seen three ways
 // What a service that the organisation has just introduced does not show.
 const NOT_ROLLOUT = ["threat_list", "lookalike_domain", "brand_lookalike", "vip_lookalike", "blocked_mail",
-  "delivered_after_block", "distributed_template", "recipient_harvest", "thread_claim"];
+  "delivered_after_block", "distributed_template", "recipient_harvest", "thread_claim", "adaptive_retry"];
 const LURES = ["credential_lure", "payment_lure", "document_lure"];
 const T1566 = technique("T1566"), T1657 = technique("T1657"), T1078 = technique("T1078.004"), T1586 = technique("T1586.002");
 const MAX_ACTIONS = 5;
@@ -37,6 +38,8 @@ function factorsOf(a, campaign, chain) {
   const kinds = new Set(signals.map((s) => s.kind));
   const skip = new Set(["new_sender"]);
   if (kinds.has("own_domain_spoof")) skip.add("novel_source_net");         // the same new network: counted once
+  signals.filter((s) => s.kind === "adaptive_retry" || s.kind === "delivered_after_block")
+    .sort((x, y) => y.severity - x.severity || cmpStr(x.kind, y.kind)).slice(1).forEach((s) => skip.add(s.kind));     // the same blocks: the stronger one counts
   signals.filter((s) => PACE.includes(s.kind)).slice(1).forEach((s) => skip.add(s.kind));    // strongest first
   const f = signals.filter((s) => !skip.has(s.kind)).map((s) => [s.severity, s.text]);
   if (cluster) {
@@ -45,7 +48,8 @@ function factorsOf(a, campaign, chain) {
   if (a.nn_score !== null && a.nn_score < 0.5) f.push([1, `Little resemblance to any baseline session (${share(a.nn_score)})`]);
   const top = a.matched_patterns[0] ?? null;
   const attack = top?.family === "attack", sure = top?.confidence === "high";
-  if (attack && sure) f.push([1, `Matches the known pattern '${top.name}' (score ${fixed2(top.score)}, high confidence)`]);
+  const known = a.matched_patterns.find((m) => m.id !== ADAPTIVE);         // that one hides no better known one
+  if (known?.family === "attack" && known.confidence === "high") f.push([1, `Matches the known pattern '${known.name}' (score ${fixed2(known.score)}, high confidence)`]);
   if (attack && ["delivered", "partly_delivered"].includes(outcome)) f.push([1, "At least part of the mail was delivered (it may be in Junk)"]);
   const stages = chain ? chain.stages.map((s) => s.stage) : [];
   const late = stages.filter(isLate);
@@ -68,11 +72,17 @@ function factorsOf(a, campaign, chain) {
   }
   if (top?.family === "abuse" && sure) caps.push([CAP_ABUSE, `Matches '${top.name}' with high confidence: a nuisance rather than an attack`]);
   if (outcome === "blocked") caps.push([CAP_BLOCKED, "Nothing was delivered: every row was filtered, quarantined or failed"]);
-  if (kinds.has("recipient_fanout") && !a.own && !a.features.established && outcome === "delivered"
-      && !NOT_ROLLOUT.some((k) => kinds.has(k)) && !cluster && !chain?.full_chain && !late.length) {
-    caps.push([CAP_ROLLOUT, "One sender, delivered in full, nothing imitated: a newly introduced service looks the same"]);
-  }
   let raw = total(f);
+  if (!a.own && !a.features.established && outcome === "delivered" && !NOT_ROLLOUT.some((k) => kinds.has(k)) && !chain?.full_chain && !late.length) {
+    if (kinds.has("recipient_fanout") && !cluster) {
+      caps.push([CAP_ROLLOUT, "One sender, delivered in full, nothing imitated: a newly introduced service looks the same"]);
+    } else if (kinds.has("polymorphic_lure") && (!cluster || cluster.cluster_keys <= a.marks.varied.domains)) {
+      // the signal and its pattern may lift nothing above the cap; what is above it without them stays
+      const lift = signals.find((s) => s.kind === "polymorphic_lure").severity
+        + (a.matched_patterns.filter((m) => m.family === "attack").map((m) => m.id).join() === ADAPTIVE);
+      caps.push([Math.max(CAP_ROLLOUT, raw - lift), "Many wordings, delivered in full, nothing blocked or imitated: an honest new service, or its customers, look the same"]);
+    }
+  }
   if (caps.length) {
     const [cap, why] = sortedBy(caps, (c) => c)[0];
     if (raw > cap) {

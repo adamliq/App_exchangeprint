@@ -9,6 +9,7 @@ import { isFreemail } from "./config.js";
 import { OK, tplWords } from "./parser.js";
 import { round6 } from "./pyfmt.js";
 import { sorted, sortedBy } from "./pystr.js";
+import { groupKey } from "./wording.js";
 
 export { CAVEAT, STAGES };
 export const ATTACK_MIN = 0.6;               // pattern score of a candidate
@@ -22,7 +23,7 @@ export const LATE_STAGES = ["account_misuse", "internal_spread", "exfil_or_fraud
 const ATTEMPTS = ["recon", "attempt"];       // every other stage is "inferred"
 
 const LURED = ["credential_lure", "payment_lure", "lookalike_domain", "brand_lookalike", "document_lure", "own_domain_spoof",
-  "vip_lookalike", "threat_list"];
+  "vip_lookalike", "threat_list", "adaptive_retry", "polymorphic_lure"];
 export const MISUSE = ["novel_source_net", "recipient_fanout", "volume_spike", "message_burst"];
 const SPREADING = ["internal_spread", "external_forwarding", "large_external_send"];
 const BESIDE = ["novel_source_net", "credential_lure", "delivery_failures", "internal_spread", "external_forwarding"];
@@ -99,6 +100,7 @@ function link(cands, usual, cfg) {
     c.links = [...bandKeys(c.signature), `S|${a.session_id}`];
     if (a.kind === "snd" && a.own) c.links.push(`M|${a.entity}`);         // one mailbox, several sessions
     if (a.marks.distributed) c.links.push(`DT|${a.marks.distributed.template}`);
+    if (groupKey(a)) c.links.push(`AD|${groupKey(a)}`);                    // one linked group of senders
     if (a.marks.reply_to_suspect) c.links.push(`S|${a.marks.reply_to_suspect.suspect_session}`);
   }
   const lured = cands.filter((c) => !c.agg.own && c.agg.kind === "snd" && any(LURED, c.signals));

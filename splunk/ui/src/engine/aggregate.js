@@ -15,6 +15,7 @@ import { BLOCKED, FAILED, OK, tplWords } from "./parser.js";
 import { round6 } from "./pyfmt.js";
 import { cmpStr, pyCmp, sorted } from "./pystr.js";
 import { sessionize } from "./sessionize.js";
+import { markWordings } from "./wording.js";
 
 export const OTHER = "(other)";
 const MAX_KEYS = 256;
@@ -288,6 +289,7 @@ export function mark(aggs, messages, profiles, ctx) {
   markDistributed(aggs, messages, usual, first, profiles, ctx);
   markAfterBlock(aggs, messages, usual, profiles, ctx);
   markForged(aggs, messages, usual, profiles);
+  markWordings(aggs, messages, profiles, ctx, (who, ts) => wroteTo(first, who, ts), maxDistinctInWindow);
   if (ctx.target) return;
   markForwarding(aggs, messages, ctx);
   markReplies(aggs, profiles, ctx);
@@ -565,6 +567,7 @@ export function suspect(a, profiles, ctx) {
   const like = imitation(a, dom, profiles, ctx);
   if (like && like[2] >= 2 || threatBasis(a, ctx)) return true;
   if (profiles.history(a.entity) >= ctx.cfg.min_history) return false;
+  if (a.marks.adapted || a.marks.varied?.theme) return true;
   return [...BLOCKED].some((s) => a.status.has(s)) || !!ctx.brand(dom)
     || firstContact(a, profiles) && (!!ctx.vip(a.address)
       || [...a.tpl_lures.values()].some((ks) => ks.length > 1 || ks.length > 0 && ALARMING.includes(ks[0])));

@@ -3848,6 +3848,84 @@
   },
   {
    "all": [
+    "adaptive_phish"
+   ],
+   "feats": {
+    "blocked_share": 0.0,
+    "bounce_share": 0.0,
+    "bytes_ext": 0.0,
+    "established": 0.0,
+    "failed_share": 0.0,
+    "first_contact": 0.0,
+    "freemail": 0.0,
+    "group_share": 0.0,
+    "history": 0.0,
+    "hours_span": 0.0,
+    "lures": 0.0,
+    "max_10m": 0.0,
+    "max_1h": 0.0,
+    "messages": 0.0,
+    "n_ext_rcpts": 0.0,
+    "n_nets": 0.0,
+    "n_own_rcpts": 0.0,
+    "n_rcpts": 0.0,
+    "n_sdoms": 0.0,
+    "n_senders": 0.0,
+    "n_tpls": 0.0,
+    "ok_share": 0.0,
+    "own": 0.0,
+    "rcpts_per_msg": 0.0,
+    "recipients": 0.0,
+    "reply_share": 0.0,
+    "size_max": 0.0,
+    "tpl_top_share": 0.0,
+    "tpl_variety": 0.0
+   },
+   "kind": "snd",
+   "matches": [
+    {
+     "against": [],
+     "because": [
+      "external sender",
+      "changed after a block, then delivered",
+      "a sender without history",
+      "blocked mail of this sender",
+      "a fast pace"
+     ],
+     "catalogue": [
+      "MSG-016",
+      "COR-010"
+     ],
+     "confidence": "medium",
+     "coverage": 0.5,
+     "family": "attack",
+     "id": "adaptive_phish",
+     "margin": 0.727,
+     "missing": [
+      "not 0% of the rows delivered",
+      "no an imitated name or domain"
+     ],
+     "mitre": [
+      "T1566 Phishing"
+     ],
+     "name": "Suspected adaptive phishing (varied or changing wording; AI involvement unconfirmed)",
+     "score": 0.727
+    }
+   ],
+   "obs": [],
+   "sigs": {
+    "adaptive_retry": 2,
+    "blocked_mail": 1,
+    "new_sender": 1,
+    "polymorphic_lure": 1
+   },
+   "tags": [
+    "polymorphic_lure:fast"
+   ],
+   "timing": "steady"
+  },
+  {
+   "all": [
     "recipient_harvest"
    ],
    "feats": {
@@ -3894,11 +3972,13 @@
       "RCP-001"
      ],
      "confidence": "high",
-     "coverage": 0.833,
+     "coverage": 1.0,
      "family": "attack",
      "id": "recipient_harvest",
      "margin": 0.833,
-     "missing": [],
+     "missing": [
+      "not one subject"
+     ],
      "mitre": [
       "T1589.002 Gather Victim Identity Information: Email Addresses"
      ],
@@ -3906,12 +3986,15 @@
      "score": 0.833
     }
    ],
-   "obs": [],
+   "obs": [
+    "net",
+    "subject"
+   ],
    "sigs": {
     "recipient_harvest": 1
    },
    "tags": [],
-   "timing": "steady"
+   "timing": "burst"
   },
   {
    "all": [
@@ -3975,14 +4058,13 @@
     }
    ],
    "obs": [
-    "net",
-    "subject"
+    "net"
    ],
    "sigs": {
     "inbound_flood": 1
    },
    "tags": [],
-   "timing": "burst"
+   "timing": "steady"
   },
   {
    "all": [
@@ -4035,8 +4117,8 @@
       "RCP-002",
       "SND-007"
      ],
-     "confidence": "high",
-     "coverage": 0.864,
+     "confidence": "medium",
+     "coverage": 0.773,
      "family": "attack",
      "id": "compromised_mailbox_outbound",
      "margin": 0.875,
@@ -4052,15 +4134,13 @@
      "score": 0.875
     }
    ],
-   "obs": [
-    "net"
-   ],
+   "obs": [],
    "sigs": {
     "novel_source_net": 2,
     "recipient_fanout": 1
    },
    "tags": [],
-   "timing": "steady"
+   "timing": "burst"
   },
   {
    "all": [
@@ -4111,11 +4191,13 @@
       "COR-005"
      ],
      "confidence": "high",
-     "coverage": 0.938,
+     "coverage": 1.0,
      "family": "attack",
      "id": "internal_phish_spread",
      "margin": 0.917,
-     "missing": [],
+     "missing": [
+      "no a network this mailbox never used"
+     ],
      "mitre": [
       "T1534 Internal Spearphishing",
       "T1078.004 Valid Accounts: Cloud Accounts"
@@ -4124,13 +4206,16 @@
      "score": 0.917
     }
    ],
-   "obs": [],
+   "obs": [
+    "net",
+    "subject"
+   ],
    "sigs": {
     "internal_spread": 3,
     "recipient_fanout": 1
    },
    "tags": [],
-   "timing": "burst"
+   "timing": "steady"
   },
   {
    "all": [
@@ -4194,14 +4279,13 @@
     }
    ],
    "obs": [
-    "net",
-    "subject"
+    "net"
    ],
    "sigs": {
     "external_forwarding": 3
    },
    "tags": [],
-   "timing": "steady"
+   "timing": "burst"
   },
   {
    "all": [
@@ -4266,15 +4350,13 @@
      "score": 0.714
     }
    ],
-   "obs": [
-    "net"
-   ],
+   "obs": [],
    "sigs": {
     "large_external_send": 2,
     "unusual_hour": 1
    },
    "tags": [],
-   "timing": "burst"
+   "timing": "steady"
   },
   {
    "all": [
@@ -4324,7 +4406,7 @@
       "COR-004"
      ],
      "confidence": "medium",
-     "coverage": 0.8,
+     "coverage": 1.0,
      "family": "attack",
      "id": "engaged_with_lure",
      "margin": 1.0,
@@ -4336,12 +4418,15 @@
      "score": 1.0
     }
    ],
-   "obs": [],
+   "obs": [
+    "net",
+    "subject"
+   ],
    "sigs": {
     "reply_to_suspect": 1
    },
    "tags": [],
-   "timing": "steady"
+   "timing": "burst"
   },
   {
    "all": [
@@ -4402,14 +4487,13 @@
     }
    ],
    "obs": [
-    "net",
-    "subject"
+    "net"
    ],
    "sigs": {
     "threat_list": 1
    },
    "tags": [],
-   "timing": "burst"
+   "timing": "steady"
   },
   {
    "all": [
@@ -4473,14 +4557,12 @@
      "score": 1.0
     }
    ],
-   "obs": [
-    "net"
-   ],
+   "obs": [],
    "sigs": {
     "blocked_mail": 1
    },
    "tags": [],
-   "timing": "steady"
+   "timing": "burst"
   },
   {
    "all": [
@@ -4541,12 +4623,15 @@
      "score": 1.0
     }
    ],
-   "obs": [],
+   "obs": [
+    "net",
+    "subject"
+   ],
    "sigs": {
     "bounce_flood": 1
    },
    "tags": [],
-   "timing": "burst"
+   "timing": "steady"
   },
   {
    "all": [
@@ -4595,8 +4680,8 @@
      "catalogue": [
       "MSG-006"
      ],
-     "confidence": "high",
-     "coverage": 1.0,
+     "confidence": "medium",
+     "coverage": 0.714,
      "family": "abuse",
      "id": "misconfigured_sender",
      "margin": 0.8,
@@ -4609,14 +4694,13 @@
     }
    ],
    "obs": [
-    "net",
-    "subject"
+    "net"
    ],
    "sigs": {
     "delivery_failures": 1
    },
    "tags": [],
-   "timing": "steady"
+   "timing": "burst"
   },
   {
    "all": [
@@ -4679,12 +4763,10 @@
      "score": 0.75
     }
    ],
-   "obs": [
-    "net"
-   ],
+   "obs": [],
    "sigs": {},
    "tags": [],
-   "timing": "burst"
+   "timing": "steady"
   },
   {
    "all": [
@@ -4735,12 +4817,14 @@
       "5 messages"
      ],
      "catalogue": [],
-     "confidence": "medium",
-     "coverage": 0.667,
+     "confidence": "high",
+     "coverage": 1.0,
      "family": "benign",
      "id": "automated_notifier",
      "margin": 0.75,
-     "missing": [],
+     "missing": [
+      "not 0% of the messages share one subject"
+     ],
      "mitre": [],
      "name": "Automated notifier",
      "score": 0.75
@@ -4757,22 +4841,26 @@
      ],
      "catalogue": [],
      "confidence": "low",
-     "coverage": 0.765,
+     "coverage": 1.0,
      "family": "benign",
      "id": "person_to_person",
      "margin": 0.5,
      "missing": [
-      "not varied subjects in its history"
+      "not varied subjects in its history",
+      "not 0% replies"
      ],
      "mitre": [],
      "name": "Person-to-person mail",
      "score": 0.5
     }
    ],
-   "obs": [],
+   "obs": [
+    "net",
+    "subject"
+   ],
    "sigs": {},
    "tags": [],
-   "timing": "steady"
+   "timing": "burst"
   },
   {
    "all": [
@@ -4822,8 +4910,8 @@
       "2 recipients per message"
      ],
      "catalogue": [],
-     "confidence": "high",
-     "coverage": 1.0,
+     "confidence": "medium",
+     "coverage": 0.75,
      "family": "benign",
      "id": "scheduled_report",
      "margin": 1.0,
@@ -4834,12 +4922,11 @@
     }
    ],
    "obs": [
-    "net",
-    "subject"
+    "net"
    ],
    "sigs": {},
    "tags": [],
-   "timing": "burst"
+   "timing": "steady"
   },
   {
    "all": [
@@ -4902,12 +4989,10 @@
      "score": 0.75
     }
    ],
-   "obs": [
-    "net"
-   ],
+   "obs": [],
    "sigs": {},
    "tags": [],
-   "timing": "steady"
+   "timing": "burst"
   },
   {
    "all": [
@@ -4969,10 +5054,13 @@
      "score": 0.667
     }
    ],
-   "obs": [],
+   "obs": [
+    "net",
+    "subject"
+   ],
    "sigs": {},
    "tags": [],
-   "timing": "burst"
+   "timing": "steady"
   },
   {
    "all": [
@@ -5033,12 +5121,11 @@
     }
    ],
    "obs": [
-    "net",
-    "subject"
+    "net"
    ],
    "sigs": {},
    "tags": [],
-   "timing": "steady"
+   "timing": "burst"
   },
   {
    "all": [
@@ -5099,12 +5186,10 @@
      "score": 1.0
     }
    ],
-   "obs": [
-    "net"
-   ],
+   "obs": [],
    "sigs": {},
    "tags": [],
-   "timing": "burst"
+   "timing": "steady"
   }
  ],
  "percentile": [

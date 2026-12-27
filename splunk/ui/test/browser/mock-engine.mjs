@@ -3,7 +3,7 @@
 let config, summary = null;
 const calls = [], cancelled = new Set();
 const defaults = { own_domains: [], partner_domains: [], protected_domains: [], vips: [], known_senders: [], threat_senders: [], subject_mode: "redacted", outlier_threshold: 0.7, cluster_threshold: 0.97,
-  pattern_flag_score: 0.8, cluster_min_entities: 3, burst_messages: 30, fanout_external: 50, min_history: 3 };
+  pattern_flag_score: 0.8, cluster_min_entities: 3, burst_messages: 30, varied_wordings: 6, fanout_external: 50, min_history: 3 };
 const METHODS = ["init", "setConfig", "getConfig", "plan", "buildBaseline", "tune", "detect", "importState", "exportState", "clear", "layoutGraph", "cancel"];
 const fail = (name, message, detail = null) => { throw Object.assign(new Error(message), { name, detail }); };
 const base = (n) => ({ sessions: n, from: "2026-02-24T00:00:00Z", to: "2026-03-10T00:00:00Z", days: 14, own_domains: { domains: ["contoso.com"], source: "inferred" }, thresholds: { outlier: config.outlier_threshold, cluster: 0.97 }, built_with: { own_domains: config.own_domains, subject_mode: config.subject_mode } });

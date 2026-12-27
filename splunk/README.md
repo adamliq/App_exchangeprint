@@ -66,6 +66,14 @@ where `<commit>` is the short id of the source commit. To check a release, check
 The version in `app.conf` and `package.json` belongs to the app. The engine's own version, written
 into every report, is in `exchangeprint/__init__.py`.
 
+## Varied or changing wording
+
+`ui/src/engine/wording.js` mirrors `exchangeprint/wording.py`; `../DESIGN.md`, section 17, is the contract. It writes the marks `varied` and `adapted`,
+from which come the signals `polymorphic_lure`, `adaptive_retry` and `varied_wording` and the pattern `adaptive_phish`. The page shows them in
+`ui/src/ui/components/Wording.jsx`. It describes behaviour in subjects and delivery, never AI use: message trace has no text to judge, so every label says
+that AI involvement is unconfirmed. Keep that wording in new texts. The benign look-alikes, and the honest senders that are still flagged, are in section 17.6.
+A state of version 0.1.1 needs no rebuild, and `../tests/fixtures/` keeps a state and a report of that version for the tests.
+
 ## Tests
 
 `npm test` covers the engine, the fetching, the page's models and the package; the browser specs drive the

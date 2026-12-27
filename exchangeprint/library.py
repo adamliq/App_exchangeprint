@@ -165,6 +165,23 @@ LIBRARY: tuple[PatternDef, ...] = (
         note="The sender changes something until a message gets through. Without a lure it is often "
              "ordinary bulk mail that is blocked now and then."),
     PatternDef(
+        "adaptive_phish", "Suspected adaptive phishing (varied or changing wording; AI involvement unconfirmed)",
+        "attack", SENDERS,
+        require=(_EXTERNAL,),
+        any_of=(_sig("adaptive_retry", sev=2, text="changed after a block, then delivered"),
+                _sig("polymorphic_lure", sev=2, text="one lure in many different wordings")),
+        # either signal is enough to list a session: the rest only ranks
+        support=(_sig("new_sender|new_domain", 0.5, text="a sender without history"), _DELIVERED,
+                 _sig("blocked_mail", 0.05, text="blocked mail of this sender"), _sig(_IMITATION, 0.05, text="an imitated name or domain"),
+                 _sig("polymorphic_lure:fast", 0.05, text="a fast pace"),
+                 _sig("polymorphic_lure:personalised", 0.05, text="names of recipients in the subjects")),
+        against=(_ESTABLISHED, _ALL_BLOCKED),
+        mitre=(T1566,), catalogue=("MSG-016", "COR-010"), max_confidence="medium",
+        note="Behaviour only: a program that rewrites its text for every message can leave this trace, and so can "
+             "templates, a paid service or a person. A trace has no message text, and AI use by itself is no sign "
+             "of malice. Not evaluated when subjects are left out. T1588.007 (Obtain Capabilities: Artificial Intelligence) would fit only if AI use were "
+             "confirmed, so it is not listed as a technique."),
+    PatternDef(
         "recipient_harvest", "Recipient harvest", "attack", SENDERS,
         require=(_sig("recipient_harvest", text="many recipients that do not exist"),),
         support=(_f("failed_share", ">=", 0.7, 1.0, "{v:.0%} of the rows failed"),

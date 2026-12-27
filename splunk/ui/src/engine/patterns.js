@@ -7,6 +7,7 @@
 //
 // The definitions are the exported JSON (library.js); a predicate leaves out its defaults
 // (op ">=", value 1, weight 1).
+import { signalIds } from "./catalogue.js";
 import TABLE from "./generated/library.json" with { type: "json" };
 import { whole } from "./jsonio.js";
 import { pyRound, round6 } from "./pyfmt.js";
@@ -123,6 +124,16 @@ export function evaluate(d, v) {
     because: sortedBy(because, (b) => -b[0]).slice(0, 6).map((b) => b[1]), against, missing };
 }
 
+/** The catalogue ids of a match. A pattern that asks for little more than one of several signals, and whose
+ * ids are theirs, brings only those of the signals that are there: the others say what was not seen. */
+function idsOf(d, v) {
+  const either = d.any_of.filter((p) => p.what === "sig").flatMap((p) => p.arg.split("|").map((a) => a.split(":")[0]));
+  const all = new Set(either.flatMap(signalIds));
+  if (d.require.length > 1 || !d.catalogue.every((i) => all.has(i))) return d.catalogue;
+  const there = new Set(either.filter((k) => Object.hasOwn(v.sigs, k)).flatMap(signalIds));
+  return d.catalogue.filter((i) => there.has(i));
+}
+
 /** The best TOP_K matches with score >= MIN_SCORE by (-score, family, id); every applicable
  * pattern with keepAll */
 export function match(defs, v, keepAll = false) {
@@ -141,6 +152,6 @@ export function match(defs, v, keepAll = false) {
     else if (r.score >= 0.6 && r.coverage >= 0.5) confidence = "medium";
     if (CONFIDENCES.indexOf(confidence) > CONFIDENCES.indexOf(d.max_confidence)) confidence = d.max_confidence;
     return { id: d.id, name: d.name, family: d.family, score: r.score, confidence, coverage: r.coverage, margin,
-      because: r.because, against: r.against, missing: r.missing, mitre: d.mitre, catalogue: d.catalogue };
+      because: r.because, against: r.against, missing: r.missing, mitre: d.mitre, catalogue: idsOf(d, v) };
   });
 }

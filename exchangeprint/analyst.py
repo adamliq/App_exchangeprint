@@ -20,18 +20,20 @@ TYPE_ORDER = ("CAMPAIGN", "CLUSTER", "OUTLIER", "PATTERN")
 # signals of everyday change (True: only at severity 1)
 CHURN = {"new_sender": False, "new_domain": False, "novel_template": False, "unusual_hour": False,
          "periodic_send": False, "novel_recipients": True, "blocked_mail": True, "delivered_after_block": True,
-         "credential_lure": True, "payment_lure": True, "document_lure": True, "lookalike_domain": True}
+         "credential_lure": True, "payment_lure": True, "document_lure": True, "lookalike_domain": True,
+         "varied_wording": False}
 CAP_CHURN, CAP_BENIGN, CAP_ABUSE, CAP_BLOCKED, CAP_ROLLOUT, CAP_SUPPRESSED = 2, 4, 6, 6, 6, 2
+ADAPTIVE = "adaptive_phish"          # never of high confidence
 PACE = ("recipient_fanout", "message_burst", "volume_spike")        # one rush of mail, seen three ways
 # What a service that the organisation has just introduced does not show.
 NOT_ROLLOUT = {"threat_list", "lookalike_domain", "brand_lookalike", "vip_lookalike", "blocked_mail",
-               "delivered_after_block", "distributed_template", "recipient_harvest", "thread_claim"}
+               "delivered_after_block", "distributed_template", "recipient_harvest", "thread_claim", "adaptive_retry"}
 
 TECHNIQUES = {
     "threat_list": (T1566,), "lookalike_domain": (T1583, IMPERSONATION),
     "brand_lookalike": (IMPERSONATION,), "own_domain_spoof": (SPOOFING,),
     "vip_lookalike": (IMPERSONATION,), "recipient_harvest": (T1589,),
-    "distributed_template": (T1583, T1566), "inbound_flood": (T1667,),
+    "adaptive_retry": (T1566,), "polymorphic_lure": (T1566,), "distributed_template": (T1583, T1566), "inbound_flood": (T1667,),
     "external_forwarding": (T1114,), "internal_spread": (T1534,), "large_external_send": (T1048,),
 }
 
@@ -48,6 +50,8 @@ ACTIONS = (
      "new network, and confirm with the owner that they sent this mail"),
     ({"large_external_send"}, "Confirm with the sender that the data was meant to leave, and check the data loss "
      "prevention alerts for the same time"),
+    ({"adaptive_retry", "polymorphic_lure"}, "Search by recipients, time and theme, not by one subject or sender: the wording "
+     "or the source changes. Purge unwanted copies, and compare the message bodies before you judge who or what wrote them"),
     ({"vip_lookalike"}, "Block the sender address, tell the person whose name it uses, and add that name to the "
      "impersonation protection of the anti-phishing policy"),
     ({"lookalike_domain", "brand_lookalike"}, "Block the sender domain in the Tenant Allow/Block List, "
@@ -98,6 +102,8 @@ def _factors(a: Mapping, campaign: Mapping | None, chain: Mapping | None) -> lis
     skip = {"new_sender"}
     if any(s["kind"] == "own_domain_spoof" for s in signals):
         skip.add("novel_source_net")         # the same new network: counted once
+    blocks = sorted((-s["severity"], s["kind"]) for s in signals if s["kind"] in ("adaptive_retry", "delivered_after_block"))
+    skip.update(kind for _, kind in blocks[1:])      # the same blocks: the stronger one counts
     skip.update([s["kind"] for s in signals if s["kind"] in PACE][1:])      # strongest first
     f = [[s["severity"], s["text"]] for s in signals if s["kind"] not in skip]
     if a["cluster"]:
@@ -108,8 +114,9 @@ def _factors(a: Mapping, campaign: Mapping | None, chain: Mapping | None) -> lis
         f.append([1, f"Little resemblance to any baseline session ({fixed2(max(0.0, a['nn_score']))})"])
     top = a["matched_patterns"][0] if a["matched_patterns"] else None
     attack = top is not None and top["family"] == "attack"
-    if attack and top["confidence"] == "high":
-        f.append([1, f"Matches the known pattern '{top['name']}' (score {fixed2(top['score'])}, high confidence)"])
+    known = next((m for m in a["matched_patterns"] if m["id"] != ADAPTIVE), None)     # that one hides no better known one
+    if known and known["family"] == "attack" and known["confidence"] == "high":
+        f.append([1, f"Matches the known pattern '{known['name']}' (score {fixed2(known['score'])}, high confidence)"])
     if attack and a["outcome"] in ("delivered", "partly_delivered"):
         f.append([1, "At least part of the mail was delivered (it may be in Junk)"])
     if campaign:
@@ -135,14 +142,20 @@ def _factors(a: Mapping, campaign: Mapping | None, chain: Mapping | None) -> lis
         caps.append((CAP_ABUSE, f"Matches '{top['name']}' with high confidence: a nuisance rather than an attack"))
     if a["outcome"] == "blocked":
         caps.append((CAP_BLOCKED, "Nothing was delivered: every row was filtered, quarantined or failed"))
-    kinds = {s["kind"] for s in signals}
-    if ("recipient_fanout" in kinds and not a["own"] and not a["features"]["established"]
-            and a["outcome"] == "delivered" and not kinds & NOT_ROLLOUT and not a["cluster"]
+    raw = sum(x[0] for x in f)
+    kinds = {s["kind"]: s["severity"] for s in signals}
+    if (not a["own"] and not a["features"]["established"] and a["outcome"] == "delivered" and not kinds.keys() & NOT_ROLLOUT
             and not (chain and (chain["full_chain"] or any(s["stage"] in LATE_STAGES or s["stage"] == "engagement"
                                                            for s in chain["stages"])))):
-        caps.append((CAP_ROLLOUT, "One sender, delivered in full, nothing imitated: a newly introduced service "
-                                  "looks the same"))
-    raw = sum(x[0] for x in f)
+        if "recipient_fanout" in kinds and not a["cluster"]:
+            caps.append((CAP_ROLLOUT, "One sender, delivered in full, nothing imitated: a newly introduced service "
+                                      "looks the same"))
+        elif "polymorphic_lure" in kinds and (
+                not a["cluster"] or a["cluster"]["cluster_keys"] <= a["marks"]["varied"]["domains"]):
+            # the signal and its pattern may lift nothing above the cap; what is above it without them stays
+            lift = kinds["polymorphic_lure"] + ([m["id"] for m in a["matched_patterns"] if m["family"] == "attack"] == [ADAPTIVE])
+            caps.append((max(CAP_ROLLOUT, raw - lift), "Many wordings, delivered in full, nothing blocked or imitated: an "
+                                                       "honest new service, or its customers, look the same"))
     if caps:
         cap, why = min(caps)
         if raw > cap:

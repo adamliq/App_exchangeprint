@@ -9,6 +9,7 @@ names the case, the step and the first JSON path that differs.
 from __future__ import annotations
 
 import csv
+import gzip
 import hashlib
 import io
 import json
@@ -560,3 +561,84 @@ def test_targeted_runs_of_ten_days(tmp_path):
         assert r["target"]["without_rows"] == ["192.88.99.1/32"] and r["ips"][0]["verdict"] == "likely_malicious"
         assert py[f"{kind}:unusable"].startswith("ERR 2 message trace rows with this source address (203.0.113.99/32) in the input")
     assert "a large amount of data sent outside" in py["cold:attack"] and "a large amount" not in py["target:attack"]
+
+
+THEMED = [*synth.SIGN_IN_WORDINGS, "Your invoice is overdue", "Invoice due, please pay", "New bank details", "Payment returned", "Overdue balance, final reminder",
+          "Your parcel waits", "Parcel at the depot", "Shipment held", "New voicemail", "Shared document for you"]
+PLAIN = [*synth.OUTREACH_WORDINGS, *synth.HEADLINES, "請求書の確認をお願いします", "パスワードの有効期限が切れます", "\U00020000\U00020001\U00020002 請求", "รหัสผ่านหมดอายุวันนี้",
+         "Ihr Konto läuft ab", "ab", "", "12", "佐藤様、確認", "鈴木様、確認"]
+
+
+def _lure_groups(seed: int) -> list[dict]:
+    """Groups of senders that share domains, networks and mailboxes at random, are blocked at random and change wording."""
+    rng = random.Random(seed)
+    boxes = [f"{a}.{b}@contoso.com" for a in synth.FIRST[:9] for b in synth.LAST[:3]]
+    out: list[dict] = []
+    for g in range(26):
+        themed, start, fix = rng.random() < 0.8, rng.uniform(8, 9.5) * DAY, rng.random() < 0.2
+        texts, to = rng.sample(THEMED if themed else PLAIN, rng.randint(1, 10)), rng.sample(boxes, rng.randint(3, 10))
+        doms = [f"g{g}{x}.example" for x in "abc"] + ["gmail.com"]
+        for r in range(rng.randint(1, 6)):
+            who = f"{rng.choice(('info', 'desk', 'bo.li'))}@{rng.choice(doms)}"
+            ip = rng.choice((f"203.0.113.{g * 9 + r % 3}", f"198.18.{g}.{r}", f"198.18.{g}.9", "198.18.200.4", "40.92.1.1", ""))
+            blocked = rng.choice((0, 0, 0.3, 1, 1))
+            for i in range(rng.randint(1, 12)):
+                text = rng.choice(texts).format(to[i % len(to)].split(".")[0].title())
+                rcpts = [(x, rng.choice(("Quarantined", "FilteredAsSpam")) if rng.random() < blocked else rng.choice(("Delivered",) * 9 + ("Failed",)))
+                         for x in ([to[i % len(to)]] if rng.random() < 0.9 else to[:7])]
+                out += mail(start + r * rng.choice((0.1, 1, 9)) * HOUR + i * rng.choice((1, 40, 700)), who, rcpts,
+                            rng.choice(("", "", "RE: ")) + ("Reminder: " if fix else "") + text, ip=ip, size=rng.randrange(5000, 90000))
+    return out + mail(8.4 * DAY, boxes[0], "desk@g3a.example", "Question", ip="192.0.2.9")
+
+
+def _long_runs() -> list[dict]:
+    """A long blocked wave before the change, a dozen rounds, one whose mail only failed, and one whose
+    subjects use up the comparisons."""
+    rng = random.Random(5)
+    boxes = [f"{a}.{b}@contoso.com" for a in synth.FIRST[:20] for b in synth.LAST[:10]]
+    out: list[dict] = []
+
+    def wave(start: float, who: str, ip: str, texts, status: str, step: float, to=boxes) -> None:
+        for i, text in enumerate(texts):
+            out.extend(mail(start + i * step, who, to[i % len(to)], text, status, ip=ip))
+    wave(8.3 * DAY, "bill@long.example", "203.0.113.10", ["Overdue invoice, final reminder"] * 420, "Quarantined", 15, boxes[:100])
+    wave(8.5 * DAY, "pay@long.example", "203.0.113.11", ["Your invoice is overdue", "New bank details", "Payment returned"] * 60, "Delivered", 15, boxes[:100])
+    for i in range(12):
+        status = {8: "Failed", 11: "Delivered"}.get(i, "Quarantined")
+        wave(8.3 * DAY + i * HOUR, f"desk@{'abcdefghijkl'[i]}try.example", f"198.18.7.{i + 1}", [f"{THEMED[i]} {'abcdefghijkl'[i] * 4}"] * 5, status, 60, boxes[:5])
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    texts = [" ".join(["invoice", *("".join(rng.choices(letters, k=6)) for _ in range(5))]) for _ in range(500)]
+    wave(8.3 * DAY, "x@many.example", "198.51.100.90", texts, "Quarantined", 20, boxes[100:])
+    wave(8.6 * DAY, "y@many.example", "198.51.100.90", ["Your invoice is overdue"] * 9, "Delivered", 20, boxes[100:])
+    return out
+
+
+@needs_node
+def test_varied_and_changing_wording(tmp_path):
+    """Section 17, whole and targeted runs, and a state of version 0.1.1."""
+    base = _ndjson(tmp_path / "base.jsonl", flat(*(mail(d * DAY + 9 * HOUR + i, f"pat{i}@fabrikam.example", f"alice.{synth.LAST[i]}@contoso.com", f"Plan {i}", ip="198.51.100.7")
+                                                   for d in range(1, 8) for i in range(6))))
+    config = {"own_domains": ["contoso.com"]}
+    cases = []
+    for seed in range(8):
+        live = _ndjson(tmp_path / f"live{seed}.jsonl", _lure_groups(seed), ascii_only=seed % 2 == 0)
+        change = {1: {"varied_wordings": 3, "varied_recipients": 2, "adapt_blocked": 1}, 2: {"varied_share": 0.2}, 3: {"subject_mode": "none"}}.get(seed, {})
+        cases.append({"name": f"groups{seed}", "config": {**config, **change}, "baseline": [base], "live": [live],
+                      "targets": {"nets": {"ips": "203.0.113.0/24"}, "host": {"ips": "198.18.200.4"}}})
+    cases.append({"name": "long", "config": config, "baseline": [base], "live": [_ndjson(tmp_path / "long.jsonl", _long_runs())]})
+    old = ROOT / "tests" / "fixtures" / "state_0.1.1.json.gz"
+    cases.append({"name": "state-0.1.1", "config": config, "state": tmp_path / "old.json", "live": [tmp_path / "live0.jsonl"]})
+    (tmp_path / "old.json").write_bytes(gzip.decompress(old.read_bytes()))
+    got = compare(cases, tmp_path)
+    marks: Counter = Counter()
+    for name, py in got.items():
+        report = assert_whole(py)
+        for text in [py["report"], *(v for k, v in py.items() if k.startswith(("target:", "cold:")) and not v.startswith("ERR"))]:
+            marks.update(k for a in json.loads(text)["anomalies"] for k in a["marks"])
+        if name == "groups3":
+            assert not any({"varied", "adapted"} & set(a["marks"]) for a in report["anomalies"])
+    long = {a["entity"]: a["marks"]["adapted"] for a in json.loads(got["long"]["report"])["anomalies"] if "adapted" in a["marks"]}
+    assert (long["snd:pay@long.example"]["blocked_before"], long["snd:pay@long.example"]["delivered_after"]) == (420, 180)
+    assert long["snd:desk@ltry.example"]["n_rounds"] == 12 and long["snd:desk@ltry.example"]["rounds"][-1]["adapted"]
+    assert long["snd:y@many.example"]["compared"] < long["snd:y@many.example"]["messages"] == 509
+    assert marks["varied"] >= 10 and marks["adapted"] >= 10, marks

@@ -34,6 +34,13 @@
   ],
   [
    [
+    "adaptive_retry",
+    "polymorphic_lure"
+   ],
+   "Search by recipients, time and theme, not by one subject or sender: the wording or the source changes. Purge unwanted copies, and compare the message bodies before you judge who or what wrote them"
+  ],
+  [
+   [
     "vip_lookalike"
    ],
    "Block the sender address, tell the person whose name it uses, and add that name to the impersonation protection of the anti-phishing policy"
@@ -149,7 +156,8 @@
   "novel_template": false,
   "payment_lure": true,
   "periodic_send": false,
-  "unusual_hour": false
+  "unusual_hour": false,
+  "varied_wording": false
  },
  "default_action": "Look at the messages in message trace, and add the sender to the allow-list with a reason if it is expected",
  "rules": [
@@ -260,6 +268,31 @@
     "large_external_send"
    ],
    "title": "Large volume of data sent outside"
+  },
+  {
+   "coverage": "partial",
+   "id": "MSG-016",
+   "note": "subjects only; themes from English word lists; mail with a common subject frame counts as mail merge",
+   "signals": [
+    "polymorphic_lure"
+   ],
+   "title": "One lure in many different wordings from a new sender or linked senders"
+  },
+  {
+   "coverage": "partial",
+   "id": "MSG-017",
+   "note": "a weak hint in any language; honest senders do this too",
+   "signals": [
+    "varied_wording"
+   ],
+   "title": "Most subjects of a new sender worded differently, no known theme"
+  },
+  {
+   "coverage": "gap",
+   "id": "MSG-018",
+   "note": "message text is not in the trace, and behaviour cannot show who or what wrote it",
+   "signals": [],
+   "title": "Mail written with an AI tool"
   },
   {
    "coverage": "gap",
@@ -440,6 +473,15 @@
   },
   {
    "coverage": "partial",
+   "id": "COR-010",
+   "note": "linked by domain, network or recipients; a new source without any of these is not linked",
+   "signals": [
+    "adaptive_retry"
+   ],
+   "title": "Wording, sender, domain or network changed after a block, then delivered"
+  },
+  {
+   "coverage": "partial",
    "id": "COR-003",
    "note": "inferred from paired messages; the mailbox rule itself is not in the trace",
    "signals": [
@@ -495,6 +537,9 @@
   }
  ],
  "signals": {
+  "adaptive_retry": [
+   "COR-010"
+  ],
   "blocked_mail": [
    "MSG-005"
   ],
@@ -561,6 +606,9 @@
   "periodic_send": [
    "MSG-003"
   ],
+  "polymorphic_lure": [
+   "MSG-016"
+  ],
   "recipient_fanout": [
    "RCP-002"
   ],
@@ -579,6 +627,9 @@
   "unusual_hour": [
    "MSG-004"
   ],
+  "varied_wording": [
+   "MSG-017"
+  ],
   "vip_lookalike": [
    "SND-006"
   ],
@@ -596,6 +647,9 @@
   "exfil_or_fraud"
  ],
  "techniques": {
+  "adaptive_retry": [
+   "T1566 Phishing"
+  ],
   "brand_lookalike": [
    "T1684.001 Impersonation"
   ],
@@ -621,6 +675,9 @@
   ],
   "own_domain_spoof": [
    "T1684.002 Email Spoofing"
+  ],
+  "polymorphic_lure": [
+   "T1566 Phishing"
   ],
   "recipient_harvest": [
    "T1589.002 Gather Victim Identity Information: Email Addresses"

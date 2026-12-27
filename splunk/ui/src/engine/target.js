@@ -26,10 +26,10 @@ export const MESSAGES = {
 // What a targeted run leaves out, shows in part, or may show as worse than it is (section 16.3)
 export const NOT_EVALUATED = ["clusters", "population", "networks", "mailbox_floods", "mailbox_activity", "replies", "forwarding",
   "thread_hijack", "learn"];
-export const PARTIAL = ["sender_sessions", "campaigns", "kill_chain", "distributed", "after_block", "allowlist"];
-export const CAN_OVERSTATE = ["sender_sessions", "first_contact", "own_domain_spoof"];
+export const PARTIAL = ["sender_sessions", "campaigns", "kill_chain", "distributed", "after_block", "wording_groups", "allowlist"];
+export const CAN_OVERSTATE = ["sender_sessions", "first_contact", "own_domain_spoof", "varied_wording"];
 export const WITHOUT_BASELINE = ["outlier", "new_sender", "source_network", "subjects", "recipients", "usual_hours", "usual_volume",
-  "own_domain_spoof", "thread_claim", "internal_spread", "correspondent_lookalike", "archetypes", "campaign_history"];
+  "own_domain_spoof", "thread_claim", "varied_wording", "internal_spread", "correspondent_lookalike", "archetypes", "campaign_history"];
 /** Signals that a run without a baseline never gives */
 export const PAST_SIGNALS = TABLES.PAST_SIGNALS;
 /** Kill-chain stages that come from what own mailboxes send */

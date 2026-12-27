@@ -32,10 +32,11 @@ MESSAGES = {
 # What a targeted run leaves out, shows in part, or may show as worse than it is (section 16.3).
 NOT_EVALUATED = ("clusters", "population", "networks", "mailbox_floods", "mailbox_activity", "replies",
                  "forwarding", "thread_hijack", "learn")
-PARTIAL = ("sender_sessions", "campaigns", "kill_chain", "distributed", "after_block", "allowlist")
-CAN_OVERSTATE = ("sender_sessions", "first_contact", "own_domain_spoof")
+PARTIAL = ("sender_sessions", "campaigns", "kill_chain", "distributed", "after_block",
+           "wording_groups", "allowlist")
+CAN_OVERSTATE = ("sender_sessions", "first_contact", "own_domain_spoof", "varied_wording")
 WITHOUT_BASELINE = ("outlier", "new_sender", "source_network", "subjects", "recipients", "usual_hours", "usual_volume",
-                    "own_domain_spoof", "thread_claim", "internal_spread", "correspondent_lookalike",
+                    "own_domain_spoof", "thread_claim", "varied_wording", "internal_spread", "correspondent_lookalike",
                     "archetypes", "campaign_history")
 # signals that a run without a baseline never gives: they compare with the past, or with mail that is not here
 PAST_SIGNALS = ("new_sender", "new_domain", "novel_source_net", "novel_template", "novel_recipients", "unusual_hour",

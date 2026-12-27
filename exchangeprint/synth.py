@@ -656,8 +656,118 @@ def _benign_live(es: Estate, pop: Population, day: float) -> None:
     es.scene = ""
 
 
+# One lure, worded anew for every message. Some name no word of the lexicon.
+SIGN_IN_WORDINGS = (
+    "Your password stops working tonight", "Please verify your account before Friday",
+    "We noticed unusual activity on the company mailbox", "Mailbox storage limit reached",
+    "Security alert for {}", "Multi-factor enrolment is still missing", "Unusual sign-in from Lisbon",
+    "Keep access: confirm your identity today", "Two weeks left on the old webmail",
+    "{}, this passcode was used twice", "Colleagues have moved to the new single sign-on",
+    "Login attempt stopped by the service desk", "Credentials expire with the migration",
+    "Action needed: reactivate remote access", "Webmail closes at noon", "Someone asked for a one-time code",
+    "The authenticator app lost its pairing", "Did the profile change come from you?",
+    "Three passwords found in an old backup", "Validate your account after the holiday")
+OUTREACH_WORDINGS = (
+    "{}, a thought on pallet handling", "Fewer empty miles for the depot?", "How others cut picking errors",
+    "Saw the trade fair talk", "{}, could we compare notes on forklifts", "Is dock scheduling on the list for spring?",
+    "Case study: cold storage in Utrecht", "Ten minutes about shelving, {}?", "Winter stock and slow movers",
+    "Two ideas after reading the annual report", "Who looks after returns handling?", "Labels that survive the freezer",
+    "{}, congratulations on the new site", "Robots or people for night shifts?", "Benchmark figures from similar warehouses",
+    "Would a pilot in one aisle help?", "Closing the loop, {}", "Any news about the mezzanine?")
+PAYMENT_OUTREACH_WORDINGS = (
+    "{}, a thought on late payments", "Fewer overdue invoices?", "How others automate invoice capture", "Paying suppliers faster",
+    "Payment runs without spreadsheets", "Purchase order matching, {}?", "Benchmarks on overdue balances", "Would a payments pilot help?",
+    "Closing the loop on invoice approval", "Who owns remittance advice today?", "Invoices and winter cash flow", "Last note on payment terms")
+# what ten people of a new partner firm write about; half of it names money
+PARTNER_WORDINGS = (
+    "Invoice query for November", "Draft agenda for Thursday", "Payment to the printer", "Bank details for the landlord",
+    "Office keys and badges", "Purchase order with no reference", "Overdue list for review", "Remittance advice for the audit",
+    "Archive boxes in the basement", "Introduction and holiday cover")
+COMMITS = ("Fix rounding in totals", "Add retry to importer", "Bump parser library", "Remove dead settings page",
+           "Speed up nightly export", "Correct typo in help text", "Handle empty basket", "Rename warehouse table",
+           "Cache tariff lookup", "Drop support for old printers")
+ISSUES = ("printer on floor three is jammed", "new badge for a contractor", "projector shows no picture",
+          "cannot open the shared calendar", "keyboard missing keys", "wifi drops in the canteen",
+          "request for a second screen", "slow laptop after update")
+HEADLINES = ("Why ports are getting quieter", "Five lessons from a flooded depot", "The return of the barge",
+             "Paper prices settle at last", "What drivers want from planners", "A museum of shipping containers",
+             "Electric vans in the snow", "Small parcels, big headaches")
+
+
+def _adaptive(es: Estate, pop: Population, day: float) -> None:
+    """Lures that are worded anew for every mailbox, and a group that changes until it gets through."""
+    rng, crowd = es.rng, pop.crowd
+
+    def worded(start: float, minutes: float, sender: str, ip: str, rcpts: Sequence[str], wordings: Sequence[str],
+               status: Status = "Delivered") -> None:
+        for r, text, at in zip(rcpts, wordings, sorted(rng.uniform(0, minutes * MIN) for _ in rcpts)):
+            first = r.split(".")[0].title()
+            es.send(start + at, sender, r, text.format(first), ip=ip, status=status, size=rng.randrange(7000, 30000))
+
+    es.scene = "polymorphic_lure"
+    worded(day + 9.3 * HOUR, 32, "notice@staff-desk-portal.example", "198.19.50.21", rng.sample(crowd, 20),
+           rng.sample(SIGN_IN_WORDINGS, 20))
+    es.scene = "adaptive_group"                 # the same mailboxes: blocked, blocked, then through
+    boxes = rng.sample(crowd, 7)
+    for h, ip, who, words, status in (
+            (8.5, "198.19.51.7", "accounts", ("Overdue invoice, final reminder",) * 7, "Quarantined"),
+            (10.1, "198.19.52.7", "ledger", ("Remittance advice for December", "Bank details for the open balance") * 4,
+             "FilteredAsSpam"),
+            (12.4, "198.19.53.7", "office", ("Could we settle the November payment?", "Small question about an invoice",
+                                             "Our new IBAN, as discussed", "Purchase order still unpaid",
+                                             "Wire transfer returned by the bank", "Outstanding balance after the audit",
+                                             "Payment run on Thursday"), "Delivered")):
+        worded(day + h * HOUR, 25, f"{who}@{pop.domain()}", ip, boxes, words, status)
+    es.scene = "slow_varied_lure"               # four mailboxes in a day: too little to judge
+    for i, (r, text) in enumerate(zip(rng.sample(crowd, 4), ("Shared document for the board", "Voicemail from reception",
+                                                             "Please have the scanned document ready", "New fax message"))):
+        es.send(day + (7 + 3 * i) * HOUR + rng.uniform(0, HOUR), "desk@meridian-papers.example", r, text,
+                ip="198.19.59.4", size=21_000)
+
+    # honest mail whose subjects differ as much. Two senders share a mail service each
+    es.scene = "sales_outreach"
+    worded(day + 9 * HOUR, 420, "jonas@dockflow-software.example", "198.19.55.4", rng.sample(crowd, 12),
+           rng.sample(OUTREACH_WORDINGS, 12))
+    es.scene = "varied_titles"                  # a paper that sends each reader the article picked for them
+    for r, text in zip(rng.sample(crowd, len(HEADLINES)), HEADLINES):
+        es.send(day + rng.uniform(6, 18) * HOUR, "stories@freightletter.example", r, text, ip="198.19.56.4", size=52_000)
+    es.scene = "code_hosting"
+    for _ in range(24):
+        es.send(day + rng.uniform(8, 18) * HOUR, "notifications@codeforge.example", rng.choice(crowd[:7]),
+                f"[contoso/{rng.choice(('billing', 'portal', 'stock'))}] {rng.choice(COMMITS)} (#{rng.randrange(100, 999)})",
+                ip="198.19.55.4", size=12_000)
+    es.scene = "new_ticket_system"
+    for _ in range(11):
+        es.send(day + rng.uniform(8, 18) * HOUR, "support@helpdeskly.example", rng.choice(crowd),
+                f"[Ticket {rng.randrange(10 ** 4, 10 ** 5)}] {rng.choice(ISSUES)}", ip="198.19.56.4", size=9000)
+    es.scene = "personal_marketing"             # mail merge, with a word of the lexicon in it
+    for r in rng.sample(crowd, 15):
+        es.send(day + 15 * HOUR + rng.uniform(0, HOUR), "hello@giftbox-club.example", r,
+                f"{r.split('.')[0].title()}, your parcel of {rng.choice(('tea', 'cheese', 'candles', 'soap', 'coffee'))} is ready",
+                ip="198.19.59.4", size=44_000)
+    es.scene = "resent_invoice"                 # quarantined, then sent again under another subject
+    who = f"billing@{pop.domain()}"
+    es.send(day + 9.1 * HOUR, who, [f"accounts.payable@{OWN}", f"finance@{OWN}"], "Invoice 4410", ip="198.19.60.4",
+            status="Quarantined", size=90_000)
+    es.send(day + 11.6 * HOUR, who, [f"accounts.payable@{OWN}", f"finance@{OWN}"], "Second try: our invoice for November",
+            ip="198.19.60.4", size=90_000)
+    es.scene = "payments_outreach"              # honest, but every subject is about the lure theme "money"
+    worded(day + 9.2 * HOUR, 400, "mila@clearledger-tools.example", "198.19.61.4", rng.sample(crowd, 12),
+           rng.sample(PAYMENT_OUTREACH_WORDINGS, 12))
+    es.scene = "new_partner_firm"               # ten people of one firm, one letter each
+    for i, (first, text) in enumerate(zip(FIRST, PARTNER_WORDINGS)):
+        es.send(day + (8 + 0.8 * i) * HOUR + rng.uniform(0, HOUR), f"{first.lower()}@harbour-advisers.example", rng.choice(crowd), text,
+                ip="40.107.2.21", size=24_000)     # a tenant like any other
+    es.scene = "supplier_after_spam"            # one distribution list: spam to it is stopped, then a new supplier writes
+    desk = [f"{n}@{OWN}" for n in ("accounts.payable", "finance")] + rng.sample(crowd, 2)
+    es.send(day + 8.2 * HOUR, "bill@quick-dues.example", desk, "Overdue invoice, final reminder", ip="40.107.5.22", status="Quarantined")
+    es.send(day + 13.1 * HOUR, "office@shelfworks-joinery.example", desk, "Invoice 2210 for the shelves", ip="40.107.8.20", size=80_000)
+    es.scene = ""
+
+
 def _plant_live(es: Estate, pop: Population, live: float) -> None:
-    for part in (_phishing, _fraud, _mailbox_abuse, _full_chain, _abuse, _benign_live):
+    # new parts go last: the rows of the others then stay as they are
+    for part in (_phishing, _fraud, _mailbox_abuse, _full_chain, _abuse, _benign_live, _adaptive):
         part(es, pop, live)
         es.scene = ""
 
@@ -737,6 +847,11 @@ def expectations() -> tuple[tuple[Expectation, ...], tuple[Expectation, ...]]:
           ("lookalike_domain_sender",), min_verdict=LM, campaign={"min_entities": 2},
           kill_chain={"full_chain": True, "stages": ["recon", "attempt", "delivery", "engagement",
                                                      "account_misuse", "internal_spread", "exfil_or_fraud"]}),
+        E("polymorphic_lure", ("snd:notice@staff-desk-portal.example",), ("polymorphic_lure", "credential_lure"),
+          ("adaptive_phish",), max_verdict=SUS),
+        E("adaptive_group", (PLANTED,), ("adaptive_retry", "payment_lure"), ("adaptive_phish",), ("CAMPAIGN",),
+          min_verdict=LM, campaign={"min_entities": 3, "min_domains": 3, "min_networks": 3}),
+        E("slow_varied_lure", ("snd:desk@meridian-papers.example",), min_verdict=BENIGN_V, require_flag=False),
         E("unsolicited_bulk", ("snd:hello@brightleads-webinars.example",), ("recipient_fanout",),
           ("unsolicited_bulk",), max_verdict=SUS),
         E("backscatter", ("snd:<>",), ("bounce_flood",), ("backscatter",), min_verdict=BENIGN_V, max_verdict=SUS),
@@ -751,6 +866,18 @@ def expectations() -> tuple[tuple[Expectation, ...], tuple[Expectation, ...]]:
         _harmless("password_reset_notifier", "snd:notify@identityhub.example",
                   not_patterns=("credential_phish", "phishing_blast")),
         _harmless("new_supplier", PLANTED, max_verdict=SUS),
+        _harmless("sales_outreach", "snd:jonas@dockflow-software.example", not_patterns=("adaptive_phish",)),
+        _harmless("varied_titles", "snd:stories@freightletter.example", not_patterns=("adaptive_phish",)),
+        _harmless("code_hosting", "snd:notifications@codeforge.example", not_patterns=("adaptive_phish",)),
+        _harmless("new_ticket_system", "snd:support@helpdeskly.example", not_patterns=("adaptive_phish",)),
+        _harmless("personal_marketing", "snd:hello@giftbox-club.example", max_verdict=SUS, not_patterns=("adaptive_phish",)),
+        # `delivered_after_block` beside a payment lure judges this hard; the new signals must not add to it
+        _harmless("resent_invoice", PLANTED, max_verdict=LM, not_patterns=("adaptive_phish",)),
+        # a known false alarm: a payment theme in many wordings, delivered in full, looks the same as a lure
+        _harmless("payments_outreach", "snd:mila@clearledger-tools.example", max_verdict=SUS),
+        # its people; the domain as a whole is suspicious (3) for the bank details in a subject, as before
+        _harmless("new_partner_firm", *(snd(f"{n}@harbour-advisers.example") for n in FIRST[:10]), not_patterns=("adaptive_phish",)),
+        _harmless("supplier_after_spam", "snd:office@shelfworks-joinery.example", not_patterns=("adaptive_phish",)),
         _harmless("travelling_employee", _own(TRAVELLER), max_verdict=SUS, not_patterns=ATTACK_SELF),
         _harmless("phishing_simulation", f"snd:awareness@{SIMULATOR}", suppressed=True),
         _harmless("vanished_newsletter", f"snd:desk@{BULLETIN}", vanished=True),

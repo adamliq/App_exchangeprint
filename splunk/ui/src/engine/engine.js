@@ -524,7 +524,7 @@ function campaignsOf(lives, state) {
   const cands = [], bySid = new Map();
   for (const x of lives) {
     const m = x.maliciousTop?.score >= campaigns.ATTACK_MIN ? x.maliciousTop : null;
-    if (x.suppressed || !(m || (x.types.length && x.strongest >= 2) || suspects.has(x.a.session_id))) continue;
+    if (x.suppressed || !(m || (x.types.length && x.strongest >= 2) || suspects.has(x.a.session_id) || x.a.marks.adapted)) continue;
     bySid.set(x.a.session_id, x);
     cands.push({ agg: x.a, signals: x.severities, pattern: m?.id ?? "", family: m?.family ?? "", confidence: m?.confidence ?? "",
       flagged: x.types.length > 0, key: x.key, new_nets: x.fp.signals.find((s) => s.kind === "novel_source_net")?.details ?? [] });

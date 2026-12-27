@@ -10,8 +10,8 @@
    "sha256": "a8b2234cd797635682391859a6d8201fae6ad780342c57d9633dac5f73f7fbdf"
   },
   "live.csv.gz": {
-   "rows": 5045,
-   "sha256": "3c7ca6a2ee53143450043c75af5dee40e29ee805afe59c7f5a3e0200a3c8c875"
+   "rows": 5196,
+   "sha256": "806f4dfc8a47f595c857b08ec1636c546ab0bea6594132e260e957fdbf80ea32"
   }
  },
  "flow": {
@@ -22,10 +22,10 @@
   "live.csv.gz"
  ],
  "report": {
-  "anomalies": 62,
-  "canonical_sha256": "330868517ceb65504a17a7058dcff73716629a55015285cedce749d37fbde8c9",
+  "anomalies": 71,
+  "canonical_sha256": "09324f0a0594934a158eff442c1cfe8b21237a2c836333d49120941fd7a1d95a",
   "file": "report.json.gz",
-  "sessions": 1129
+  "sessions": 1167
  },
  "seed": 7
 }
