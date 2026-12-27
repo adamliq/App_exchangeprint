@@ -20,7 +20,7 @@ One check is always skipped, `check_for_valid_package_id`: it applies only to pa
 
 ## Latest result
 
-splunk-appinspect 4.4.1, `exchangeprint-0.1.1-COMMIT.spl`, 2026-12-27:
+splunk-appinspect 4.4.1, `exchangeprint-0.1.1-5fccc41.spl`, 2026-12-27:
 
 | Tag set | error | failure | future_failure | warning | success | not_applicable | manual_check | skipped |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
