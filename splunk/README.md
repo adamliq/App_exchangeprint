@@ -48,7 +48,7 @@ that the request fails. Other messages of a job are passed on to the user.
     npm run check        heuristic package checks
     npm run gate         package, check and AppInspect (see APPINSPECT.md)
     npm test             node tests
-    npm run demo         also writes docs/demo/ (data: python -m exchangeprint demo --out docs/demo/data)
+    npm run demo         also writes docs/demo/ and the top index.html, the demo for GitHub Pages (data: python -m exchangeprint demo --out docs/demo/data)
     node build.mjs --harness                the page of the browser specs
     node --test test/browser/*.spec.cjs     the browser specs (they need Playwright's Chromium)
     node tools/fixture_library.mjs          refreshes the pattern library in the hand-written test report

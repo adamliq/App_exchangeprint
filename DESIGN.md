@@ -72,7 +72,7 @@ counts are quantised to 2^j - 1, so `ln(1+qn)` is `j * LN2` with `LN2 = 0.693147
 exchangeprint/        Python package (stdlib + numpy; numpy only in store.py)
 tests/                pytest
 splunk/app/exchangeprint/   the Splunk app      splunk/ui/   JS engine, UI, build, tests
-splunk/{README,APPINSPECT}.md       docs/{CATALOGUE.md,demo/,.nojekyll}
+splunk/{README,APPINSPECT}.md       docs/{CATALOGUE.md,demo/,.nojekyll}  index.html (the demo, for GitHub Pages)  .nojekyll
 ```
 
 Python and JS modules have the same names (`splunk/ui/src/engine/<name>.js`) and the same function

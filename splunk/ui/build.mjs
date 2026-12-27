@@ -5,7 +5,7 @@
 // and app/exchangeprint/THIRD-PARTY-NOTICES.txt from the packages that end up in them.
 //
 //   node build.mjs              the Splunk app
-//   node build.mjs --demo       also the GitHub Pages demo (docs/demo/, docs/.nojekyll)
+//   node build.mjs --demo       also the GitHub Pages demo (docs/demo/, and index.html at the top of the repository)
 //   node build.mjs --harness    also test/browser/dist/ (the UI specs' page)
 //   node build.mjs --dev        unminified, inline source maps (never packaged)
 //
@@ -128,7 +128,7 @@ const DEMO_HTML = `<!doctype html>
 `;
 const DEMO_CONFIG = `// The demo reads the message trace of a synthetic organisation (docs/demo/data/) and runs the engine here.
 window.EXCHANGEPRINT_SOURCE = "demo";
-window.EXCHANGEPRINT_DEMO_DATA = "data/";
+window.EXCHANGEPRINT_DEMO_DATA = new URL("data/", document.currentScript.src).pathname;
 `;
 if (args.has("--demo")) {
   const demo = join(repo, "docs", "demo");
@@ -137,9 +137,11 @@ if (args.has("--demo")) {
   writeFileSync(join(demo, "index.html"), DEMO_HTML);
   writeFileSync(join(demo, "demo-config.js"), DEMO_CONFIG);
   writeFileSync(join(demo, "THIRD-PARTY-NOTICES.txt"), notices);
-  writeFileSync(join(repo, "docs", ".nojekyll"), "");
+  // Pages can serve the top folder or docs/. The top page runs the same files, so nothing is there twice.
+  writeFileSync(join(repo, "index.html"), DEMO_HTML.replace('src="demo-config.js"', 'src="docs/demo/demo-config.js"').replace('src="exchangeprint.js"', 'src="docs/demo/exchangeprint.js"'));
+  for (const d of [repo, join(repo, "docs")]) writeFileSync(join(d, ".nojekyll"), "");
   if (!existsSync(join(demo, "data", "manifest.json"))) console.warn("warning: docs/demo/data/ is missing; run python -m exchangeprint demo --out docs/demo/data");
-  console.log(`demo written to ${demo}`);
+  console.log(`demo written to ${demo}, with a page at ${join(repo, "index.html")}`);
 }
 
 // ---- the page the UI browser specs load (served from http://localhost by test/browser/server.cjs)

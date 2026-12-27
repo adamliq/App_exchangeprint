@@ -15,7 +15,7 @@ const TABS = ["Overview", "Anomalies", "Patterns", "Campaigns", "Threat senders"
 
 describe("demo", { skip: why }, () => {
   let s;
-  before(async () => { s = await start({ roots: { "/some/folder/demo/": PAGE } }); });
+  before(async () => { s = await start({ roots: { "/some/folder/demo/": PAGE, "/App_exchangeprint/": path.join(PAGE, "..", "..") } }); });
   after(async () => { await s.close(); });
   const parity = (page) => page.getByTestId("parity").innerText();
   const summary = (page) => page.evaluate(() => window.__exchangeprint.api.runs[0].model.summary().anomalies);
@@ -47,6 +47,18 @@ describe("demo", { skip: why }, () => {
     await tab(page, "Anomalies");
     await page.locator(".ep-vt-row").first().click();
     await page.waitForFunction(() => document.querySelector('[data-testid="session-panel"]').getBoundingClientRect().top < innerHeight, null, { timeout: 5000 });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(away, []);
+  });
+
+  test("the page at the top of the repository runs the demo below a folder, as GitHub Pages serves it", { timeout: 180000 }, async () => {
+    const { page, ctx, errors } = await s.open("App_exchangeprint/", { ready: false });
+    const away = [];
+    ctx.on("request", (r) => { if (!/^(data|blob):/.test(r.url()) && !r.url().startsWith(`${s.server.url}/App_exchangeprint/`)) away.push(r.url()); });
+    await page.waitForFunction(() => window.__exchangeprintReady || window.__exchangeprintError, null, { timeout: 120000 });
+    assert.match(await parity(page), /identical to the Python engine/);
+    assert.equal(page.workers().length, 1, "the engine runs in its worker");
+    await tab(page, "Threat IPs");
     assert.deepEqual(errors, []);
     assert.deepEqual(away, []);
   });

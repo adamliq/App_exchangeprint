@@ -67,17 +67,18 @@ defaults, not values from Microsoft.
 
 ## Try the demo
 
-The demo is a static page in `docs/demo/`. Browsers do not run it from a `file://` address, so serve the folder:
+The demo is a static page: `index.html` at the top of this repository, with its files in `docs/demo/`. Browsers do
+not run it from a `file://` address, so serve the repository:
 
 ```sh
-python3 -m http.server 8000 -d docs
+python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000/demo/> in Edge or Chrome 120 or later. The page builds the baseline and
+Then open <http://localhost:8000/> in Edge or Chrome 120 or later. The page builds the baseline and
 analyses the live day in your browser, and says whether the result is identical to the Python engine's.
 
-To host it, GitHub Pages can serve the `docs/` folder (*Settings > Pages > Deploy from a branch*,
-folder `/docs`); the page is then at `/demo/` under your site's address.
+To host it on GitHub Pages, choose *Settings > Pages > Deploy from a branch*, your branch and the folder `/ (root)`.
+The demo is then the front page of the site. Everything in the branch is published with it.
 
 ## Quick start: Splunk Cloud
 
@@ -311,7 +312,7 @@ python -m pytest -q                               # 594 tests, two to three minu
 cd splunk/ui
 npm test                                          # 164 tests
 node build.mjs --harness                          # the page that the browser tests load
-node --test test/browser/*.spec.cjs               # 41 tests; needs Playwright's Chromium
+node --test test/browser/*.spec.cjs               # 42 tests; needs Playwright's Chromium
 npm run gate                                      # build, package, check, AppInspect
 ```
 
@@ -340,7 +341,8 @@ python tests/test_end_to_end.py s3/expected.json s3/report.json
 | `splunk/app/exchangeprint/` | the Splunk app as packaged |
 | `splunk/ui/` | the JavaScript engine, the page, the build and their tests |
 | `splunk/README.md`, `splunk/APPINSPECT.md` | notes for developers; the vetting gate |
-| `docs/CATALOGUE.md`, `docs/demo/` | the detection catalogue; the demo page |
+| `index.html`, `docs/demo/` | the demo page and its files (`npm run demo` writes them) |
+| `docs/CATALOGUE.md` | the detection catalogue |
 | `releases/`, `screenshots/` | packages with checksums; the images above |
 | `DESIGN.md` | the design, and the contract between both engines |
 
